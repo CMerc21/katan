@@ -1,7 +1,7 @@
 """Ship: a single-masted cog. The sail and pennant take the player's colour; the hull is `neutral` (wood, or black for the pirate)."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import reset, palette, mat, box, cyl, hull, poly, export  # noqa: E402
+from kit import reset, palette, mat, box, cyl, hull, sail, flag, limb, sphere, export  # noqa: E402
 
 reset()
 P = palette()
@@ -15,10 +15,11 @@ box(0.02, L * 0.72, 0.03, (-0.15, 0, 0.215), P["timber"], 0.004)
 box(0.26, 0.16, 0.07, (0, -0.33, 0.27), P["timber"], 0.008)
 box(0.18, 0.12, 0.05, (0, 0.34, 0.26), P["timber"], 0.008)
 # Mast, yard and a bellied sail
-cyl(0.018, 0.7, (0, 0.0, 0.55), P["pole"], 6, 0.0)
-box(0.5, 0.025, 0.025, (0, 0.01, 0.82), P["pole"], 0.0)
-sail = [(-0.23, 0), (0.23, 0), (0.25, 0.42), (-0.25, 0.42)]
-poly(sail, 0.03, (0, 0.035, 0.38), P["player"], 0.004, (1.5708, 0, 0))
-# Pennant at the masthead
-poly([(0, 0), (0.16, 0.03), (0, 0.06)], 0.01, (0.0, 0.0, 0.88), P["player"], 0.0, (1.5708, 0, 0))
+limb((0, 0, 0.18), (0, 0, 0.92), 0.02, 0.014, P["pole"], 10)
+limb((-0.27, 0.012, 0.82), (0.27, 0.012, 0.82), 0.014, 0.014, P["pole"], 8)
+sail(0.46, 0.42, (0, 0.02, 0.38), P["player"])
+# Crow's nest and a pennant at the masthead
+cyl(0.04, 0.035, (0, 0, 0.87), P["timber"], 8, 0.006)
+sphere(0.016, (0, 0, 0.94), P["gold"], 8, 6)
+flag(0.18, 0.07, (0.01, 0, 0.93), P["player"], amp=0.02)
 export("ship")

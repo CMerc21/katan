@@ -2,7 +2,8 @@
  * Blender-built scenery (tools/models/props.py): one GLB per prop kind under
  * `public/models/props/<kind>.glb`, built at prop scale with its base at
  * y = 0. Each is turned into the same shape of geometry the procedural props
- * produce (non-indexed, flat normals, a per-vertex `color`) so the instanced
+ * produce (non-indexed, a per-vertex `color`; the normals are the ones the
+ * build exported, smooth with its sharp edges split) so the instanced
  * pipeline in `Props.tsx` draws it unchanged; the parts named `glow*` (lit
  * windows, the kiln's fire, the mine's lantern) come out as a second geometry
  * drawn unlit. Until a model loads, or if it cannot, the procedural geometry
@@ -51,14 +52,22 @@ export const MODELLED_PROPS: readonly PropKind[] = [
   "reed",
 ];
 
-function bake(chunks: { positions: Float32Array; color: THREE.Color }[]): THREE.BufferGeometry | null {
+interface Chunk {
+  positions: Float32Array;
+  normals: Float32Array;
+  color: THREE.Color;
+}
+
+function bake(chunks: Chunk[]): THREE.BufferGeometry | null {
   if (chunks.length === 0) return null;
   const count = chunks.reduce((n, c) => n + c.positions.length, 0);
   const position = new Float32Array(count);
   const color = new Float32Array(count);
+  const normal = new Float32Array(count);
   let at = 0;
   for (const c of chunks) {
     position.set(c.positions, at);
+    normal.set(c.normals, at);
     for (let i = 0; i < c.positions.length; i += 3) {
       color[at + i] = c.color.r;
       color[at + i + 1] = c.color.g;
@@ -69,7 +78,8 @@ function bake(chunks: { positions: Float32Array; color: THREE.Color }[]): THREE.
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(position, 3));
   g.setAttribute("color", new THREE.BufferAttribute(color, 3));
-  g.computeVertexNormals();
+  g.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  g.normalizeNormals();
   g.computeBoundingSphere();
   return g;
 }
@@ -77,8 +87,8 @@ function bake(chunks: { positions: Float32Array; color: THREE.Color }[]): THREE.
 /** Split a parsed prop GLB into its lit and glowing geometry. */
 export function preparePropModel(gltf: GLTF): PropModel {
   gltf.scene.updateMatrixWorld(true);
-  const lit: { positions: Float32Array; color: THREE.Color }[] = [];
-  const glow: { positions: Float32Array; color: THREE.Color }[] = [];
+  const lit: Chunk[] = [];
+  const glow: Chunk[] = [];
   gltf.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -86,7 +96,8 @@ export function preparePropModel(gltf: GLTF): PropModel {
     let g = mesh.geometry.clone();
     g.applyMatrix4(mesh.matrixWorld);
     if (g.index) g = g.toNonIndexed();
-    const chunk = { positions: Float32Array.from(g.getAttribute("position").array as ArrayLike<number>), color: material?.color?.clone() ?? new THREE.Color(0.5, 0.5, 0.5) };
+    if (!g.getAttribute("normal")) g.computeVertexNormals();
+    const chunk = { positions: Float32Array.from(g.getAttribute("position").array as ArrayLike<number>), normals: Float32Array.from(g.getAttribute("normal").array as ArrayLike<number>), color: material?.color?.clone() ?? new THREE.Color(0.5, 0.5, 0.5) };
     (isGlowPart(material?.name ?? "") ? glow : lit).push(chunk);
     g.dispose();
   });

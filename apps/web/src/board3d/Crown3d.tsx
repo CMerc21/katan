@@ -55,8 +55,9 @@ function Shield({ tint, kite, ghost, position, rotation }: { tint: string; kite:
 }
 
 /** The GLB for a knight level: the level is shown by which model loads. */
-export function knightModel(level: KnightLevel): PieceName {
-  return level === 1 ? "knight_1" : level === 2 ? "knight_2" : "knight_3";
+export function knightModel(level: KnightLevel | 4): PieceName {
+  // Level 4 is the Champion of Banner & Blade; the engine's `KnightLevel` gains it with that module.
+  return level === 1 ? "knight_1" : level === 2 ? "knight_2" : level === 3 ? "knight_3" : "knight_4";
 }
 
 /**

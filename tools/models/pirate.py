@@ -1,7 +1,7 @@
 """The pirate: a black-hulled ship with a dark red sail and a black flag."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import reset, palette, mat, box, cyl, hull, poly, export  # noqa: E402
+from kit import reset, palette, mat, box, cyl, hull, sail, flag, limb, export  # noqa: E402
 
 reset()
 P = palette()
@@ -11,10 +11,10 @@ hull(1.0, 0.4, 0.22, (0, 0, 0), HULL)
 box(0.3, 0.18, 0.08, (0, -0.33, 0.3), HULL, 0.008)
 box(0.02, 0.7, 0.03, (0.17, 0, 0.235), P["timber"], 0.004)
 box(0.02, 0.7, 0.03, (-0.17, 0, 0.235), P["timber"], 0.004)
-cyl(0.02, 0.8, (0, 0.02, 0.6), P["pole"], 6, 0.0)
-box(0.56, 0.025, 0.025, (0, 0.03, 0.92), P["pole"], 0.0)
-poly([(-0.26, 0), (0.26, 0), (0.28, 0.48), (-0.28, 0.48)], 0.03, (0, 0.06, 0.42), SAIL, 0.004, (1.5708, 0, 0))
-poly([(0, 0), (0.2, 0), (0.2, 0.12), (0, 0.12)], 0.01, (0.0, 0.02, 0.92), P["black"], 0.0, (1.5708, 0, 0))
+limb((0, 0.02, 0.2), (0, 0.02, 1.0), 0.022, 0.015, P["pole"], 10)
+limb((-0.3, 0.032, 0.92), (0.3, 0.032, 0.92), 0.015, 0.015, P["pole"], 8)
+sail(0.52, 0.48, (0, 0.04, 0.42), SAIL)
+flag(0.22, 0.12, (0.01, 0.02, 1.0), P["black"], tails=False, amp=0.02)
 # Two cannon ports a side
 for y in (-0.1, 0.15):
     for s in (-1, 1):

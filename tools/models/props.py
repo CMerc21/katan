@@ -12,7 +12,7 @@ import math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 import bmesh  # noqa: E402
-from kit import reset, mat, box, cyl, sphere, ico, prism, poly, export, clip_below, PARTS  # noqa: E402
+from kit import reset, mat, box, cyl, sphere, ico, prism, poly, lathe, limb, export, clip_below, set_detail, PARTS  # noqa: E402
 
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT = args[0]
@@ -47,14 +47,55 @@ def jitter_obj(o, amount, seed):
         v.co.z += (rnd.random() - 0.5) * amount * 0.6
 
 
+def crag(r, h, loc, m, seed, ridges=5, rough=0.2, t0=0.0, grow=1.0, segs=20, rings=7):
+    """A mountain: a cone whose outline is pinched into ridges that twist as they climb. `t0` starts it part-way up (the snow cap)."""
+    rnd = random.Random(seed)
+    phase = [rnd.uniform(0, 6.28) for _ in range(3)]
+    mesh = bpy.data.meshes.new("crag")
+    bm = bmesh.new()
+    loops = []
+    for j in range(rings):
+        t = t0 + (1 - t0) * j / rings
+        ring = []
+        for i in range(segs):
+            a = 2 * math.pi * i / segs
+            ridge = abs(math.sin(ridges / 2 * a + phase[0] + t * 1.4)) * rough + 0.08 * math.sin(2 * a + phase[1]) + 0.05 * math.sin(7 * a + phase[2] + t * 3)
+            rr = r * (1 - t) ** 0.8 * (1 - rough * 0.5 + ridge) * grow
+            edge = 0.03 * h * math.sin(3 * a + phase[1]) if (j == 0 and t0 > 0) else 0.0
+            ring.append(bm.verts.new((rr * math.cos(a), rr * math.sin(a), h * t + edge)))
+        loops.append(ring)
+    tip = bm.verts.new((0.012 * math.cos(phase[0]), 0.012 * math.sin(phase[0]), h))
+    for a_, b_ in zip(loops, loops[1:]):
+        for i in range(segs):
+            k = (i + 1) % segs
+            bm.faces.new([a_[i], a_[k], b_[k], b_[i]])
+    for i in range(segs):
+        bm.faces.new([loops[-1][i], loops[-1][(i + 1) % segs], tip])
+    bm.faces.new(list(reversed(loops[0])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new("crag", mesh)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    o.data.materials.append(m)
+    PARTS.append(o)
+    return o
+
+
+# Small props drawn in large numbers build at the lower detail level to keep the instanced triangle count down.
+LOW_DETAIL = {"wheat", "fence", "brickStack", "rope", "coin", "crook", "reed", "bonePile"}
+
+
 def build(kind, P):
     if kind == "pine":
         cyl(0.028, 0.1, (0, 0, 0.05), P["trunk"], 6, 0.0, r2=0.022)
-        tiers = [(0.15, 0.17, "pine_dark"), (0.125, 0.15, "pine_mid"), (0.095, 0.13, "pine_mid"), (0.06, 0.11, "pine_light")]
+        tiers = [(0.15, 0.17, "pine_dark"), (0.125, 0.15, "pine_mid"), (0.095, 0.13, "pine_mid"), (0.06, 0.12, "pine_light")]
         z = 0.07
-        for i, (r, h, m) in enumerate(tiers):
-            o = cyl(r, h, (0, 0, z + h / 2), P[m], 7, 0.0, r2=0.0, rot=(0, 0, i * 0.45))
-            z += h * 0.62
+        for r, h, m in tiers:
+            # Each tier droops to a soft skirt and tucks in under itself
+            lathe([(r * 0.55, z + 0.012), (r, z), (r * 0.97, z + 0.02), (r * 0.5, z + h * 0.55), (0, z + h)], (0, 0, 0), P[m], 16)
+            z += h * 0.6
     elif kind == "oak":
         cyl(0.035, 0.22, (0, 0, 0.11), P["trunk"], 6, 0.0, r2=0.025)
         cyl(0.015, 0.12, (0.05, 0, 0.2), P["trunk"], 5, 0.0, rot=(0, 0.7, 0))
@@ -88,15 +129,18 @@ def build(kind, P):
         box(0.05, 0.02, 0.08, (0, -0.105, 0.04), P["dark"], 0.0)
         box(0.04, 0.02, 0.035, (0.06, -0.09, 0.085), P["glow"], 0.0, (0, 0, 0.5))
     elif kind == "sheep":
-        body = [(0, 0, 0.085, 0.06), (0.04, 0.02, 0.09, 0.045), (-0.04, -0.015, 0.088, 0.045), (0.01, -0.03, 0.1, 0.04), (-0.02, 0.03, 0.1, 0.04), (0, 0, 0.12, 0.035)]
-        for i, (x, y, z, r) in enumerate(body):
-            ico(r, (x, y, z), P["wool" if i != 1 else "wool_shade"], 1)
-        sphere(0.033, (0.075, 0, 0.1), P["face"], 7, 5, (1.25, 0.9, 1))
+        sphere(0.062, (0, 0, 0.09), P["wool"], 8, 5, (1.25, 0.95, 0.9))
+        tufts = [(0.045, 0.025, 0.105, 0.04), (-0.045, -0.02, 0.1, 0.042), (0.0, -0.035, 0.11, 0.036), (-0.02, 0.035, 0.112, 0.036), (0.0, 0.0, 0.132, 0.034), (-0.075, 0.0, 0.095, 0.026)]
+        for i, (x, y, z, r) in enumerate(tufts):
+            ico(r, (x, y, z), P["wool" if i != 1 else "wool_shade"], 0)
+        sphere(0.034, (0.082, 0, 0.105), P["face"], 7, 5, (1.25, 0.9, 1))
+        ico(0.026, (0.06, 0, 0.135), P["wool"], 0)
         for s in (-1, 1):
-            box(0.02, 0.03, 0.01, (0.065, s * 0.03, 0.12), P["face"], 0.0, (s * 0.5, 0, 0))
+            sphere(0.014, (0.07, s * 0.034, 0.118), P["face"], 5, 3, (0.7, 1.5, 0.6))
+            sphere(0.006, (0.108, s * 0.016, 0.112), P["bone"], 4, 3)
         for x in (-0.035, 0.035):
             for y in (-0.025, 0.025):
-                cyl(0.011, 0.06, (x, y, 0.03), P["face"], 5, 0.0)
+                cyl(0.011, 0.06, (x, y, 0.03), P["face"], 4, 0.0)
     elif kind == "wheat":
         box(0.42, 0.09, 0.02, (0, 0, 0.01), P["wheat_dark"], 0.004)
         for i in range(7):
@@ -136,17 +180,10 @@ def build(kind, P):
         for y in (-0.035, 0.035):
             cyl(0.006, 0.14, (0.14, y, 0.06), P["timber"], 4, 0.0, rot=(0, math.pi / 2 - 0.25, 0))
     elif kind == "peak":
-        o = cyl(0.22, 0.5, (0, 0, 0.25), P["rock"], 7, 0.0, r2=0.02)
-        bpy.context.view_layer.objects.active = o
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.subdivide(number_cuts=2)
-        bpy.ops.object.mode_set(mode="OBJECT")
-        jitter_obj(o, 0.06, 7)
-        o2 = cyl(0.11, 0.18, (0.01, 0, 0.42), P["snow"], 7, 0.0, r2=0.02)
-        jitter_obj(o2, 0.02, 11)
-        o3 = cyl(0.12, 0.26, (0.15, 0.06, 0.13), P["rock_light"], 6, 0.0, r2=0.02)
-        jitter_obj(o3, 0.04, 3)
-        cyl(0.05, 0.07, (0.155, 0.06, 0.24), P["snow"], 6, 0.0, r2=0.01)
+        crag(0.2, 0.5, (-0.02, 0, 0), P["rock"], 7)
+        crag(0.2, 0.5, (-0.02, 0, 0), P["snow"], 7, t0=0.6, grow=1.06)
+        crag(0.115, 0.27, (0.12, 0.06, 0), P["rock_light"], 3, ridges=4)
+        crag(0.115, 0.27, (0.12, 0.06, 0), P["snow"], 3, ridges=4, t0=0.68, grow=1.08)
     elif kind == "mine":
         o = ico(0.18, (0, 0.04, 0.03), P["rock"], 1, (1.1, 0.95, 0.85))
         jitter_obj(o, 0.04, 5)
@@ -225,6 +262,7 @@ for kind in KINDS:
     if ONLY and kind not in ONLY:
         continue
     reset()
+    set_detail(1 if kind in LOW_DETAIL else 2)
     P = M()
     build(kind, P)
     export(kind, pivot="foot", out=os.path.join(OUT, f"{kind}.glb"))

@@ -49,16 +49,23 @@ describe("piece config (world units, hex edge = 1)", () => {
       const f = PIECES[n].fit;
       return "width" in f ? [f.width, f.height, f.length] : [f.height];
     };
-    expect(dims("metropolis")).toEqual([0.62, 0.78, 0.62]);
-    expect(dims("metropolis_walled")).toEqual([WALL_FOOTPRINT, 0.84, WALL_FOOTPRINT]);
-    expect(dims("city_walled")).toEqual([WALL_FOOTPRINT, 0.68, WALL_FOOTPRINT]);
+    expect(dims("city")).toEqual([0.56, CITY_HEIGHT, 0.56]);
+    expect(dims("metropolis")).toEqual([0.66, 0.82, 0.66]);
+    expect(dims("metropolis_walled")).toEqual([WALL_FOOTPRINT, 0.89, WALL_FOOTPRINT]);
+    expect(dims("city_walled")).toEqual([WALL_FOOTPRINT, 0.81, WALL_FOOTPRINT]);
     expect(dims("ship")).toEqual([0.26, 0.6, 0.76]);
     expect(dims("barbarian_ship")).toEqual([0.3, 0.5, 0.65]);
     expect(dims("pirate")).toEqual([0.3, 0.6, 0.62]);
-    expect(dims("merchant")).toEqual([0.4]);
-    expect(dims("knight_1")).toEqual([0.42]);
-    expect(dims("knight_2")).toEqual([0.46]);
-    expect(dims("knight_3")).toEqual([0.5]);
+    expect(dims("merchant")).toEqual([0.46]);
+    // Heights include the spear (level 1) and the banner (level 4), so they do not simply climb with the level.
+    expect(dims("knight_1")).toEqual([0.49]);
+    expect(dims("knight_2")).toEqual([0.45]);
+    expect(dims("knight_3")).toEqual([0.49]);
+    expect(dims("knight_4")).toEqual([0.71]);
+    expect(dims("palisade")).toEqual([0.36]);
+    // A city is wider than a settlement, and every upgrade stands taller than the plain city.
+    expect(0.56).toBeGreaterThan(PIECES.settlement.fit.height);
+    for (const name of ["metropolis", "city_walled", "metropolis_walled"] as const) expect(PIECES[name].fit.height).toBeGreaterThan(CITY_HEIGHT);
     // A knight is never shorter than a settlement: at 0.26 it was the smallest thing on the land.
     expect(PIECES.knight_1.fit.height).toBeGreaterThanOrEqual(PIECES.settlement.fit.height);
     expect(dims("port_sign")).toEqual([0.4]);
@@ -182,7 +189,7 @@ describe("fit and lift", () => {
     group.updateMatrixWorld(true);
     const world = new THREE.Box3().setFromObject(group);
     expect(world.min.y).toBeCloseTo(0, 6);
-    expect(world.max.y).toBeCloseTo(0.4, 6);
+    expect(world.max.y).toBeCloseTo(0.46, 6);
     disposePiece(group);
   });
 
@@ -215,8 +222,8 @@ describe("fit and lift", () => {
     }
   });
 
-  it("height-only pieces scale uniformly to world height (settlement 0.40, city 0.62, robber 0.56, knights 0.42-0.50)", () => {
-    const expected = { settlement: 0.2 * 2, city: 0.31 * 2, robber: 0.28 * 2, knight_1: 0.42, knight_2: 0.46, knight_3: 0.5, merchant: 0.4, port_sign: 0.4 } as const;
+  it("height-only pieces scale uniformly to world height (settlement 0.40, robber 0.50, knights 0.45-0.71, palisade 0.36)", () => {
+    const expected = { settlement: 0.2 * 2, robber: 0.5, knight_1: 0.49, knight_2: 0.45, knight_3: 0.49, knight_4: 0.71, palisade: 0.36, merchant: 0.46, port_sign: 0.4 } as const;
     for (const name of Object.keys(expected) as (keyof typeof expected)[]) {
       const g = prepareGeometry(meshyBox(0.9, 1, 0.9), PIECES[name]);
       const { scale } = pieceFit(PIECES[name], g);
@@ -226,8 +233,8 @@ describe("fit and lift", () => {
     }
   });
 
-  it("the city upgrades are fitted per axis to their world sizes", () => {
-    for (const name of ["metropolis", "city_walled", "metropolis_walled"] as const) {
+  it("the city and its upgrades are fitted per axis to their world sizes", () => {
+    for (const name of ["city", "metropolis", "city_walled", "metropolis_walled"] as const) {
       const g = prepareGeometry(meshyBox(0.7, 1, 0.6), PIECES[name]);
       const group = assemblePiece(name, g, { color: "#3060c0", neutral: PIECE_COLORS.grey });
       group.updateMatrixWorld(true);
@@ -280,7 +287,7 @@ describe("GLB files in public/models", () => {
     expect(ON_DISK.length).toBeGreaterThan(0);
   });
 
-  it.each(ON_DISK)("%s.glb parses, is non-indexed with unit flat normals, and is centre-pivoted", async (name) => {
+  it.each(ON_DISK)("%s.glb parses, is non-indexed with unit normals, and is centre-pivoted", async (name) => {
     const g = await parsePiece(name, glb(name));
     const pos = g.getAttribute("position");
     expect(pos.count).toBeGreaterThan(0);
@@ -291,6 +298,20 @@ describe("GLB files in public/models", () => {
     for (let i = 0; i < n.count; i += 97) expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeCloseTo(1, 3);
     const box = g.boundingBox!;
     expect(Math.abs(box.min.y + box.max.y)).toBeLessThan(0.1);
+  });
+
+  it.each(ON_DISK)("%s keeps the smooth normals it was exported with, and its part materials shade with them", async (name) => {
+    const g = await parsePiece(name, glb(name));
+    const pos = g.getAttribute("position");
+    const n = g.getAttribute("normal");
+    // On a flat-shaded mesh all three corners of every triangle share one normal; a smooth one has triangles whose corners differ.
+    let smooth = 0;
+    for (let t = 0; t < pos.count; t += 3) {
+      if (Math.abs(n.getX(t) - n.getX(t + 1)) + Math.abs(n.getY(t) - n.getY(t + 1)) + Math.abs(n.getZ(t) - n.getZ(t + 1)) > 1e-3) smooth++;
+    }
+    expect(smooth).toBeGreaterThan(pos.count / 3 / 20);
+    const mats = pieceMaterials(PIECES[name], { color: "#3060c0" }, g) as THREE.Material[];
+    for (const m of mats) if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) expect((m as THREE.MeshStandardMaterial).flatShading).toBe(false);
   });
 
   it.each(ON_DISK)("%s assembles with its foot at y = 0 and the configured world size", async (name) => {
