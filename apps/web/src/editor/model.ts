@@ -41,6 +41,7 @@ import {
   type Scenario,
   type ScenarioSetup,
   type VariantName,
+  type BannerMode,
 } from "@katan/engine";
 
 /** `river`, `fishing` and `oasis` are the Wayfarers markers (docs/phase10.md §8); `discover` marks face-down tiles (docs/rules.md §17). */
@@ -54,6 +55,8 @@ export interface ScenarioSettings {
   readonly tides: boolean;
   /** Crown & Castle (docs/phase11.md). Never on together with the Raiders variant. */
   readonly crown: boolean;
+  /** Banner & Blade war mode (docs/rules.md §18); only read while `crown` is on. */
+  readonly banner: BannerMode | "off";
   /** Wayfarers variants (docs/phase10.md), one flag each. */
   readonly variants: Readonly<Record<VariantName, boolean>>;
   readonly pirate: boolean;
@@ -66,7 +69,7 @@ export interface ScenarioSettings {
 }
 
 // Tides starts off: a designer who wants only a Wayfarers variant should not get ships and a pirate by surprise.
-export const DEFAULT_SCENARIO: ScenarioSettings = { tides: false, crown: false, variants: noVariants(), pirate: true, islandBonus: 2, setup: "standard", mainIsland: null, victoryPoints: 10, specialRules: "" };
+export const DEFAULT_SCENARIO: ScenarioSettings = { tides: false, crown: false, banner: "off", variants: noVariants(), pirate: true, islandBonus: 2, setup: "standard", mainIsland: null, victoryPoints: 10, specialRules: "" };
 export type Symmetry = "none" | "mirror" | "rotate";
 
 /** Display names of the built-in templates (the "random" frame is shown as Standard). */
@@ -152,6 +155,7 @@ export function settingsOf(s: Scenario): ScenarioSettings {
   return {
     tides: s.modules.tides === true,
     crown: s.modules.crown === true,
+    banner: s.modules.crown === true ? (s.modules.banner ?? "off") : "off",
     variants: variantFlags(s),
     pirate: s.pirate !== false,
     islandBonus: s.islandBonus ?? 0,
@@ -175,7 +179,7 @@ export function toScenario(state: EditorState, id = state.boardId ?? "draft"): S
     id,
     name: state.def.name,
     board: state.def,
-    modules: { tides: sc.tides, crown: sc.crown },
+    modules: { tides: sc.tides, crown: sc.crown, ...(sc.crown && sc.banner !== "off" ? { banner: sc.banner } : {}) },
     ...(Object.keys(variants).length > 0 ? { variants } : {}),
     pirate: sc.pirate,
     islandBonus: sc.islandBonus,

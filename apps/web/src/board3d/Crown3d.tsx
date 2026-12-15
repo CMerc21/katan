@@ -23,7 +23,7 @@ import type { RedactedState } from "@/driver/types";
 import { PLAYER_FILL, TRACK_COLOR } from "@/game/theme";
 import { easeOutBack, easeOutCubic, progress } from "./geo";
 import { SLAB_HEIGHT, hexWorld, vertexWorld } from "./layout3d";
-import { PIECE_COLORS, dimColor, usePiece, type PieceName } from "./loadPiece";
+import { PIECES, PIECE_COLORS, dimColor, usePiece, type PieceName } from "./loadPiece";
 import * as P from "./palette";
 import { BaseRing, Mat, PIECE_SCALE, ProceduralCity, cityPieceOptions, useEntrance } from "./Pieces";
 
@@ -50,6 +50,36 @@ function Shield({ tint, kite, ghost, position, rotation }: { tint: string; kite:
           <Mat color={tint} ghost={ghost} />
         </mesh>
       )}
+    </group>
+  );
+}
+
+/** Gilt for the Champion's armour (docs/phase16.md §7). */
+const CHAMPION_GILT = "#d9a437";
+/** True once the Champion has a model of its own (knight_4.glb, phase 15); until then a level 4 knight is the mighty knight, gilded, taller and carrying a banner. */
+const CHAMPION_MODEL = "knight_4" in PIECES;
+const CHAMPION_SCALE = 1.16;
+
+/** The banner a Champion carries on its back: a pole and a swallow-tailed flag in the player's colour. */
+function ChampionBanner({ tint, ghost, cast }: { tint: string; ghost: boolean; cast: boolean }) {
+  return (
+    <group position={[0, 0, -0.1]} name="champion-banner">
+      <mesh position={[0, 0.42, 0]} castShadow={cast}>
+        <cylinderGeometry args={[0.008, 0.008, 0.84, 6]} />
+        <Mat color={P.DARK} ghost={ghost} />
+      </mesh>
+      <mesh position={[0, 0.86, 0]}>
+        <sphereGeometry args={[0.02, 8, 6]} />
+        <Mat color={CHAMPION_GILT} ghost={ghost} />
+      </mesh>
+      <mesh position={[0.075, 0.74, 0]} castShadow={cast}>
+        <boxGeometry args={[0.15, 0.17, 0.006]} />
+        <Mat color={tint} ghost={ghost} />
+      </mesh>
+      <mesh position={[0.075, 0.74, 0.004]}>
+        <boxGeometry args={[0.15, 0.03, 0.004]} />
+        <Mat color={CHAMPION_GILT} ghost={ghost} />
+      </mesh>
     </group>
   );
 }
@@ -83,9 +113,11 @@ export function KnightFigure({ vertex, color, level, active, ghost = false, shad
     g.scale.setScalar(Math.max(0.001, s));
   });
   const cast = shadows && !ghost;
+  const dressed = level === 4 && !CHAMPION_MODEL;
+  const armour = dressed ? CHAMPION_GILT : PIECE_COLORS.grey;
   const model = usePiece(knightModel(level), {
     color: active ? PLAYER_FILL[color] : dimColor(PLAYER_FILL[color]),
-    neutral: active ? PIECE_COLORS.grey : dimColor(PIECE_COLORS.grey),
+    neutral: active ? armour : dimColor(armour),
     roughness: active ? 0.8 : 1,
     dim: !active,
     ghost,
@@ -94,13 +126,16 @@ export function KnightFigure({ vertex, color, level, active, ghost = false, shad
   });
   return (
     <group ref={group} position={p ? [p.x, SLAB_HEIGHT, p.z] : [0, 0, 0]} name={vertex ? `knight:${vertex}` : "knight"}>
-      {model ? (
-        <primitive object={model} />
-      ) : (
-        <group scale={PIECE_SCALE}>
-          <ProceduralKnight color={color} level={level} active={active} ghost={ghost} shadows={shadows} />
-        </group>
-      )}
+      <group scale={dressed ? CHAMPION_SCALE : 1}>
+        {model ? (
+          <primitive object={model} />
+        ) : (
+          <group scale={PIECE_SCALE}>
+            <ProceduralKnight color={color} level={level} active={active} ghost={ghost} shadows={shadows} />
+          </group>
+        )}
+        {dressed && <ChampionBanner tint={active ? PLAYER_FILL[color] : dimColor(PLAYER_FILL[color])} ghost={ghost} cast={cast} />}
+      </group>
     </group>
   );
 }
@@ -146,7 +181,7 @@ function ProceduralKnight({ color, level, active, ghost, shadows }: { color: Pla
           <Shield tint={tint} kite={false} ghost={ghost} position={[body + 0.02, bodyY, 0.01]} rotation={[0, Math.PI / 2 - 0.4, 0]} />
         </>
       )}
-      {level === 3 && (
+      {level >= 3 && (
         <>
           {/* Great helm with a visor slit and a plume. */}
           <mesh position={[0, headY + 0.01, 0]} castShadow={cast}>

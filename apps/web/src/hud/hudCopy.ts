@@ -36,8 +36,9 @@ export const HUD_COPY = {
     devCard: { name: "Development card", note: "", help: "A knight, a road pair, an invention, a monopoly or a hidden point." },
     wall: { name: "City wall", note: "+2 hand limit", help: "Protects a city from downgrade and raises your discard limit by two." },
     knight: { name: "Knight", note: "defence", help: "Hire a basic knight on one of your roads. Activate it with a grain to count it against the barbarians." },
-    promote: { name: "Promote knight", note: "+1 strength", help: "Raise a knight one level. Mighty knights need Politics level 3." },
+    promote: { name: "Promote knight", note: "+1 strength", help: "Raise a knight one level. Mighty knights need Politics level 3; under Banner & Blade a Champion needs level 4." },
     improvement: { name: "City improvement", note: "commodities", help: "Spend a track's commodity to climb it. Level 3 unlocks an ability; level 4 claims a metropolis (+2)." },
+    palisade: { name: "Palisade", note: "blocks knights", help: "A row of stakes across one of your roads. Other players' knights cannot march past it until they tear it down. Up to three." },
   },
   tracks: {
     trade: "Trade: level 3 trades commodities 2:1 with the bank.",
@@ -49,6 +50,23 @@ export const HUD_COPY = {
     largestArmy: "Largest Army: three or more knights played, worth two points.",
     defender: "Defender of the Realm: the strongest defence when the barbarians are repelled earns a point.",
     metropolis: "A metropolis crowns a city on a track's fourth level and is worth two extra points.",
+    honour: "Battle honour: win a siege, or hold one off after bloodying the attacker, for a point at once.",
+  },
+  cards: {
+    wood: "Wood, from forest tiles. Builds roads and settlements.",
+    clay: "Clay, from clay pit tiles. Builds roads and settlements.",
+    wool: "Wool, from meadow tiles. Builds settlements, and pays for development cards and knights.",
+    grain: "Grain, from farmland tiles. Builds settlements and cities, and pays for development cards.",
+    ore: "Ore, from mountain tiles. Builds cities, and pays for development cards and knights.",
+    cloth: "Cloth, made by your cities on meadows. Pays for trade improvements.",
+    coin: "Coin, made by your cities on mountains. Pays for politics improvements.",
+    paper: "Paper, made by your cities on forests. Pays for science improvements.",
+  },
+  awards: {
+    longestRoad: "Longest Road: held by the player with the longest unbroken road of five or more. Worth 2 points while held.",
+    largestArmy: "Largest Army: held by the player who has played the most knights, three or more. Worth 2 points while held.",
+    harbormaster: "Harbormaster: held by the player with the most harbour points (1 per settlement, 2 per city on a harbour), three or more. Worth 2 points while held.",
+    battleHonour: "Battle honour: earned for a siege won or beaten off. Worth 1 point each, kept for the rest of the game.",
   },
   stats: {
     roads: "Roads built",
@@ -59,6 +77,13 @@ export const HUD_COPY = {
     hand: "Resource cards in hand",
     progress: "Progress cards in hand",
     improvements: "City improvement levels across the three tracks",
+  },
+  war: {
+    calm: "Calm war: opens after the first barbarian attack. A fallen settlement is captured or razed; a fallen city is only sacked back to a settlement. Nobody drops below two buildings.",
+    cutthroat: "Cutthroat war: opens when setup ends. Cities are captured too, every fall costs the loser two cards, and a player can be cut down to one building.",
+    siege: "Ready knights next to an opposing settlement or city may besiege it. Attack rolls up to three dice, defence up to two; highest against highest, ties to the defender, and each loss wounds a knight or chips the wall.",
+    march: "Once war is open, knights may march along other players' roads that join yours. A palisade stops them.",
+    safe: "A metropolis cannot be attacked.",
   },
   table: {
     barbarians: "The barbarian fleet advances on a black sail. When it lands, the realm's active knights face the cities' strength.",

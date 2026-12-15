@@ -401,3 +401,73 @@ The player whose build revealed the tile takes one card from the bank for each t
 - a wasteland or a lake gives nothing.
 
 If the bank has none of that resource left, the player gets nothing for that tile (§6.2). The reward is also given in setup: a second settlement next to a just-revealed tile receives that tile's starting resource (§4.3) as well as the reward.
+
+## §18 Banner & Blade (war module)
+
+Banner & Blade is on when a scenario enables it, and only together with Crown & Castle (§16). Every rule of §16 stays in force; this section adds to it. Decisions recorded 2026-12-15 (asked and answered).
+
+### §18.1 Modes and when war opens
+
+The scenario names one of two modes, **calm** or **cutthroat**; the host may change it when the game is created. War is **open** from the first barbarian attack on (calm; the same moment the robber is released, §16.5) or from the end of setup (cutthroat). Until war is open no knight may march on another player's road (§18.3), no palisade may be broken (§18.4) and no siege may be declared (§18.5). Palisades may be built at any time.
+
+### §18.2 Champions
+
+Knights gain a fourth level, the **Champion**: two pieces per player, so each player has eight knights. Promoting a mighty knight costs one wool and one ore as usual and needs politics level 4. The Smith may promote to Champion under the same condition. A Champion counts 4 wherever a knight's level counts (the realm's defence, displacing, sieges).
+
+### §18.3 Marching
+
+While war is open a knight's move, displacement and retreat may run along **any** player's roads and ships, not only its owner's, and may end on any free vertex those roads touch. The limits of §16.5 still hold: a knight cannot pass through a vertex holding an opposing building or an opposing knight, and it cannot cross an edge holding another player's palisade (§18.4). A new knight is still placed on its owner's own network.
+
+### §18.4 Palisades
+
+A palisade costs one wood and one clay and is placed, in the action phase, on one of the builder's own roads that has none (three palisade pieces per player). Knights of other players cannot move, displace or retreat across that edge; the owner's knights pass freely. A palisade adds nothing to a siege.
+
+**Breaking** a palisade is a knight action, allowed while war is open: knights of the current player that are active, have not acted this turn and stand on either end of the palisaded road, with levels adding up to at least 2, are named together; the palisade returns to its owner's supply and the named knights become inactive. A palisade whose road leaves the board is returned to supply as well.
+
+### §18.5 Declaring a siege
+
+A siege is a knight action in the action phase while war is open. The current player names an opposing settlement or city (the **target**) and one to three of their own knights that are active, have not acted this turn and stand on a vertex next to the target (one edge away). The named knights become inactive at once.
+
+A building cannot be besieged when it carries a metropolis, when its owner is under a Ceasefire (§18.9), or when it is protected by the **floor**: a player's last two buildings in calm, a player's last building in cutthroat (settlements and cities counted together).
+
+- **Attack strength** is the sum of the named knights' levels (plus Mercenaries, §18.9).
+- **Defence strength** is 1 for a settlement or 2 for a city, plus 2 for a city wall, plus the levels of the owner's **active** knights standing next to the target. Inactive knights add nothing, and defending does not deactivate a knight.
+
+Only knights standing next to the target ever count, on either side: a knight elsewhere, on another island or on a road network that does not reach the target, adds nothing.
+
+### §18.6 Battle rounds
+
+The first round is fought at once. In a round the attacker rolls one die per point of attack strength up to three, the defender one die per point of defence strength up to two (dice from the seed, §12). Both sets are sorted high to low and compared in pairs; the higher die wins its pair and a tie goes to the defender. Each lost pair costs its side one point of strength:
+
+- the attacker's losses fall on Mercenaries first, then on the strongest named knight still standing (ties: the lowest vertex id);
+- the defender's losses fall on the strongest defending knight first, then on the wall (two points; a wall that has lost both is destroyed), then on the building's own points.
+
+A knight that takes a loss drops to the next lower level that has a piece in its owner's supply; if there is none, or it was a basic knight, it leaves the board.
+
+The siege ends when the attack strength reaches 0 (**repelled**), when the defence strength reaches 0 (the building **falls**), or when the attacker, asked after each round, chooses to **retreat** rather than press on. Knights keep the levels they were reduced to; a wall that lost only one point is whole again.
+
+### §18.7 When a building falls
+
+- A **settlement** is captured or razed, the attacker's choice. Captured, it becomes the attacker's settlement (a piece from their supply; the owner's piece returns to theirs). Razed, the vertex is emptied. Without a settlement piece in supply the attacker can only raze.
+- A **city** in calm is **sacked**: it becomes its owner's settlement again as in §16.6 (its wall is lost), and the attacker takes two random cards from the owner.
+- A **city** in cutthroat is **captured**: it becomes the attacker's city (its wall is lost). Without a city piece in supply it becomes the attacker's settlement; with neither piece it is sacked instead.
+- In cutthroat the attacker takes two random cards from the owner whenever a building falls.
+
+A captured building need not connect to its new owner's roads. Longest Road (§10) is re-evaluated after every fall.
+
+### §18.8 Battle honours
+
+Every siege may award one **battle honour**, a chip worth 1 victory point that is never lost: to the attacker when the building falls; to the defender when the siege ends with the building standing and the attack lost at least one point of strength (a retreat that cost the attacker nothing awards no honour).
+
+### §18.9 War cards
+
+Five cards join the politics deck (which then holds 23): two **Mercenaries**, one **Ceasefire**, one **Sappers** and one **Ransom**. They are progress cards in every respect (§16.4).
+
+- **Mercenaries** is played as a siege is declared: it adds 2 to the attack strength for that siege and takes the first two losses.
+- **Ceasefire** (before or after the roll): none of the player's buildings can be besieged until their next turn begins.
+- **Sappers** is played either as a siege is declared on a walled city (the wall counts for nothing in that siege and takes no losses) or, before or after the roll while war is open, to break a palisade that has one of the player's knights (active or not) at either end, without spending the knight's action.
+- **Ransom** (before or after the roll): put back one of your settlements that was razed since your last turn ended, on its vertex, if the vertex holds no piece, the distance rule (§5.2) still allows it and you have a settlement piece; the player who razed it takes two random cards from you (you must hold at least two).
+
+### §18.10 Victory
+
+Each battle honour is 1 victory point, added to §16.8. Points for buildings move with the buildings.

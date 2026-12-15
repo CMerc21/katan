@@ -58,6 +58,8 @@ For "take a resource of your choice" reuse the gold phase: `state.phase = { kind
 
 Prompt kinds are pinned in `ModulePrompt` (`modules/types.ts`); every prompt carries `playerId` (who decides).
 
+A module may also extend another module's tables instead of the core: Banner & Blade (`modules/banner/`, `docs/phase16.md`) adds its war cards with `registerProgressCard(card, { effect, payloads, beforeRoll })` from `crown/progressCards.ts`, and widens knight movement through `marchEdges` / `marchVertices` in `crown/knights.ts`, which ask `warOpen(state)`. It is registered after `crown` and requires it (`validateScenario`).
+
 ## 5. Actions, events, errors
 
 All action types, event kinds and `RuleError` codes are already declared (`types.ts`, `events.ts`, `errors.ts`) with `describeEvent` lines. Use them; add a new one only if truly needed (then also add its `BASE_DURATION` in `apps/web/src/game/eventQueue.ts` and its case in `applyEventToView`, and its `ERROR_TEXT` in `apps/web/src/game/labels.ts`).

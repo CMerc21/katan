@@ -80,6 +80,8 @@ export interface HudLayerProps {
   onFish: () => void;
   onImprove: () => void;
   onProgress: (card?: ProgressCard) => void;
+  /** Banner & Blade: open the war sheet. */
+  onWar: () => void;
   onExit: () => void;
   onCapability: (fn: (() => Promise<{ ok: boolean; error?: { code: string } }>) | undefined) => void;
   /** A banner is hovered: the board outlines that player's pieces. */
@@ -137,7 +139,7 @@ function isTyping(e: KeyboardEvent): boolean {
 }
 
 export function HudLayer(props: HudLayerProps) {
-  const { driver, view, me, legal, seats, connected, botifiable, away, absentAfter, onBotify, step, draining, onSkip, interactive, revealed, mode, onMode, crownPick, wagon, onDispatch, error, waitingOn, glint, activeQuality, toasts, pushToast, shiftToast, tradePicking, onTrade, onPickResources, onFish, onImprove, onProgress, onExit, onCapability, onHighlight, children } = props;
+  const { driver, view, me, legal, seats, connected, botifiable, away, absentAfter, onBotify, step, draining, onSkip, interactive, revealed, mode, onMode, crownPick, wagon, onDispatch, error, waitingOn, glint, activeQuality, toasts, pushToast, shiftToast, tradePicking, onTrade, onPickResources, onFish, onImprove, onProgress, onWar, onExit, onCapability, onHighlight, children } = props;
   const [panel, setPanel] = useState<RailKey | null>(null);
   const [cardsOpen, setCardsOpen] = useState(false);
   const [costOpen, setCostOpen] = useState(false);
@@ -222,6 +224,28 @@ export function HudLayer(props: HudLayerProps) {
         break;
       case "progressPlayed":
         if (e.playerId !== view.viewer) pushToast(`${playerName(view, e.playerId)} played ${PROGRESS_CARD_LABEL[e.card]}`, "progress");
+        break;
+      // Banner & Blade (docs/phase16.md §7). The siege itself has its own panel; these are the outcomes.
+      case "buildingCaptured":
+        pushToast(`${playerName(view, e.playerId)} captured ${playerName(view, e.from)}'s ${e.was}`, "war");
+        break;
+      case "buildingRazed":
+        pushToast(`${playerName(view, e.playerId)} razed ${playerName(view, e.owner)}'s settlement`, "war");
+        break;
+      case "citySacked":
+        pushToast(`${playerName(view, e.playerId)} sacked ${playerName(view, e.owner)}'s city`, "war");
+        break;
+      case "honourAwarded":
+        pushToast(`${playerName(view, e.playerId)} earns a battle honour for the ${e.role === "attacker" ? "victory" : "defence"} (+1)`, "honour");
+        break;
+      case "ceasefireDeclared":
+        pushToast(`${playerName(view, e.playerId)} is under a ceasefire until their next turn`, "war");
+        break;
+      case "settlementRansomed":
+        pushToast(`${playerName(view, e.playerId)} ransomed a settlement back from ${playerName(view, e.to)}`, "war");
+        break;
+      case "palisadeBroken":
+        if (e.by !== "roadLost") pushToast(`${playerName(view, e.playerId)} tore down ${playerName(view, e.owner)}'s palisade`, "war");
         break;
       default:
         break;
@@ -394,7 +418,7 @@ export function HudLayer(props: HudLayerProps) {
               {cardsOpen && revealed && (
                 <CardsPanel view={view} me={me} devCards={devCards} legal={legal} draining={draining} onDispatch={onDispatch} onPickResources={onPickResources} onProgress={(card) => onProgress(card)} onClose={() => setCardsOpen(false)} />
               )}
-              <ModuleStrip view={view} me={me} hand={interactive ? hand : null} legal={legal} mode={mode} onMode={onMode} onDispatch={onDispatch} wayfarers={view.wayfarers ? { onFish, wagon } : undefined} crownPick={crownPick} acting={acting} specialBuild={specialBuild} />
+              <ModuleStrip view={view} me={me} hand={interactive ? hand : null} legal={legal} mode={mode} onMode={onMode} onDispatch={onDispatch} wayfarers={view.wayfarers ? { onFish, wagon } : undefined} crownPick={crownPick} acting={acting} specialBuild={specialBuild} onWar={onWar} />
             </div>
             <ResourceTray hand={hand} commodities={commodities} crown={crown} picking={tradePicking} />
           </div>

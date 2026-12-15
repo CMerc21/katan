@@ -49,6 +49,7 @@ import {
 } from "@katan/engine";
 import { PIPS, cardCount, geo, handTotal, hexValueFor, hexValueForOpponents, hexesOf, me as meOf, myHand, player, productionOf, publicVP, rawPipCount, resourceNeed, settlementCandidates, threat } from "./eval";
 import { best, ensureLegal, ofType, pick, type RedactedState, type Rng } from "./types";
+import { bannerBeforeBuild, bannerBuild, bannerEasy, chooseBannerPrompt } from "./banner";
 
 type Play = Extract<Action, { type: "PLAY_PROGRESS" }>;
 type Trade = Extract<Action, { type: "MARITIME_TRADE" }>;
@@ -316,6 +317,11 @@ const CARD_VALUE: Readonly<Record<ProgressCard, number>> = {
   commercialHarbor: 3,
   diplomat: 3,
   intrigue: 3,
+  // Banner & Blade (docs/rules.md §18.9)
+  mercenaries: 6,
+  ceasefire: 4,
+  sappers: 4,
+  ransom: 3,
 };
 
 function touchedTerrain(view: RedactedState, playerId: string, terrain: Terrain): number {
@@ -607,6 +613,12 @@ function scorePlay(view: RedactedState, legal: Action[], rng: Rng, card: Progres
     case "constitution":
     case "printer":
       return null;
+    case "mercenaries":
+    case "ceasefire":
+    case "sappers":
+    case "ransom":
+      // The war cards are timed by `bannerBeforeBuild` (a siege, a threat, a razed settlement), not played on sight.
+      return null;
     default: {
       const exhaustive: never = card;
       throw new Error(`unknown progress card ${String(exhaustive)}`);
@@ -667,7 +679,7 @@ function chooseBuildKnight(view: RedactedState, legal: Action[], rng: Rng): Acti
  * payoff, then knight actions that cost nothing (chase the robber off an own
  * hex, break the Longest Road).
  */
-export function crownBeforeBuild(view: RedactedState, legal: Action[], rng: Rng): Action | null {
+export function crownBeforeBuild(view: RedactedState, legal: Action[], rng: Rng, level: "medium" | "hard" = "medium"): Action | null {
   if (!crownOf(view)) return null;
   const me = view.viewer;
   const d = defence(view, me);
@@ -687,6 +699,10 @@ export function crownBeforeBuild(view: RedactedState, legal: Action[], rng: Rng)
 
   const play = chooseProgressPlay(view, legal, rng);
   if (play) return play;
+
+  // Banner & Blade (docs/rules.md §18): sieges, palisade breaks and marches before the knights are spent elsewhere.
+  const war = bannerBeforeBuild(view, legal, rng, level);
+  if (war) return war;
 
   // Chase the robber off an own producing hex when the knight's defence is not needed right away.
   const chases = ofType(legal, "KNIGHT_CHASE_ROBBER");
@@ -765,6 +781,9 @@ export function crownBuild(view: RedactedState, legal: Action[], rng: Rng): Acti
   const improvement = chooseImprovement(view, legal, rng);
   if (improvement) return improvement;
 
+  const war = bannerBuild(view, legal, rng);
+  if (war) return war;
+
   if (d.active + d.inactive < d.fair) {
     const build = chooseBuildKnight(view, legal, rng);
     if (build) return build;
@@ -792,6 +811,8 @@ export function crownBuild(view: RedactedState, legal: Action[], rng: Rng): Acti
 /** Easy: improvements and knights sometimes, a random progress card now and then; never anything clever. */
 export function crownEasy(view: RedactedState, legal: Action[], rng: Rng): Action | null {
   if (!crownOf(view)) return null;
+  const war = bannerEasy(view, legal, rng);
+  if (war) return war;
   const improvements = ofType(legal, "BUILD_IMPROVEMENT");
   if (improvements.length && rng() < 0.6) return pick(rng, improvements);
   const knights = ofType(legal, "BUILD_KNIGHT").filter((a) => a.vertex !== undefined);
@@ -855,6 +876,8 @@ export function crownDiscard(view: RedactedState, legal: Action[], rng: Rng): Ac
 export function chooseCrownPrompt(view: RedactedState, legal: Action[], rng: Rng): Action | null {
   const phase = view.phase;
   if (phase.kind !== "modulePrompt" || !crownOf(view)) return null;
+  const war = chooseBannerPrompt(view, legal, rng);
+  if (war) return war;
   const me = view.viewer;
   const cp = crownPlayerOf(view, me);
   const plan = improvementPlan(view, me);

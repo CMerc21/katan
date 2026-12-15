@@ -6,7 +6,7 @@
 import { RuleError } from "../../errors";
 import { hand } from "../../state";
 import type { GameState, Hand, Player, PlayerId } from "../../types";
-import type { CrownPlayer, CrownState } from "../types";
+import type { BannerMode, CrownPlayer, CrownState, KnightLevel } from "../types";
 
 /** The module state; the hooks only run when `enabled`, so it is never null in practice. */
 export function crownState(state: GameState): CrownState {
@@ -18,6 +18,28 @@ export function crownPlayer(state: GameState, id: PlayerId): CrownPlayer {
   const cp = crownState(state).players[id];
   if (!cp) throw new RuleError("UNKNOWN_PLAYER", `unknown player ${id}`);
   return cp;
+}
+
+/** Banner & Blade's mode (docs/rules.md §18.1), or null when the war module is off. */
+export function bannerMode(state: GameState): BannerMode | null {
+  return state.scenario?.crown === true ? (state.scenario.banner ?? null) : null;
+}
+
+/** §18.1: war is open from the first barbarian attack (calm) or from the end of setup (cutthroat). */
+export function warOpen(state: GameState): boolean {
+  const mode = bannerMode(state);
+  if (mode === null || state.phase.kind === "setup") return false;
+  return mode === "cutthroat" || crownState(state).attacks > 0;
+}
+
+/** §16.5 / §18.2: mighty knights top the ladder unless Banner & Blade adds the Champion. */
+export function maxKnightLevel(state: GameState): KnightLevel {
+  return bannerMode(state) === null ? 3 : 4;
+}
+
+/** The politics level a knight of `level` needs (§16.5: 3 for mighty; §18.2: 4 for a Champion). */
+export function politicsNeeded(level: KnightLevel): number {
+  return level >= 3 ? level : 0;
 }
 
 /** Players in seat order starting from the current player. */

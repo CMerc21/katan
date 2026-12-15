@@ -27,6 +27,7 @@ import {
   type Scenario,
 } from "@katan/engine";
 import { BoardThumbnail } from "@/board2d/Thumbnail";
+import { withSetup, type GameSetup } from "@/game/setup";
 import { loadDrafts, loadSavedBoards, loadSavedScenarios, loadScenarioDrafts, type StoredBoard, type StoredScenario } from "@/editor/storage";
 
 export type BoardChoice =
@@ -85,16 +86,24 @@ export function choiceKey(choice: BoardChoice): string {
   }
 }
 
+/** The scenario this choice becomes once the create-game dials are moved off its defaults (docs/phase16.md §6), else null. */
+function choiceWithSetup(choice: BoardChoice, setup: GameSetup | undefined): Scenario | null {
+  return setup ? withSetup(choiceScenario(choice), choiceDefinition(choice), setup) : null;
+}
+
 /** What the hotseat driver / `createGame` takes for this choice. */
-export function choiceForGame(choice: BoardChoice): { board: "beginner" | "random" | BoardDefinition; scenario?: Scenario } {
-  const scenario = choiceScenario(choice);
+export function choiceForGame(choice: BoardChoice, setup?: GameSetup): { board: "beginner" | "random" | BoardDefinition; scenario?: Scenario } {
+  const scenario = choiceWithSetup(choice, setup) ?? choiceScenario(choice);
   if (scenario) return { board: scenario.board, scenario };
   if (choice.kind === "builtin" && (choice.id === "beginner" || choice.id === "random")) return { board: choice.id };
   return { board: choiceDefinition(choice) };
 }
 
 /** What the create-lobby Edge Function takes for this choice (docs/phase8.md §4.3, docs/phase9.md §5). */
-export function choiceForLobby(choice: BoardChoice): string | { boardId: string } | { definition: BoardDefinition } | { scenarioId: string } | { scenario: Scenario } {
+export function choiceForLobby(choice: BoardChoice, setup?: GameSetup): string | { boardId: string } | { definition: BoardDefinition } | { scenarioId: string } | { scenario: Scenario } {
+  // Dials moved: the game is made from an inline scenario, which the function validates like any other.
+  const dialled = choiceWithSetup(choice, setup);
+  if (dialled) return { scenario: dialled };
   switch (choice.kind) {
     case "builtin":
     case "scenario":

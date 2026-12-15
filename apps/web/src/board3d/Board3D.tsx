@@ -39,6 +39,7 @@ import { Tiles, type TileInfo } from "./Tiles";
 import { FaceDownTiles } from "./Discovery3d";
 import { WayfarersBoard, wayfarersPieceList } from "./Wayfarers3d";
 import { CrownBoard, CrownCityFigure, crownCityUpgrades, crownPieceList } from "./Crown3d";
+import { BannerBoard, bannerPieceList } from "./Banner3d";
 
 export type { CrownPick, TargetMode };
 
@@ -54,6 +55,8 @@ export interface Board3DProps {
   onPickStep?: (vertex: VertexId) => void;
   /** Crown & Castle (docs/phase11.md §11): the knight being moved / the first pick of a two-step card, and the pick callbacks. */
   crownPick?: CrownPick;
+  /** Banner & Blade (docs/phase16.md §7): the building under siege and who attacks it. */
+  siege?: { target: VertexId; attacker: string } | null;
   onPickKnight?: (vertex: VertexId) => void;
   onPick?: (id: string) => void;
   meColor: PlayerColor;
@@ -269,7 +272,7 @@ function Detector({ onDetected }: { onDetected: (q: Quality) => void }) {
 }
 
 export function Board3D(props: Board3DProps) {
-  const { view, legal, mode, moveFrom = null, onPickShip, wagonPath = [], onPickStep, crownPick = NO_PICK, onPickKnight, onPick, meColor, highlight = null, onAction, step = null, onSkip, onCancelMode, quality, onDegrade, onDetected, followTurns = false, overlay = null, children } = props;
+  const { view, legal, mode, moveFrom = null, onPickShip, wagonPath = [], onPickStep, crownPick = NO_PICK, siege = null, onPickKnight, onPick, meColor, highlight = null, onAction, step = null, onSkip, onCancelMode, quality, onDegrade, onDetected, followTurns = false, overlay = null, children } = props;
   const preset = QUALITY_PRESETS[quality];
   const anchors = useAnchors();
   const [resetToken, setResetToken] = useState(0);
@@ -477,6 +480,7 @@ export function Board3D(props: Board3DProps) {
           </group>
           <WayfarersBoard view={view} shadows={preset.shadows} idle={preset.idleMotion} centre={centre} land={landSet} />
           <CrownBoard view={view} shadows={preset.shadows} freshKnight={freshKnight} liftOf={liftOf} />
+          <BannerBoard view={view} shadows={preset.shadows} idle={preset.idleMotion} siege={siege} />
           <AnimatedRobber hex={view.robberHex} shadows={preset.shadows} centred={robberCentred} liftOf={liftOf} />
           {view.pirateHex !== null && <AnimatedPirate hex={view.pirateHex} shadows={preset.shadows} />}
           {highlighted && <PlayerHighlight player={highlighted} idle={preset.idleMotion} />}
@@ -528,7 +532,7 @@ export function Board3D(props: Board3DProps) {
         ])}
         <li data-piece="robber">Robber on {view.robberHex}</li>
         {view.pirateHex !== null && <li data-piece="pirate">Pirate on {view.pirateHex}</li>}
-        {[...wayfarersPieceList(view), ...crownPieceList(view)].map((item) => (
+        {[...wayfarersPieceList(view), ...crownPieceList(view), ...bannerPieceList(view)].map((item) => (
           <li key={item.key} data-piece={item.piece} data-color={item.color}>
             {item.text}
           </li>

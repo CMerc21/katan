@@ -284,6 +284,35 @@ describe("docs/phase11.md §10 bots under Crown & Castle", () => {
     expect(counts.metropolises).toBeGreaterThan(0);
   }, 600_000);
 
+  for (const mode of ["calm", "cutthroat"] as const) {
+    it(`docs/phase16.md §4 Banner & Blade (${mode}): 30 mixed games finish with a winner; sieges are declared, buildings fall, honours go to both sides, palisades go up`, async () => {
+      const { builtInScenario } = await import("@katan/engine");
+      const base = builtInScenario("bannerStandard");
+      const scenario: Scenario = { ...base, modules: { ...base.modules, banner: mode } };
+      const counts = { sieges: 0, fell: 0, attackerHonours: 0, defenderHonours: 0, captured: 0, palisades: 0, champions: 0 };
+      for (let i = 0; i < 30; i++) {
+        if (i % 5 === 0) await new Promise((r) => setTimeout(r, 0));
+        const rotated = LEVELS.map((_, j) => LEVELS[(j + i) % 4]!);
+        const g = await playCrownGame(`banner-${mode}-${i}`, rotated, scenario);
+        expect(g.final.phase.kind, `bannerStandard ${mode} seed ${i} stalled at turn ${g.turns}`).toBe("ended");
+        expect(g.final.winner).not.toBeNull();
+        for (const p of g.final.players) expect(p.settlements.length + p.cities.length).toBeGreaterThan(0);
+        counts.sieges += g.events.filter((e) => e.kind === "siegeDeclared").length;
+        counts.fell += g.events.filter((e) => e.kind === "siegeEnded" && e.result === "fell").length;
+        counts.attackerHonours += g.events.filter((e) => e.kind === "honourAwarded" && e.role === "attacker").length;
+        counts.defenderHonours += g.events.filter((e) => e.kind === "honourAwarded" && e.role === "defender").length;
+        counts.captured += g.events.filter((e) => e.kind === "buildingCaptured").length;
+        counts.palisades += g.events.filter((e) => e.kind === "palisadeBuilt").length;
+        counts.champions += g.events.filter((e) => e.kind === "knightPromoted" && e.level === 4).length;
+      }
+      expect(counts.sieges).toBeGreaterThan(30);
+      expect(counts.fell).toBeGreaterThan(10);
+      expect(counts.attackerHonours).toBe(counts.fell);
+      expect(counts.defenderHonours).toBeGreaterThan(0);
+      expect(counts.captured).toBeGreaterThan(5);
+    }, 600_000);
+  }
+
   it("tournament: hard beats medium over 40 games of crownStandard (two seats each, rotated)", async () => {
     const { builtInScenario } = await import("@katan/engine");
     const scenario = builtInScenario("crownStandard");

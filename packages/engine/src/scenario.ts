@@ -6,7 +6,7 @@
  */
 
 import { isBoardDefinition, oasisHexes, type BoardDefinition } from "./definition";
-import { CROWN_VICTORY_POINTS, VARIANT_NAMES, type VariantFlags, type VariantName } from "./modules/types";
+import { CROWN_VICTORY_POINTS, VARIANT_NAMES, isBannerMode, type BannerMode, type VariantFlags, type VariantName } from "./modules/types";
 import { hasErrors, validateBoard, type ValidationIssue } from "./validation";
 
 export type ScenarioSetup = "standard" | "mainIslandOnly";
@@ -15,6 +15,8 @@ export interface ScenarioModules {
   readonly tides?: boolean;
   /** Crown & Castle (docs/phase11.md). */
   readonly crown?: boolean;
+  /** Banner & Blade (docs/rules.md §18): the war mode; needs `crown`. */
+  readonly banner?: BannerMode;
 }
 
 /** Wayfarers variants (docs/phase10.md), each independent. */
@@ -52,6 +54,8 @@ export interface ScenarioRules {
   readonly mainIsland: number | null;
   readonly victoryPoints: number;
   readonly specialRules: readonly string[];
+  /** Banner & Blade's mode; absent (not null) when the module is off, so other games' state is unchanged. */
+  readonly banner?: BannerMode;
 }
 
 export const DEFAULT_VICTORY_POINTS = 10;
@@ -83,6 +87,7 @@ export function scenarioRules(s: Scenario): ScenarioRules {
     mainIsland: s.setup === "mainIslandOnly" ? (s.mainIsland ?? 0) : null,
     victoryPoints: s.victoryPoints,
     specialRules: [...(s.specialRules ?? [])],
+    ...(crown && s.modules.banner !== undefined ? { banner: s.modules.banner } : {}),
   };
 }
 
@@ -100,6 +105,7 @@ export function isScenario(value: unknown): value is Scenario {
   const m = s.modules as Record<string, unknown>;
   if (m.tides !== undefined && typeof m.tides !== "boolean") return false;
   if (m.crown !== undefined && typeof m.crown !== "boolean") return false;
+  if (m.banner !== undefined && !isBannerMode(m.banner)) return false;
   if (s.variants !== undefined) {
     if (typeof s.variants !== "object" || s.variants === null) return false;
     for (const [k, v] of Object.entries(s.variants as Record<string, unknown>)) {
@@ -133,6 +139,7 @@ export function validateScenario(s: Scenario): ValidationIssue[] {
   if (!tides && s.board.hexes.some((h) => h.kind === "sea") && s.board.hexes.every((h) => h.kind !== "land")) error("SCENARIO_BOARD", "a scenario needs land");
   // docs/phase11.md: raiders and Crown & Castle both use knights; they never mix.
   if (crown && variants.raiders) error("SCENARIO_MODULES", "Raiders and Crown & Castle cannot be combined");
+  if (s.modules.banner !== undefined && !crown) error("SCENARIO_MODULES", "Banner & Blade needs Crown & Castle");
   if (crown && s.victoryPoints < CROWN_VICTORY_POINTS) warn("SCENARIO_VP_LOW", `Crown & Castle is usually played to ${CROWN_VICTORY_POINTS} points`);
   const oases = oasisHexes(s.board).length;
   if (variants.caravans && oases === 0) error("SCENARIO_OASES", "the Caravans variant needs at least one oasis");
@@ -163,6 +170,7 @@ export function scenarioModuleLabels(s: Pick<Scenario, "modules" | "variants">):
   const out: string[] = [];
   if (s.modules.tides) out.push("Tides");
   if (s.modules.crown) out.push("Crown & Castle");
+  if (s.modules.crown && s.modules.banner) out.push(`Banner & Blade (${s.modules.banner})`);
   for (const v of VARIANT_NAMES) if (s.variants?.[v]) out.push(VARIANT_LABEL[v]);
   return out;
 }

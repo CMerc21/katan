@@ -7,6 +7,7 @@ import { generateBotNames, type BotLevel } from "@katan/bots";
 import { PLAYER_COLORS, createRng } from "@katan/engine";
 import { AvatarPicker } from "@/components/AvatarPicker";
 import { BoardPicker, choiceDefinition, choiceForGame, type BoardChoice } from "@/components/BoardPicker";
+import { GameSetupFields, useGameSetup } from "@/components/GameSetupFields";
 import { Button } from "@/components/ui";
 import { startHotseat } from "@/game/store";
 import { useSession } from "@/hooks/useSession";
@@ -40,6 +41,7 @@ export function HotseatStart({ you }: { you?: { avatar: AvatarSpec } } = {}) {
   const [kinds, setKinds] = useState<SeatKind[]>(() => DEFAULT_NAMES.map(() => "human" as const));
   const [avatars, setAvatars] = useState<AvatarSpec[]>(() => DEFAULT_NAMES.map((n, i) => (i === 0 && you ? you.avatar : avatarFromSeed(`hotseat:${n}:${i}`))));
   const [board, setBoard] = useState<BoardChoice>({ kind: "builtin", id: "beginner" });
+  const [setup, setSetup] = useGameSetup(board);
   const [problem, setProblem] = useState<string | null>(null);
   const seatCap = Math.min(MAX_SEATS, choiceDefinition(board).seats.max);
   const seats = Math.min(count, seatCap);
@@ -58,7 +60,7 @@ export function HotseatStart({ you }: { you?: { avatar: AvatarSpec } } = {}) {
       const avatar = avatars[i]!;
       return kind === "human" ? { id, name, avatar } : { id, name, bot: kind, avatar };
     });
-    startHotseat({ players, ...choiceForGame(board), seed: isBeginner ? "beginner" : seed.trim() || randomSeed() });
+    startHotseat({ players, ...choiceForGame(board, setup), seed: isBeginner ? "beginner" : seed.trim() || randomSeed() });
     router.push("/play");
   };
 
@@ -133,6 +135,13 @@ export function HotseatStart({ you }: { you?: { avatar: AvatarSpec } } = {}) {
             </Button>
           </div>
         )}
+      </fieldset>
+
+      <fieldset>
+        <legend className="font-display text-base font-semibold">Game setup</legend>
+        <div className="mt-2">
+          <GameSetupFields board={board} value={setup} onChange={setSetup} />
+        </div>
       </fieldset>
 
       {problem && (
