@@ -41,7 +41,7 @@ jobs:
         run: supabase link --project-ref $PROJECT_REF
 
       - name: Apply migrations
-        run: supabase db push
+        run: supabase db push --remote
 
       - name: Build and deploy Edge Functions
-        run: pnpm deploy:functions
+        run: pnpm build:functions && supabase functions deploy --project-ref $PROJECT_REF
