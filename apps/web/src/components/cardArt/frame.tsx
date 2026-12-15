@@ -8,7 +8,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { cos, sin } from "./kit";
 
-export const MINI_BELOW = 44;
+export const MINI_BELOW = 60;
 
 export interface FrameStyle {
   /** Border gradient, light edge to dark edge. */

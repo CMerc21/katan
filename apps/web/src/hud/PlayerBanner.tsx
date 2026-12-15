@@ -23,6 +23,7 @@ import { Avatar } from "@/components/Avatar";
 import { MAX_GUARDS } from "@katan/engine";
 import { HUD_COPY } from "./hudCopy";
 import { Icon } from "./icons";
+import { StatGlyph } from "./icons/stat";
 import { useTipHandlers } from "./HelpTip";
 import { bannerStats, type RedactedPlayer } from "./model";
 import { BotifyButton } from "./panels";
@@ -242,7 +243,7 @@ export function PlayerBanner({ p, view, me, seat, acting, thinking, online, boti
         <span className="hud-pill-row">
           {stats.pills.map((pill) => (
             <span key={pill.label} className="hud-pill" title={pill.label} aria-label={`${pill.value} ${pill.label}`}>
-              <Icon name={pill.icon} size={11} />
+              <StatGlyph name={pill.icon} size={13} />
               <Numeral value={pill.value} />
             </span>
           ))}
@@ -277,8 +278,8 @@ export function PlayerBanner({ p, view, me, seat, acting, thinking, online, boti
       <div className="hud-stats" role="group" aria-label={`${p.name}'s statistics`}>
         {stats.columns.map((col) => (
           <span key={col.key} className={`hud-stat ${glint && col.title ? "badge-glint" : ""}`} data-title={col.title ? "true" : "false"} data-zero={col.value === 0 && !col.title ? "true" : "false"} data-stat={col.key} title={HUD_COPY.stats[col.key === "army" ? "army" : col.key]} data-testid={col.key === "knights" ? `knights-${p.id}` : col.key === "defense" ? `defense-${p.id}` : undefined}>
+            <StatGlyph name={col.icon} size={17} />
             <Numeral value={col.value} label={col.label} />
-            <Icon name={col.icon} />
           </span>
         ))}
       </div>

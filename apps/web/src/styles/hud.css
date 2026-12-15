@@ -164,41 +164,62 @@
 }
 .hud-banner {
   position: relative;
-  /* Lighter than a stock .hud-panel: the scrim behind the band carries the
-     contrast, so the banner only needs an edge. */
-  background: rgba(30, 22, 17, 0.55);
-  box-shadow: none;
+  /* A small walnut plaque: a player-colour cap along the top, a gilt hairline,
+     the portrait medallion on the left, name ribbon and stat row on the right. */
+  background:
+    linear-gradient(180deg, var(--player) 0 4px, transparent 4px),
+    linear-gradient(180deg, rgba(62, 41, 26, 0.9), rgba(24, 16, 10, 0.92));
+  border: 1px solid rgba(212, 173, 74, 0.4);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 190, 0.1),
+    0 4px 14px rgba(0, 0, 0, 0.4);
   /* Basis 232 so four fit on one line at 1280 wide (lines break on the basis, before shrinking); grow to 300. */
   flex: 1 1 232px;
   max-width: 300px;
   min-width: 232px;
   height: 84px;
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  grid-template-rows: 28px minmax(0, 1fr);
+  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-rows: 26px minmax(0, 1fr);
   column-gap: 10px;
-  row-gap: 4px;
-  padding: 8px 0 0 8px;
+  row-gap: 6px;
+  padding: 10px 0 0 9px;
   pointer-events: auto;
+  transition: box-shadow 200ms, border-color 200ms;
+}
+.hud-banner[aria-current="true"] {
+  border-color: rgba(240, 200, 90, 0.9);
+  box-shadow:
+    0 0 0 1px rgba(240, 200, 90, 0.5),
+    0 0 18px rgba(240, 190, 80, 0.35),
+    0 4px 14px rgba(0, 0, 0, 0.4);
 }
 .hud-banner[aria-current="true"] .hud-portrait {
-  box-shadow: 0 0 0 2px var(--hud-accent);
+  box-shadow:
+    0 0 0 2px #1a110a,
+    0 0 0 4px var(--hud-accent),
+    0 0 14px rgba(240, 190, 80, 0.7);
 }
 .hud-portrait {
   grid-row: 1 / span 2;
+  align-self: start;
   position: relative;
-  width: 56px;
-  height: 56px;
+  width: 58px;
+  height: 58px;
   border: 3px solid var(--player);
-  border-radius: 6px;
-  background: var(--hud-panel-solid);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #efe2c4, #b9a57c);
+  box-shadow:
+    0 0 0 2px #1a110a,
+    0 0 0 3px rgba(212, 173, 74, 0.8);
   overflow: visible;
 }
 .hud-portrait > .hud-portrait-img {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
 }
@@ -211,38 +232,47 @@
 }
 .hud-vp .hud-num {
   color: inherit;
-  font-size: 19px;
+  font-size: 15px;
 }
 .hud-pill .hud-num {
   font-size: 12px;
 }
+/* Victory points: a gilt shield on the portrait's shoulder, clear of the face. */
 .hud-vp {
   position: absolute;
-  left: -10px;
-  top: -10px;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--hud-accent);
-  border: 3px solid var(--hud-panel-solid);
+  right: -12px;
+  top: -8px;
+  width: 26px;
+  height: 29px;
+  clip-path: polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%);
+  background: linear-gradient(160deg, #fff0b0, #d9a83a 50%, #8a5d14);
   display: grid;
   place-items: center;
-  color: #1a1408;
+  padding-bottom: 5px;
+  color: #241505;
   font-family: var(--hud-font);
   font-weight: 700;
-  font-size: 18px;
   z-index: 2;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
+}
+.hud-vp::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: inherit;
+  box-shadow: inset 0 0 0 1.5px #3a2610;
+  pointer-events: none;
 }
 .hud-turn-marker {
   position: absolute;
   left: 50%;
-  top: -14px;
+  top: -17px;
   transform: translateX(-50%);
   width: 0;
   height: 0;
-  border-left: 8px solid transparent;
-  border-right: 8px solid transparent;
-  border-top: 10px solid var(--hud-accent);
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 9px solid var(--hud-accent);
   animation: hud-marker-in 200ms ease-out both;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
 }
@@ -257,23 +287,23 @@
 .hud-pill-row {
   position: absolute;
   left: 50%;
-  bottom: -12px;
+  bottom: -13px;
   transform: translateX(-50%);
   display: flex;
   gap: 2px;
   z-index: 2;
 }
 .hud-pill {
-  min-width: 26px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--hud-panel-solid);
-  border: 1px solid var(--hud-border);
+  min-width: 28px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #3a2618, #1a110a);
+  border: 1px solid rgba(212, 173, 74, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   font-size: 12px;
   color: #fff;
   font-weight: 700;
@@ -281,19 +311,23 @@
 .hud-ribbon {
   grid-column: 2;
   grid-row: 1;
-  height: 28px;
+  height: 26px;
   margin-right: 8px;
-  padding: 0 18px 0 8px;
-  background: var(--player);
+  padding: 0 18px 0 10px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.22)),
+    var(--player);
   color: #fff;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%);
+  box-shadow: inset 0 -2px 0 rgba(212, 173, 74, 0.8);
   display: flex;
   align-items: center;
   gap: 6px;
+  font-family: var(--font-display);
   font-weight: 700;
   font-size: 13px;
-  letter-spacing: 0.02em;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.55);
   position: relative;
   overflow: hidden;
 }
@@ -336,43 +370,47 @@
   grid-column: 2;
   grid-row: 2;
   margin-right: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 9px;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  background: rgba(0, 0, 0, 0.35);
-  border-radius: 6px;
-  border: 1px solid var(--hud-border);
+  gap: 2px;
 }
 .hud-stat {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
-  padding: 1px 0;
-  color: var(--hud-text-dim);
+  gap: 3px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(238, 222, 196, 0.08);
+  color: var(--hud-text);
 }
 .hud-stat .hud-num {
-  font-size: 18px;
+  font-size: 16px;
 }
 .hud-stat[data-title="true"] {
-  color: var(--hud-accent);
-  background: rgba(217, 164, 55, 0.14);
+  background: linear-gradient(180deg, rgba(240, 200, 90, 0.32), rgba(160, 110, 30, 0.22));
+  box-shadow: inset 0 0 0 1px rgba(240, 200, 90, 0.8);
 }
 /* A zero is not information: the glyph stays as the column's label, the numeral recedes. */
 .hud-stat[data-zero="true"] .hud-num {
-  color: rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.3);
 }
 .hud-stat[data-zero="true"] svg {
-  opacity: 0.45;
+  opacity: 0.4;
+  filter: grayscale(0.7);
 }
 .hud-stat[data-title="true"] .hud-num {
-  color: var(--hud-accent);
+  color: #ffd76a;
 }
 .hud-stat svg {
-  width: 15px;
-  height: 15px;
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+}
+.hud-stat svg:not(.hud-glyph) {
   fill: currentColor;
 }
 .hud-banner-extra {
@@ -426,61 +464,130 @@
   align-items: end;
 }
 .hud-tray {
-  background: rgba(30, 22, 17, 0.55);
-  box-shadow: none;
-  width: 560px;
+  /* A walnut rail with a gilt lip: the cards stand on it like a hand laid on the table edge. */
+  background: linear-gradient(180deg, rgba(58, 38, 24, 0.92), rgba(26, 17, 11, 0.94));
+  border: 1px solid rgba(212, 173, 74, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 190, 0.14),
+    inset 0 -6px 12px rgba(0, 0, 0, 0.35),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+  border-radius: 12px;
+  width: auto;
   max-width: 100%;
-  height: 58px;
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  padding: 0 8px;
-  pointer-events: auto;
-}
-.hud-cell {
-  flex: 1 1 0;
+  height: 82px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  padding: 0 10px;
+  pointer-events: auto;
+}
+.hud-cell {
+  flex: 0 0 auto;
+  width: 60px;
+  height: 76px;
+  display: grid;
+  place-items: center;
   position: relative;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   cursor: default;
-  border-radius: 6px;
+  border-radius: 8px;
+  transition: transform 140ms ease-out;
 }
-/* A hand of zeros should recede far enough that any non-zero count reads on
-   its own; the tray used to be eight equally loud numerals. */
-.hud-cell[data-zero="true"] {
-  color: rgba(244, 241, 234, 0.32);
+.hud-cell-card {
+  position: relative;
+  display: block;
+  line-height: 0;
+  transition: filter 160ms, opacity 160ms;
+}
+/* Card edges behind a pile of two or more. */
+.hud-cell-card[data-pile]::before,
+.hud-cell-card[data-pile="3"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #5b3b24, #24160c);
+  border: 1px solid #0d0805;
+  box-shadow: inset 0 0 0 1px rgba(212, 173, 74, 0.5);
+  z-index: -1;
+  transform: translate(3px, -3px) rotate(4deg);
+}
+.hud-cell-card[data-pile="3"]::after {
+  transform: translate(-3px, -2px) rotate(-5deg);
+  z-index: -2;
+}
+.hud-cell-count {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 35% 30%, #fff0b0, #d9a83a 55%, #8a5d14);
+  border: 1.5px solid #3a2610;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  color: #241505;
+  z-index: 1;
+}
+.hud-cell .hud-num {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: #241505;
+}
+.hud-cell-picked {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  border-radius: 4px;
+  background: var(--hud-accent);
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #000;
+}
+/* An empty pile greys out so any card you hold reads on its own. */
+.hud-cell[data-zero="true"] .hud-cell-card {
+  filter: grayscale(0.85) brightness(0.7);
+  opacity: 0.38;
+}
+.hud-cell[data-zero="true"] .hud-cell-count {
+  background: #2a1d14;
+  border-color: rgba(212, 173, 74, 0.35);
+  box-shadow: none;
 }
 .hud-cell[data-zero="true"] .hud-num {
-  color: rgba(244, 241, 234, 0.32);
-}
-.hud-cell[data-zero="true"] .hud-cell-icon {
-  opacity: 0.28;
+  color: rgba(244, 241, 234, 0.45);
 }
 .hud-cell[data-clickable="true"] {
   cursor: pointer;
 }
 .hud-cell[data-clickable="true"]:hover {
-  background: rgba(255, 255, 255, 0.08);
+  transform: translateY(-6px);
 }
-.hud-cell .hud-num {
-  font-size: 21px;
-  min-width: 1.2em;
-  text-align: right;
+.hud-cell[data-clickable="true"]:hover .hud-cell-card {
+  filter: drop-shadow(0 0 6px rgba(255, 214, 120, 0.8));
 }
-.hud-cell-icon {
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
+/* The commodities sit after a thin gilt divider. */
+.hud-tray [data-testid="commodities"] > .hud-cell:first-child {
+  margin-left: 10px;
 }
-.hud-cell[data-picked] .hud-num::after {
-  content: attr(data-picked);
+.hud-tray [data-testid="commodities"] > .hud-cell:first-child::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: rgba(212, 173, 74, 0.45);
 }
 
 /* Numeral bump and the floating delta (docs/phase12.md §8). */
@@ -1234,4 +1341,76 @@
 :root {
   --player-brown: #7a4a1f;
   --player-silver: #8d8a80;
+}
+
+/* --- Cards panel (docs/card-art.md §6) ----------------------------------- */
+
+.hud-cards-panel {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 10px;
+  max-width: min(620px, calc(100vw - 32px));
+  padding: 14px 34px 10px 14px;
+  background: linear-gradient(180deg, rgba(58, 38, 24, 0.95), rgba(26, 17, 11, 0.96));
+  border: 1px solid rgba(212, 173, 74, 0.45);
+  border-radius: 12px;
+}
+.hud-cards-panel .hud-close {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+}
+.hud-card-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 92px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--hud-text);
+  font: inherit;
+  cursor: pointer;
+  transition: transform 140ms ease-out;
+}
+.hud-card-tile[data-playable="true"]:hover {
+  transform: translateY(-6px) rotate(-1.5deg);
+}
+.hud-card-tile[data-playable="true"]:hover svg {
+  filter: drop-shadow(0 0 8px rgba(255, 214, 120, 0.85)) !important;
+}
+.hud-card-tile[data-playable="false"] {
+  cursor: not-allowed;
+}
+.hud-card-tile[data-playable="false"]:not([data-passive]) > svg {
+  filter: saturate(0.45) brightness(0.75) !important;
+}
+.hud-card-tile-note {
+  max-width: 92px;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--hud-text-dim);
+}
+.hud-card-tile[data-playable="true"] .hud-card-tile-note {
+  color: #ffd76a;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.hud-card-tile-tag {
+  position: absolute;
+  top: -6px;
+  right: 0;
+  border-radius: 9px;
+  padding: 0 6px;
+  background: var(--hud-accent);
+  color: #1a1408;
+  font-size: 11px;
+  font-weight: 700;
 }

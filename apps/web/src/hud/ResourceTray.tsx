@@ -1,16 +1,18 @@
 "use client";
 
 /**
- * The bottom-centre tray (docs/phase12.md §2): eight icon-only cells, the
- * three commodities only under Crown & Castle. Numerals bump on change and
- * float a ±N; zero cells dim. While a trade offer is being composed, a cell
- * click adds one of that card to the offer.
+ * The bottom-centre tray (docs/phase12.md §2, docs/card-art.md §6): your
+ * hand as illustrated cards, one pile per kind with a gilt count badge, the
+ * three commodities only under Crown & Castle. A pile of two or more shows
+ * card edges behind it; an empty pile greys out. Numerals bump on change and
+ * float a ±N. While a trade offer is being composed, a cell click adds one of
+ * that card to the offer.
  */
 
 import type { CommodityHand, Hand, Resource } from "@katan/engine";
 import { cardLabel } from "@/game/labels";
 import { useAnchor } from "@/components/anim/anchors";
-import { Icon } from "./icons";
+import { CardFace } from "@/components/cards";
 import { TRAY_CARDS, type TrayCard } from "./model";
 import { Numeral } from "./primitives";
 
@@ -19,6 +21,9 @@ export interface TrayPicking {
   readonly give: Hand;
   readonly onPick: (resource: Resource) => void;
 }
+
+/** Card width in the tray, in pixels: under MINI_BELOW, so the picture fills the face. */
+const TRAY_CARD = 46;
 
 function isResource(card: TrayCard): card is Resource {
   return card !== "cloth" && card !== "coin" && card !== "paper";
@@ -41,12 +46,14 @@ function Cell({ card, count, picking }: { card: TrayCard; count: number; picking
       disabled={!clickable}
       onClick={() => clickable && picking.onPick(card)}
     >
-      <Numeral value={count} />
-      <span className="hud-cell-icon">
-        <Icon name={card} size={28} tint />
+      <span className="hud-cell-card" data-pile={count >= 3 ? "3" : count >= 2 ? "2" : undefined}>
+        <CardFace card={card} size={TRAY_CARD} />
+      </span>
+      <span className="hud-cell-count">
+        <Numeral value={count} />
       </span>
       {picked > 0 && (
-        <span className="absolute right-1 top-0 rounded bg-[var(--hud-accent)] px-1 text-[11px] font-bold text-black" aria-hidden>
+        <span className="hud-cell-picked" aria-hidden>
           −{picked}
         </span>
       )}
@@ -61,8 +68,8 @@ export function ResourceTray({ hand, commodities, crown, picking = null }: { han
       <div className="hud-tray hud-panel" aria-label="Your hand is hidden until you take the device" data-testid="resource-tray">
         {cards.map((c) => (
           <span key={c} className="hud-cell" data-zero="true">
-            <span className="hud-cell-icon">
-              <Icon name={c} size={28} />
+            <span className="hud-cell-card">
+              <CardFace card={c} size={TRAY_CARD} />
             </span>
           </span>
         ))}
