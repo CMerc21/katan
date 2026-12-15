@@ -69,7 +69,7 @@ registerProgressCard("sappers", {
     const palisade = requireEnemyPalisade(state, player.id, payload.edge);
     if (knightsAtEnds(state, player.id, palisade.edge).length === 0) throw new RuleError("NOT_ADJACENT", "none of your knights stands at that palisade");
     removePalisade(state, palisade.edge);
-    emit(state, { kind: "palisadeBroken", playerId: player.id, owner: palisade.owner, edge: palisade.edge, by: "sappers" });
+    emit(state, { kind: "palisadeBroken", playerId: player.id, owner: palisade.owner, edge: palisade.edge, by: "sappers", knights: [] });
   },
 });
 

@@ -528,7 +528,7 @@ const smith: Effect = (state, player, payload) => {
   for (const v of vertices as VertexId[]) {
     const knight = requireOwnKnight(state, player.id, v);
     promoteKnight(knight);
-    emit(state, { kind: "knightPromoted", playerId: player.id, vertex: v, level: knight.level });
+    emit(state, { kind: "knightPromoted", playerId: player.id, vertex: v, level: knight.level, free: true });
   }
 };
 

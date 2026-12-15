@@ -474,8 +474,8 @@ interface CrownWalk {
 }
 
 /** Walk a Crown & Castle game with a crown-hungry policy, applying every event to viewer `a`'s rendered view. */
-function walkCrown(seed: string, steps: number, players = PLAYERS): CrownWalk {
-  let state: GameState = createGame({ seed, players, scenario: builtInScenario("crownStandard") });
+function walkCrown(seed: string, steps: number, players = PLAYERS, scenario = builtInScenario("crownStandard"), preferred: readonly (readonly [Action["type"], number])[] = CROWN_PREFERRED): CrownWalk {
+  let state: GameState = createGame({ seed, players, scenario });
   let view = redact(state, "a");
   const out: CrownWalk = { view, final: view, kinds: new Set(), hands: new Set(), progress: new Set(), bank: false, decks: false };
   const rnd = lcg(seed.length * 104729 + steps);
@@ -483,7 +483,7 @@ function walkCrown(seed: string, steps: number, players = PLAYERS): CrownWalk {
     const actor = nextActor(state);
     const legal = legalActions(state, actor);
     let action: Action | undefined;
-    for (const [type, chance] of CROWN_PREFERRED) {
+    for (const [type, chance] of preferred) {
       let options = legal.filter((a) => a.type === type);
       // Prompts with a "nowhere" answer: place the piece when a spot is offered.
       if (type === "PLACE_FREE_KNIGHT" || type === "RETREAT_KNIGHT") {
@@ -540,6 +540,8 @@ function expectCrownInStep(w: CrownWalk): void {
   expect(view.eventSeq).toBe(final.eventSeq);
   expect(view.turn).toBe(final.turn);
   for (const [h, tile] of Object.entries(final.board.hexes)) expect(view.board.hexes[h]?.token, h).toBe(tile.token);
+  // Banner & Blade (docs/rules.md §18): all of it is public, so the rendered copy matches exactly.
+  expect(view.banner).toEqual(final.banner);
   const c = view.crown!;
   const f = final.crown!;
   expect(c.knights).toEqual(f.knights);
@@ -603,4 +605,35 @@ describe("docs/phase11.md §11 Crown & Castle events apply event by event", () =
     // A displaced knight retreats when its owner has a spot, and is lost otherwise; both paths are exercised across the walks.
     expect(seen.has("knightRetreated") || seen.has("knightRemoved")).toBe(true);
   });
+});
+
+/** Banner & Blade: a war-hungry walk (sieges pressed to the end, palisades raised and broken, knights marching). */
+const BANNER_PREFERRED: readonly (readonly [Action["type"], number])[] = [
+  ["SIEGE_SPOILS", 1],
+  ["SIEGE_PRESS", 0.8],
+  ["SIEGE_RETREAT", 1],
+  ["SIEGE", 0.95],
+  ["BREAK_PALISADE", 0.8],
+  ["BUILD_PALISADE", 0.25],
+  ...CROWN_PREFERRED.map(([type, chance]) => [type, type === "KNIGHT_MOVE" ? 0.6 : type === "ACTIVATE_KNIGHT" ? 0.9 : chance] as const),
+];
+
+describe("docs/phase16.md §5 Banner & Blade events apply event by event", () => {
+  for (const mode of ["calm", "cutthroat"] as const) {
+    it(`${mode}: sieges, wounded knights, fallen buildings, honours and palisades keep the rendered view in step`, () => {
+      const base = builtInScenario("bannerStandard");
+      const scenario = { ...base, modules: { ...base.modules, banner: mode } };
+      const seen = new Set<string>();
+      // Calm opens war only after the first barbarian attack and keeps two buildings safe, so it needs more walks to see a siege.
+      const seeds = mode === "calm" ? ["war-1", "war-2", "war-3", "war-4", "war-5", "war-6", "war-7", "war-8", "war-9", "war-10"] : ["war-1", "war-2", "war-3", "war-4"];
+      for (const seed of seeds) {
+        const w = walkCrown(`${mode}-${seed}`, mode === "calm" ? 6000 : 2200, [...PLAYERS, { id: "d", name: "Di" }], scenario, BANNER_PREFERRED);
+        for (const k of w.kinds) seen.add(k);
+        expectCrownInStep(w);
+      }
+      for (const k of ["palisadeBuilt", "siegeDeclared", "siegeRound", "siegeEnded", "honourAwarded"]) expect(seen.has(k), k).toBe(true);
+      expect(seen.has("buildingCaptured") || seen.has("buildingRazed") || seen.has("citySacked"), "a building fell").toBe(true);
+      expect(seen.has("knightDemoted") || seen.has("knightRemoved"), "a knight was wounded").toBe(true);
+    });
+  }
 });

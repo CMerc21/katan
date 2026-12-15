@@ -11,6 +11,7 @@ import type { VertexId } from "../../geometry";
 import { requireCurrent, requirePhase, requirePrompted } from "../../guards";
 import { rng, type Rng } from "../../rng";
 import { updateLongestRoad } from "../../specialCards";
+import type { EventBody } from "../../events";
 import { buildingAt, cardCount, currentPlayerId, emit, getPlayer } from "../../state";
 import { stealRandomCard } from "../../turnHelpers";
 import type { Action, GameState, Player, PlayerId, SiegeAction, SiegePressAction, SiegeRetreatAction, SiegeSpoilsAction } from "../../types";
@@ -100,19 +101,19 @@ function strongest(knights: readonly Knight[]): Knight | null {
 }
 
 /** §18.6: a knight that takes a loss drops to the next lower level with a piece in supply, or leaves the board. Returns false when it left. */
-function wound(state: GameState, knight: Knight): boolean {
+function wound(state: GameState, knight: Knight, events: EventBody[]): boolean {
   for (let level = knight.level - 1; level >= 1; level--) {
     if (knightsInSupply(state, knight.owner, level as KnightLevel) <= 0) continue;
     knight.level = level as KnightLevel;
-    emit(state, { kind: "knightDemoted", playerId: knight.owner, vertex: knight.at, level: knight.level });
+    events.push({ kind: "knightDemoted", playerId: knight.owner, vertex: knight.at, level: knight.level });
     return true;
   }
   removeKnight(state, knight.at);
-  emit(state, { kind: "knightRemoved", playerId: knight.owner, vertex: knight.at, reason: "siege" });
+  events.push({ kind: "knightRemoved", playerId: knight.owner, vertex: knight.at, reason: "siege" });
   return false;
 }
 
-function attackerLoss(state: GameState, prompt: SiegePrompt): void {
+function attackerLoss(state: GameState, prompt: SiegePrompt, events: EventBody[]): void {
   prompt.attackLost += 1;
   if (prompt.mercenaries > 0) {
     prompt.mercenaries -= 1;
@@ -121,29 +122,29 @@ function attackerLoss(state: GameState, prompt: SiegePrompt): void {
   const knight = strongest(prompt.knights.map((v) => knightAt(state, v)).filter((k): k is Knight => k !== null));
   if (!knight) return;
   const at = knight.at;
-  if (!wound(state, knight)) prompt.knights = prompt.knights.filter((v) => v !== at);
+  if (!wound(state, knight, events)) prompt.knights = prompt.knights.filter((v) => v !== at);
 }
 
-function defenderLoss(state: GameState, prompt: SiegePrompt): void {
+function defenderLoss(state: GameState, prompt: SiegePrompt, events: EventBody[]): void {
   const knight = strongest(defendingKnights(state, prompt.defender, prompt.target));
   if (knight) {
-    wound(state, knight);
+    wound(state, knight, events);
     return;
   }
   if (prompt.wall > 0) {
     prompt.wall -= 1;
-    if (prompt.wall === 0) destroyWall(state, prompt.defender, prompt.target);
+    if (prompt.wall === 0) destroyWall(state, prompt.defender, prompt.target, events);
     return;
   }
   prompt.base -= 1;
 }
 
-function destroyWall(state: GameState, owner: PlayerId, vertex: VertexId): void {
+function destroyWall(state: GameState, owner: PlayerId, vertex: VertexId, events: EventBody[]): void {
   const walls = crownPlayer(state, owner).walls;
   const idx = walls.indexOf(vertex);
   if (idx < 0) return;
   walls.splice(idx, 1);
-  emit(state, { kind: "wallDestroyed", playerId: owner, vertex });
+  events.push({ kind: "wallDestroyed", playerId: owner, vertex });
 }
 
 // ---------------------------------------------------------------------------
@@ -166,11 +167,14 @@ function fightRound(state: GameState, prompt: SiegePrompt, draw: Rng): "fell" | 
     else attackLosses += 1;
   }
   prompt.round += 1;
-  for (let i = 0; i < attackLosses; i++) attackerLoss(state, prompt);
-  for (let i = 0; i < defenceLosses; i++) defenderLoss(state, prompt);
+  // The dice come first in the event stream; the knights and walls that paid for them follow.
+  const losses: EventBody[] = [];
+  for (let i = 0; i < attackLosses; i++) attackerLoss(state, prompt, losses);
+  for (let i = 0; i < defenceLosses; i++) defenderLoss(state, prompt, losses);
   const attack = attackOf(state, prompt);
   const defence = defenceOf(state, prompt);
   emit(state, { kind: "siegeRound", playerId: prompt.playerId, defender: prompt.defender, id: prompt.id, target: prompt.target, round: prompt.round, attackDice, defenceDice, attackLosses, defenceLosses, attack, defence });
+  for (const body of losses) emit(state, body);
   if (defence <= 0) return "fell";
   if (attack <= 0) return "repelled";
   return "continues";
@@ -206,7 +210,7 @@ function capture(state: GameState, attacker: Player, defender: Player, vertex: V
     attacker.settlements.push(vertex);
     attacker.pieces.settlements -= 1;
   }
-  emit(state, { kind: "buildingCaptured", playerId: attacker.id, from: defender.id, vertex, piece, was });
+  emit(state, { kind: "buildingCaptured", playerId: attacker.id, from: defender.id, vertex, became: piece, was });
 }
 
 function raze(state: GameState, attacker: Player, defender: Player, vertex: VertexId): void {

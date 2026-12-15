@@ -84,7 +84,7 @@ export function applyBreakPalisade(state: GameState, action: BreakPalisadeAction
     k.actedThisTurn = true;
   }
   removePalisade(state, palisade.edge);
-  emit(state, { kind: "palisadeBroken", playerId: player.id, owner: palisade.owner, edge: palisade.edge, by: "knights" });
+  emit(state, { kind: "palisadeBroken", playerId: player.id, owner: palisade.owner, edge: palisade.edge, by: "knights", knights: knights.map((k) => k.at) });
 }
 
 /** A palisade leaves with its road (Diplomat, an undone build). */
@@ -93,7 +93,7 @@ export function prunePalisades(state: GameState): void {
   const lost = banner.palisades.filter((p) => !getPlayer(state, p.owner).roads.includes(p.edge));
   if (lost.length === 0) return;
   banner.palisades = banner.palisades.filter((p) => !lost.includes(p));
-  for (const p of lost) emit(state, { kind: "palisadeBroken", playerId: p.owner, owner: p.owner, edge: p.edge, by: "roadLost" });
+  for (const p of lost) emit(state, { kind: "palisadeBroken", playerId: p.owner, owner: p.owner, edge: p.edge, by: "roadLost", knights: [] });
 }
 
 /** Every non-empty set of `knights` whose levels reach the breaking strength. */

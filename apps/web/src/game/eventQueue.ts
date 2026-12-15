@@ -125,6 +125,20 @@ export const BASE_DURATION: Record<GameEventKind, number> = {
   alchemistSet: 300,
   commercialSwap: 400,
   resourcesTaken: 400,
+  // Banner & Blade (docs/rules.md §18)
+  palisadeBuilt: 350,
+  palisadeBroken: 600,
+  siegeDeclared: 1100,
+  siegeRound: 1500,
+  knightDemoted: 450,
+  wallDestroyed: 600,
+  siegeEnded: 900,
+  buildingCaptured: 1100,
+  buildingRazed: 1000,
+  citySacked: 700,
+  honourAwarded: 800,
+  ceasefireDeclared: 600,
+  settlementRansomed: 700,
 };
 
 export const PRODUCED_STAGGER = 80;
@@ -619,6 +633,87 @@ function crownTurnStarted(view: RedactedState): RedactedState {
   return withPending(next, Object.keys(rest).length ? rest : undefined);
 }
 
+// ---------------------------------------------------------------------------
+// Banner & Blade (docs/rules.md §18): palisades, sieges, honours. Everything is public, so the rendered
+// view follows the events exactly; the cards a siege takes arrive as their own `stole` events.
+
+export const PALISADE_COST: Hand = { wood: 1, clay: 1, wool: 0, grain: 0, ore: 0 };
+
+type BannerEvent = Extract<
+  GameEvent,
+  {
+    kind:
+      | "palisadeBuilt"
+      | "palisadeBroken"
+      | "siegeDeclared"
+      | "siegeRound"
+      | "knightDemoted"
+      | "wallDestroyed"
+      | "siegeEnded"
+      | "buildingCaptured"
+      | "buildingRazed"
+      | "citySacked"
+      | "honourAwarded"
+      | "ceasefireDeclared"
+      | "settlementRansomed";
+  }
+>;
+
+function withBanner(view: RedactedState, fn: (b: NonNullable<RedactedState["banner"]>) => NonNullable<RedactedState["banner"]>): RedactedState {
+  if (!view.banner) throw new Error("event needs Banner & Blade, which is not on");
+  return { ...view, banner: fn(view.banner) };
+}
+
+function applyBannerEvent(view: RedactedState, event: BannerEvent): RedactedState {
+  let next = view;
+  switch (event.kind) {
+    case "palisadeBuilt":
+      next = pay(next, event.playerId, PALISADE_COST);
+      return withBanner(next, (b) => ({ ...b, palisades: [...b.palisades, { edge: event.edge, owner: event.playerId }] }));
+    case "palisadeBroken":
+      for (const v of event.knights) next = withKnight(next, v, (k) => ({ ...k, active: false, actedThisTurn: true }));
+      return withBanner(next, (b) => ({ ...b, palisades: b.palisades.filter((p) => p.edge !== event.edge) }));
+    case "siegeDeclared":
+      for (const v of event.knights) next = withKnight(next, v, (k) => ({ ...k, active: false, actedThisTurn: true }));
+      return withBanner(next, (b) => ({ ...b, sieges: Math.max(b.sieges, event.id) }));
+    case "siegeRound":
+    case "siegeEnded":
+    case "citySacked":
+      return next; // the knights, walls, buildings and cards that change follow as their own events
+    case "knightDemoted":
+      return withKnight(next, event.vertex, (k) => ({ ...k, level: event.level }));
+    case "wallDestroyed":
+      return withCrownPlayer(next, event.playerId, (p) => ({ ...p, walls: p.walls.filter((v) => v !== event.vertex) }));
+    case "buildingCaptured":
+      next = withPlayer(next, event.from, (p) =>
+        event.was === "city"
+          ? { ...p, cities: p.cities.filter((v) => v !== event.vertex), pieces: { ...p.pieces, cities: p.pieces.cities + 1 }, publicVP: p.publicVP - 2 }
+          : { ...p, settlements: p.settlements.filter((v) => v !== event.vertex), pieces: { ...p.pieces, settlements: p.pieces.settlements + 1 }, publicVP: p.publicVP - 1 },
+      );
+      if (event.was === "city") next = withCrownPlayer(next, event.from, (p) => ({ ...p, walls: p.walls.filter((v) => v !== event.vertex) }));
+      return withPlayer(next, event.playerId, (p) =>
+        event.became === "city"
+          ? { ...p, cities: [...p.cities, event.vertex], pieces: { ...p.pieces, cities: p.pieces.cities - 1 }, publicVP: p.publicVP + 2 }
+          : { ...p, settlements: [...p.settlements, event.vertex], pieces: { ...p.pieces, settlements: p.pieces.settlements - 1 }, publicVP: p.publicVP + 1 },
+      );
+    case "buildingRazed":
+      next = withPlayer(next, event.owner, (p) => ({ ...p, settlements: p.settlements.filter((v) => v !== event.vertex), pieces: { ...p.pieces, settlements: p.pieces.settlements + 1 }, publicVP: p.publicVP - 1 }));
+      return withBanner(next, (b) => ({ ...b, razed: [...b.razed, { vertex: event.vertex, owner: event.owner, by: event.playerId }] }));
+    case "honourAwarded":
+      next = withBanner(next, (b) => ({ ...b, honours: { ...b.honours, [event.playerId]: event.total } }));
+      return withVP(next, event.playerId, 1);
+    case "ceasefireDeclared":
+      return withBanner(next, (b) => (b.ceasefire.includes(event.playerId) ? b : { ...b, ceasefire: [...b.ceasefire, event.playerId] }));
+    case "settlementRansomed":
+      next = withPlayer(next, event.playerId, (p) => ({ ...p, settlements: [...p.settlements, event.vertex], pieces: { ...p.pieces, settlements: p.pieces.settlements - 1 }, publicVP: p.publicVP + 1 }));
+      return withBanner(next, (b) => ({ ...b, razed: b.razed.filter((r) => r.vertex !== event.vertex) }));
+    default: {
+      const exhaustive: never = event;
+      throw new Error(`unknown event ${JSON.stringify(exhaustive)}`);
+    }
+  }
+}
+
 function applyCrownEvent(view: RedactedState, event: GameEvent, pending: CrownPending | undefined): RedactedState {
   let next = view;
   switch (event.kind) {
@@ -695,7 +790,8 @@ function applyCrownEvent(view: RedactedState, event: GameEvent, pending: CrownPe
       if (!event.free) next = pay(next, event.playerId, ACTIVATE_COST);
       return withKnight(next, event.vertex, (k) => ({ ...k, active: true, actedThisTurn: true }));
     case "knightPromoted":
-      if (!pending?.freePromotions) next = pay(next, event.playerId, KNIGHT_COST);
+      // The event says whether the Smith paid; older recorded events do not, and fall back to the Smith marker.
+      if (!(event.free ?? pending?.freePromotions === true)) next = pay(next, event.playerId, KNIGHT_COST);
       return withKnight(next, event.vertex, (k) => ({ ...k, level: event.level }));
     case "knightMoved":
       next = withKnight(next, event.from, (k) => ({ ...k, at: event.to, active: false, actedThisTurn: true }));
@@ -843,6 +939,8 @@ export function applyEventToView(view: RedactedState, event: GameEvent): Redacte
     case "turnStarted":
       next = { ...next, currentPlayer: playerIndex(next, event.playerId), turn: event.turn, phase: { kind: "roll" } };
       if (next.crown) next = crownTurnStarted(next);
+      // Banner & Blade (docs/rules.md §18.9): a Ceasefire ends when its player's next turn begins.
+      if (next.banner) next = { ...next, banner: { ...next.banner, ceasefire: next.banner.ceasefire.filter((id) => id !== event.playerId) } };
       // Wagons (docs/rules.md §15.7): every wagon's free steps come back at the start of a turn.
       if (next.wayfarers?.wagons) {
         const wagons = Object.fromEntries(Object.entries(next.wayfarers.wagons.wagons).map(([id, w]) => [id, { ...w, stepsUsed: 0 }]));
@@ -1082,6 +1180,9 @@ export function applyEventToView(view: RedactedState, event: GameEvent): Redacte
       next = { ...next, phase: { kind: "roll" } };
       break;
     case "turnEnded":
+      // Banner & Blade (docs/rules.md §18.9): a razed settlement can be ransomed until its owner's turn has ended.
+      if (next.banner) next = { ...next, banner: { ...next.banner, razed: next.banner.razed.filter((r) => r.owner !== event.playerId) } };
+      break;
     case "productionBlocked":
     case "bankShort":
     case "note":
@@ -1138,6 +1239,21 @@ export function applyEventToView(view: RedactedState, event: GameEvent): Redacte
     case "alchemistSet":
     case "commercialSwap":
       next = applyCrownEvent(next, event, pending);
+      break;
+    case "palisadeBuilt":
+    case "palisadeBroken":
+    case "siegeDeclared":
+    case "siegeRound":
+    case "knightDemoted":
+    case "wallDestroyed":
+    case "siegeEnded":
+    case "buildingCaptured":
+    case "buildingRazed":
+    case "citySacked":
+    case "honourAwarded":
+    case "ceasefireDeclared":
+    case "settlementRansomed":
+      next = applyBannerEvent(next, event);
       break;
     default: {
       const exhaustive: never = event;

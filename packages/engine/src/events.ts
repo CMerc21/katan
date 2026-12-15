@@ -100,7 +100,8 @@ export type EventBody =
   | { kind: "metropolisPlaced"; playerId: PlayerId; track: Track; vertex: VertexId; from: PlayerId | null }
   | { kind: "knightBuilt"; playerId: PlayerId; vertex: VertexId }
   | { kind: "knightActivated"; playerId: PlayerId; vertex: VertexId; free: boolean }
-  | { kind: "knightPromoted"; playerId: PlayerId; vertex: VertexId; level: KnightLevel }
+  /** `free`: the Smith paid (absent on events recorded before the flag existed). */
+  | { kind: "knightPromoted"; playerId: PlayerId; vertex: VertexId; level: KnightLevel; free?: boolean }
   | { kind: "knightMoved"; playerId: PlayerId; from: VertexId; to: VertexId }
   | { kind: "knightDisplaced"; playerId: PlayerId; from: VertexId; to: VertexId; victim: PlayerId }
   | { kind: "knightRetreated"; playerId: PlayerId; from: VertexId; to: VertexId | null }
@@ -126,16 +127,16 @@ export type EventBody =
   /** Banner & Blade (docs/rules.md §18). */
   | { kind: "palisadeBuilt"; playerId: PlayerId; edge: EdgeId }
   /** `playerId` broke `owner`'s palisade; `by` "roadLost" when its road left the board (then `playerId` is the owner). */
-  | { kind: "palisadeBroken"; playerId: PlayerId; owner: PlayerId; edge: EdgeId; by: "knights" | "sappers" | "roadLost" }
+  | { kind: "palisadeBroken"; playerId: PlayerId; owner: PlayerId; edge: EdgeId; by: "knights" | "sappers" | "roadLost"; knights: VertexId[] }
   | { kind: "siegeDeclared"; playerId: PlayerId; defender: PlayerId; id: number; target: VertexId; knights: VertexId[]; attack: number; defence: number; card: "mercenaries" | "sappers" | null }
-  /** One round: both sides' dice (sorted high to low), what each lost, and the strengths left. */
+  /** One round: both sides' dice (sorted high to low), what each lost, and the strengths left. The knights and walls that paid for the losses follow as their own events. */
   | { kind: "siegeRound"; playerId: PlayerId; defender: PlayerId; id: number; target: VertexId; round: number; attackDice: number[]; defenceDice: number[]; attackLosses: number; defenceLosses: number; attack: number; defence: number }
   /** A knight dropped to `level` after a loss in a siege. */
   | { kind: "knightDemoted"; playerId: PlayerId; vertex: VertexId; level: KnightLevel }
   | { kind: "wallDestroyed"; playerId: PlayerId; vertex: VertexId }
   | { kind: "siegeEnded"; playerId: PlayerId; defender: PlayerId; id: number; target: VertexId; result: "fell" | "repelled" | "retreated" }
-  /** `piece` is what the attacker now holds there. */
-  | { kind: "buildingCaptured"; playerId: PlayerId; from: PlayerId; vertex: VertexId; piece: "settlement" | "city"; was: "settlement" | "city" }
+  /** `became` is what the attacker now holds there. */
+  | { kind: "buildingCaptured"; playerId: PlayerId; from: PlayerId; vertex: VertexId; became: "settlement" | "city"; was: "settlement" | "city" }
   | { kind: "buildingRazed"; playerId: PlayerId; owner: PlayerId; vertex: VertexId }
   | { kind: "citySacked"; playerId: PlayerId; owner: PlayerId; vertex: VertexId }
   | { kind: "honourAwarded"; playerId: PlayerId; role: "attacker" | "defender"; total: number }

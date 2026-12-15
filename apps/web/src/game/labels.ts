@@ -183,6 +183,13 @@ export const ERROR_TEXT: Record<RuleErrorCode, string> = {
   NO_TARGET: "Nobody to target",
   NOT_HELD: "You do not hold that",
   INVALID_PAYLOAD: "That card needs a different choice",
+  WAR_NOT_OPEN: "War is not open yet",
+  PALISADE_LIMIT: "You have no palisades left",
+  NO_PALISADE: "There is no opposing palisade there",
+  EDGE_HAS_PALISADE: "That road already has a palisade",
+  NOT_YOUR_ROAD: "A palisade goes on one of your own roads",
+  TOO_WEAK: "Those knights are not strong enough",
+  SIEGE_IMMUNE: "That building cannot be besieged",
 };
 
 export function describeCost(cost: Hand): string {
@@ -281,6 +288,8 @@ export const PROMPT_TEXT: Record<ModulePromptKind, string> = {
   spy: "Take one of their progress cards",
   commercialHarbor: "Hand over a commodity",
   giveCards: "Give the wedding gift",
+  siege: "Press on or lift the siege",
+  siegeSpoils: "Capture the settlement or raze it",
 };
 
 export function actionLabel(action: Action): string {
@@ -349,6 +358,19 @@ export function actionLabel(action: Action): string {
       return `Hand over ${COMMODITY_LABEL[action.commodity].toLowerCase()}`;
     case "GIVE_CARDS":
       return "Give cards";
+    // Banner & Blade (docs/rules.md §18)
+    case "BUILD_PALISADE":
+      return "Raise palisade";
+    case "BREAK_PALISADE":
+      return "Break palisade";
+    case "SIEGE":
+      return action.card === "mercenaries" ? "Lay siege with Mercenaries" : action.card === "sappers" ? "Lay siege with Sappers" : "Lay siege";
+    case "SIEGE_PRESS":
+      return "Press on";
+    case "SIEGE_RETREAT":
+      return "Lift the siege";
+    case "SIEGE_SPOILS":
+      return action.choice === "capture" ? "Capture it" : "Raze it";
     default:
       return action.type;
   }
@@ -483,7 +505,7 @@ export const TRACK_HELP: Record<Track, string> = {
 
 export const EVENT_DIE_LABEL: Record<EventDie, string> = { fleet: "Fleet", trade: "Trade", politics: "Politics", science: "Science" };
 
-export const KNIGHT_LEVEL_LABEL: Record<KnightLevel, string> = { 1: "Basic", 2: "Strong", 3: "Mighty" };
+export const KNIGHT_LEVEL_LABEL: Record<KnightLevel, string> = { 1: "Basic", 2: "Strong", 3: "Mighty", 4: "Champion" };
 
 export const PROGRESS_CARD_LABEL: Record<ProgressCard, string> = {
   merchant: "Merchant",
@@ -511,6 +533,10 @@ export const PROGRESS_CARD_LABEL: Record<ProgressCard, string> = {
   printer: "Printer",
   roadBuilding: "Road building",
   smith: "Smith",
+  mercenaries: "Mercenaries",
+  ceasefire: "Ceasefire",
+  sappers: "Sappers",
+  ransom: "Ransom",
 };
 
 /** One line of help per progress card (docs/rules.md §16.4). */
@@ -540,12 +566,16 @@ export const PROGRESS_CARD_HELP: Record<ProgressCard, string> = {
   printer: "Worth 1 point; stays face up",
   roadBuilding: "Place two roads for free",
   smith: "Promote up to two of your knights one level for free",
+  mercenaries: "Play as you lay a siege: 2 more attack strength, and they take the first two losses",
+  ceasefire: "None of your buildings can be besieged until your next turn begins",
+  sappers: "Play as you besiege a walled city and its wall counts for nothing, or break a palisade beside one of your knights",
+  ransom: "Put back a settlement of yours razed since your last turn; the player who razed it takes two random cards from you",
 };
 
 /** When a progress card may be played (docs/rules.md §16.4). */
 export function progressTiming(card: ProgressCard): "before the roll only" | "before or after the roll" | "after the roll" {
   if (card === "alchemist") return "before the roll only";
-  if (["bishop", "deserter", "diplomat", "intrigue", "saboteur", "spy", "warlord", "wedding", "inventor", "irrigation", "mining"].includes(card)) return "before or after the roll";
+  if (["bishop", "deserter", "diplomat", "intrigue", "saboteur", "spy", "warlord", "wedding", "inventor", "irrigation", "mining", "ceasefire", "sappers", "ransom"].includes(card)) return "before or after the roll";
   return "after the roll";
 }
 

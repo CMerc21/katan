@@ -211,7 +211,7 @@ export function applyPromoteKnight(state: GameState, action: PromoteKnightAction
   if (knightsInSupply(state, player.id, next) <= 0) throw new RuleError("NO_KNIGHTS_LEFT", `no level ${next} knight pieces left`);
   pay(state, player, KNIGHT_COST);
   promoteKnight(knight);
-  emit(state, { kind: "knightPromoted", playerId: player.id, vertex: knight.at, level: knight.level });
+  emit(state, { kind: "knightPromoted", playerId: player.id, vertex: knight.at, level: knight.level, free: false });
 }
 
 export function applyKnightMove(state: GameState, action: KnightMoveAction): void {
