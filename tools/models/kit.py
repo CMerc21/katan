@@ -58,7 +58,10 @@ PARTS = []
 
 # Roundness: 2 doubles the segments of every round primitive and rounds the bevels; the small
 # scenery (wheat heads, coins, fence posts) builds at 1 to keep the instanced triangle count down.
-STYLE = os.environ.get("KATAN_STYLE", "painted")
+# The look every model is built in. "facet" is the game's: flat colours on crisp facets (the For the King look), chunky rounds, the
+# detail modelled rather than painted, and only soft baked shading in the detail map. "clean" keeps the flat colours but shades smooth
+# at the higher detail level; "painted" adds surface.py's procedural patterns and a normal map. Set KATAN_STYLE to build another.
+STYLE = os.environ.get("KATAN_STYLE", "facet")
 DETAIL = 1 if STYLE == "facet" else 2
 # Faces meeting at less than this angle shade as one smooth surface; sharper edges stay crisp.
 SMOOTH_ANGLE = math.radians(42)
@@ -404,6 +407,27 @@ def window(cx, cy, cz, w, h, glow, frame, face="front", depth=0.02):
         box(depth, w, 0.012, (cx + 0.01, cy, cz), frame, 0.0)
 
 
+def shingles(cx, cy, z_ridge, width, run, slope, m, thick=0.04, courses=5, per_row=None, seed=3):
+    """A pitched roof laid shingle by shingle on both slopes of a ridge along X: `run` is the slope length from ridge to eave.
+    Each course laps the one below, the joints are staggered, and every shingle is a part of its own so it takes its own shade."""
+    rnd = random.Random(seed)
+    per_row = per_row or max(4, round(width / 0.085))
+    step = run / courses
+    for s in (-1, 1):
+        for i in range(courses):
+            along = step * (i + 0.5)
+            lift = thick * 0.3 + 0.01 * (courses - 1 - i) / courses
+            n = per_row + (i % 2)
+            w = width / n
+            for j in range(n):
+                x = cx - width / 2 + w * (j + 0.5) + (0 if i % 2 == 0 else 0)
+                ww = w * (0.94 if 0 < j < n - 1 else 0.98)
+                drop = rnd.uniform(-0.006, 0.006)
+                y = cy + s * ((along + drop) * math.cos(slope) + lift * math.sin(slope))
+                z = z_ridge - (along + drop) * math.sin(slope) + lift * math.cos(slope)
+                box(ww, step * 1.28, thick * rnd.uniform(0.55, 0.75), (x, y, z), m, 0.006, (-s * (slope - 0.07), 0, rnd.uniform(-0.03, 0.03)))
+
+
 def gable_house(cx, cy, z0, W, D, H, RH, wall, roof, timber, glow=None, door=None, beams=True, overhang=0.08, thick=0.045, courses=3):
     """A box house with its ridge along X: walls, gable ends, a roof of overlapping shingle courses and a ridge beam."""
     box(W, D, H, (cx, cy, z0 + H / 2), wall, 0.01)
@@ -417,13 +441,7 @@ def gable_house(cx, cy, z0, W, D, H, RH, wall, roof, timber, glow=None, door=Non
     prism(D, W, RH, (cx, cy, z0 + H), wall, 0.0, (0, 0, math.pi / 2))
     slope = math.atan2(RH, D / 2)
     L = math.hypot(RH, D / 2) + overhang
-    for s in (-1, 1):
-        for i in range(courses):
-            along = L * (i + 0.5) / courses
-            lift = thick * 0.35 + 0.013 * (courses - 1 - i)
-            y = cy + s * (along * math.cos(slope) + lift * math.sin(slope))
-            z = z0 + H + RH - along * math.sin(slope) + lift * math.cos(slope)
-            box(W + 2 * overhang - 0.012 * i, L / courses + 0.03, thick, (cx, y, z), roof, 0.01, (-s * slope, 0, 0))
+    shingles(cx, cy, z0 + H + RH, W + 2 * overhang, L, slope, roof, thick=thick, courses=max(courses + 2, 5))
     box(W + 2 * overhang + 0.03, 0.06, 0.06, (cx, cy, z0 + H + RH + thick * 0.55), timber, 0.012)
     if door is not None:
         arch(0.13, 0.21, 0.03, (cx - W * 0.2, cy - D / 2 - 0.006, z0), timber, bevel=0.004)
@@ -471,6 +489,8 @@ def _textured_materials(piece, detail, normal):
         tex = nt.nodes.new("ShaderNodeTexImage")
         tex.image = detail
         nt.links.new(tex.outputs["Color"], b.inputs["Base Color"])
+        if STYLE != "painted":
+            continue  # flat colours carry no bump
         ntex = nt.nodes.new("ShaderNodeTexImage")
         ntex.image = normal
         nmap = nt.nodes.new("ShaderNodeNormalMap")
@@ -538,6 +558,8 @@ def export(name, pivot="centre", out=None, texture=1024, scale=1.0):
         v.co.y -= dy
         v.co.z -= dz
     out = out or sys.argv[sys.argv.index("--") + 1]
+    if texture and STYLE != "painted":
+        texture = max(128, texture // 2)  # soft shading needs far fewer texels than a painted pattern
     if texture:
         detail, normal = surface.bake(piece, texture, scale)
         _textured_materials(piece, detail, normal)
@@ -547,7 +569,7 @@ def export(name, pivot="centre", out=None, texture=1024, scale=1.0):
     bpy.ops.object.select_all(action="DESELECT")
     piece.select_set(True)
     bpy.context.view_layer.objects.active = piece
-    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_apply=True, export_normals=True, export_texcoords=bool(texture), export_image_format="JPEG", export_jpeg_quality=82)
+    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_apply=True, export_normals=STYLE != "facet", export_texcoords=bool(texture), export_image_format="JPEG", export_jpeg_quality=82)
     if texture:
         _patch_factors(out, {s.material.name: _lin(s.material["hex"]) for s in piece.material_slots})
     tris = sum(len(p.vertices) - 2 for p in piece.data.polygons)

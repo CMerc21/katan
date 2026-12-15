@@ -301,7 +301,7 @@ describe("GLB files in public/models", () => {
     expect(Math.abs(box.min.y + box.max.y)).toBeLessThan(0.1);
   });
 
-  it.each(ON_DISK)("%s keeps the smooth normals it was exported with, and its part materials shade with them", async (name) => {
+  it.each(ON_DISK)("%s is faceted: the build exports no normals, so every triangle gets one flat normal", async (name) => {
     const g = await parsePiece(name, glb(name));
     const pos = g.getAttribute("position");
     const n = g.getAttribute("normal");
@@ -310,7 +310,8 @@ describe("GLB files in public/models", () => {
     for (let t = 0; t < pos.count; t += 3) {
       if (Math.abs(n.getX(t) - n.getX(t + 1)) + Math.abs(n.getY(t) - n.getY(t + 1)) + Math.abs(n.getZ(t) - n.getZ(t + 1)) > 1e-3) smooth++;
     }
-    expect(smooth).toBeGreaterThan(pos.count / 3 / 20);
+    expect(smooth).toBe(0);
+    // The part materials shade with the geometry's own normals, so a smooth build (KATAN_STYLE=clean) would shade smooth without a code change.
     const mats = pieceMaterials(PIECES[name], { color: "#3060c0" }, g) as THREE.Material[];
     for (const m of mats) if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) expect((m as THREE.MeshStandardMaterial).flatShading).toBe(false);
   });
@@ -371,11 +372,10 @@ describe("GLB files in public/models", () => {
     });
   });
 
-  it.each(ON_DISK)("%s is textured: UVs on every vertex, a detail map and a normal map on its lit parts and none on its lit windows", async (name) => {
+  it.each(ON_DISK)("%s carries baked shading: UVs on every vertex, the detail map on its lit parts (and the normal map of a painted build, if any) and none on its lit windows", async (name) => {
     const g = await parsePiece(name, glb(name));
     const textures = g.userData.textures as PieceTextures;
     expect(textures.map).not.toBeNull();
-    expect(textures.normalMap).not.toBeNull();
     const uv = g.getAttribute("uv");
     expect(uv.count).toBe(g.getAttribute("position").count);
     for (let i = 0; i < uv.count; i += 97) {

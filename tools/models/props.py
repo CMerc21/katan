@@ -12,7 +12,7 @@ import math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 import bmesh  # noqa: E402
-from kit import reset, mat, box, cyl, sphere, ico, prism, poly, lathe, limb, export, clip_below, set_detail, PARTS  # noqa: E402
+from kit import reset, mat, box, cyl, sphere, ico, prism, poly, lathe, limb, export, clip_below, set_detail, PARTS, STYLE  # noqa: E402
 
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT = args[0]
@@ -158,7 +158,8 @@ def build(kind, P):
         cyl(0.02, 0.04, (-0.1, -0.08, 0.02), P["timber"], 8, 0.004)
     elif kind == "sheep":
         sphere(0.062, (0, 0, 0.09), P["wool"], 8, 5, (1.25, 0.95, 0.9))
-        tufts = [(0.045, 0.025, 0.105, 0.04), (-0.045, -0.02, 0.1, 0.042), (0.0, -0.035, 0.11, 0.036), (-0.02, 0.035, 0.112, 0.036), (0.0, 0.0, 0.132, 0.034), (-0.075, 0.0, 0.095, 0.026)]
+        tufts = [(0.045, 0.025, 0.105, 0.04), (-0.045, -0.02, 0.1, 0.042), (0.0, -0.035, 0.11, 0.036), (-0.02, 0.035, 0.112, 0.036), (0.0, 0.0, 0.132, 0.034), (-0.075, 0.0, 0.095, 0.026),
+                 (0.04, -0.03, 0.09, 0.034), (-0.05, 0.03, 0.088, 0.034), (0.02, 0.04, 0.095, 0.03), (-0.03, -0.045, 0.085, 0.03), (0.035, 0.0, 0.128, 0.03), (-0.04, 0.005, 0.128, 0.03), (-0.088, 0.0, 0.11, 0.016)]
         for i, (x, y, z, r) in enumerate(tufts):
             ico(r, (x, y, z), P["wool" if i != 1 else "wool_shade"], 0)
         sphere(0.034, (0.082, 0, 0.105), P["face"], 7, 5, (1.25, 0.9, 1))
@@ -173,17 +174,24 @@ def build(kind, P):
         box(0.42, 0.09, 0.02, (0, 0, 0.01), P["wheat_dark"], 0.004)
         for i in range(7):
             x = -0.18 + i * 0.06
-            for k, (dx, dy) in enumerate([(-0.012, -0.014), (0.012, 0.012), (0, 0)]):
+            # A sheaf: five stalks splaying from a twine band, each with a heavy ear
+            for k, (dx, dy) in enumerate([(-0.014, -0.014), (0.014, 0.012), (0, 0), (-0.012, 0.016), (0.013, -0.015)]):
                 h = 0.1 + 0.015 * ((i + k) % 3)
-                cyl(0.004, h, (x + dx, dy, 0.02 + h / 2), P["wheat_dark"], 4, 0.0)
-                sphere(0.016, (x + dx, dy, 0.02 + h + 0.01), P["wheat"], 6, 4, (0.8, 0.8, 1.9))
-            cyl(0.02, 0.012, (x, 0, 0.06), P["twine"], 6, 0.0)
+                top = (x + dx * 1.7, dy * 1.7, 0.02 + h)
+                limb((x + dx * 0.4, dy * 0.4, 0.02), top, 0.004, 0.003, P["wheat_dark"], 4)
+                sphere(0.014, (top[0], top[1], top[2] + 0.012), P["wheat" if (i + k) % 4 else "wheat_dark"], 6, 4, (0.8, 0.8, 2.0))
+            cyl(0.02, 0.012, (x, 0, 0.055), P["twine"], 6, 0.0)
     elif kind == "mound":
         cyl(0.2, 0.05, (0, 0, 0.025), P["terrace_low"], 8, 0.008, r2=0.18)
         cyl(0.15, 0.045, (0.02, 0.01, 0.07), P["terrace_mid"], 8, 0.008, r2=0.13)
         cyl(0.09, 0.04, (0.03, 0.01, 0.11), P["terrace_high"], 8, 0.008, r2=0.07)
         cyl(0.006, 0.14, (0.12, -0.08, 0.1), P["timber"], 4, 0.0, rot=(0.3, -0.4, 0))
         box(0.035, 0.005, 0.04, (0.14, -0.1, 0.035), P["iron"], 0.0, (0.3, -0.4, 0))
+        for i, (x, y, z, r) in enumerate(((-0.13, 0.08, 0.05, 0.022), (0.1, 0.11, 0.05, 0.018), (-0.06, -0.1, 0.092, 0.016), (0.08, -0.03, 0.13, 0.014), (-0.15, -0.06, 0.05, 0.016))):
+            ico(r, (x, y, z), P["terrace_high" if i % 2 else "terrace_mid"], 0, (1, 1, 0.7))
+        for i, (x, y, z) in enumerate(((-0.1, 0.12, 0.05), (0.13, 0.05, 0.05), (-0.02, 0.11, 0.092), (0.0, -0.13, 0.05))):
+            for k in range(3):
+                cyl(0.005, 0.035, (x + 0.008 * k, y + 0.005 * (k % 2), z + 0.016), P["grass"], 4, 0.0, r2=0.0, rot=(0.2 * (k - 1), 0.15, 0))
     elif kind == "kiln":
         clip_below(sphere(0.14, (0, 0, 0.0), P["kiln"], 10, 8, (1, 1, 0.95)))
         for a in [0.4, 1.3, 2.4, 3.6, 4.6, 5.4]:
@@ -212,6 +220,11 @@ def build(kind, P):
         crag(0.2, 0.5, (-0.02, 0, 0), P["snow"], 7, t0=0.6, grow=1.06)
         crag(0.115, 0.27, (0.12, 0.06, 0), P["rock_light"], 3, ridges=4)
         crag(0.115, 0.27, (0.12, 0.06, 0), P["snow"], 3, ridges=4, t0=0.68, grow=1.08)
+        crag(0.07, 0.15, (-0.13, -0.1, 0), P["rock_light"], 11, ridges=3)
+        for i, (x, y, r) in enumerate(((0.02, -0.17, 0.035), (-0.17, 0.05, 0.03), (0.17, -0.06, 0.028), (0.05, 0.17, 0.03), (-0.06, -0.19, 0.02))):
+            o2 = ico(r, (x, y, r * 0.35), P["rock" if i % 2 else "rock_light"], 0, (1, 1, 0.8))
+            jitter_obj(o2, r * 0.3, 70 + i)
+            clip_below(o2)
     elif kind == "mine":
         o = ico(0.18, (0, 0.04, 0.03), P["rock"], 1, (1.1, 0.95, 0.85))
         jitter_obj(o, 0.04, 5)
@@ -251,10 +264,15 @@ def build(kind, P):
             sphere(0.022, (s * 0.075, 0, h + 0.08), P["cactus_light"], 6, 4)
         sphere(0.015, (0, 0, 0.3), P["flower"], 6, 4)
     elif kind == "rock":
-        o = ico(0.05, (0, 0, 0.012), P["sand_rock"], 1, (1.2, 1, 0.7))
+        o = ico(0.05, (0, 0, 0.012), P["sand_rock"], 1, (1.2, 1, 0.75))
         jitter_obj(o, 0.02, 9)
         clip_below(o)
-        clip_below(ico(0.03, (0.04, 0.02, 0.006), P["sand_rock_dark"], 0, (1, 1, 0.8)))
+        for i, (x, y, r, m) in enumerate(((0.045, 0.02, 0.03, "sand_rock_dark"), (-0.04, 0.03, 0.024, "sand_rock_dark"), (0.01, -0.045, 0.02, "sand_rock"), (-0.05, -0.02, 0.015, "sand_rock_dark"), (0.012, 0.004, 0.028, "sand_rock"))):
+            o2 = ico(r, (x, y, r * 0.35 + (0.04 if i == 4 else 0)), P[m], 0, (1, 1, 0.8))
+            jitter_obj(o2, r * 0.3, 60 + i)
+            clip_below(o2)
+        for k in range(3):
+            cyl(0.005, 0.035, (0.055 + 0.008 * k, -0.03 + 0.006 * k, 0.017), P["grass"], 4, 0.0, r2=0.0, rot=(0.2 * (k - 1), 0.15, 0))
     elif kind == "bonePile":
         for i, a in enumerate((0.3, 1.5, 2.6)):
             cyl(0.008, 0.11, (0.02 * math.cos(a), 0.02 * math.sin(a), 0.01 + i * 0.008), P["bone"], 5, 0.0, rot=(0, math.pi / 2, a))
@@ -303,7 +321,7 @@ for kind in KINDS:
     if ONLY and kind not in ONLY:
         continue
     reset()
-    set_detail(1 if kind in LOW_DETAIL else 2)
+    set_detail(1 if kind in LOW_DETAIL or STYLE == "facet" else 2)
     P = M()
     build(kind, P)
     # The scenery is built at board size, about half the scale of a piece, so its surface patterns are drawn that much finer.

@@ -32,13 +32,14 @@
  * with `player` takes the caller's `color`, `glow*` parts are lit windows
  * drawn unlit past 1.0 so the bloom catches them, and every other part keeps
  * the colour baked into the GLB (plaster, timber, stone). The pieces come out
- * multi-coloured by construction rather than by guessing at heights. These
- * pieces also keep the normals they were exported with: rounded forms shade
- * smoothly, and the edges the build marked sharp stay crisp. Each carries
- * one baked atlas pair as well (tools/models/surface.py): a detail map
- * (masonry courses, roof tiles, wood grain, weave, baked ambient occlusion,
- * all around white) that multiplies over whichever colour the part takes,
- * and a normal map of the same patterns. `userData.textures` holds them.
+ * multi-coloured by construction rather than by guessing at heights. The set
+ * is built faceted (flat colours on crisp facets, the detail modelled): the
+ * GLBs carry no normals and each triangle gets a flat one here, though a
+ * smooth build's exported normals would be kept. Each carries one baked
+ * detail map as well (tools/models/surface.py): soft ambient occlusion and a
+ * slight shift of shade from part to part, all around white, that multiplies
+ * over whichever colour the part takes. A painted build adds procedural
+ * surface patterns and a normal map. `userData.textures` holds them.
  *
  * A failed fetch or parse rejects; `usePiece` turns that into `null` so the
  * caller can keep the procedural figure as a fallback.
@@ -310,7 +311,7 @@ export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
     let g = mesh.geometry.clone();
     g.applyMatrix4(mesh.matrixWorld);
     if (g.index) g = g.toNonIndexed();
-    // The Blender build exports smooth normals with its sharp edges already split; a file without any falls back to flat ones.
+    // The faceted build (tools/models, KATAN_STYLE=facet, the default) exports no normals, so each triangle gets its own flat one here; a smooth build's exported normals are kept.
     if (!g.getAttribute("normal")) g.computeVertexNormals();
     const chunk = chunks.get(name) ?? { color: `#${material?.color?.getHexString() ?? "808080"}`, positions: [], normals: [], uvs: [] };
     const count = g.getAttribute("position").count;

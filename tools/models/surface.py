@@ -473,6 +473,15 @@ def bake(piece, size=1024, scale=1.0, ao_samples=24, ao_strength=0.75, bump=1.0)
     mask = pos[:, :, 3] > 0.5
     # Emission bakes carry no alpha on the margin texels; cover is where the normal has length.
     mask = np.linalg.norm(nor[:, :, :3], axis=2) > 0.5
+    # Soften the occlusion inside each island: a few samples per texel are grainy, and grain reads as a painted texture.
+    w = mask.astype(np.float32)
+    for _ in range(4 if STYLE != "painted" else 1):
+        acc, cnt = ao * w, w.copy()
+        for ax in (0, 1):
+            for sh in (-1, 1):
+                acc = acc + np.roll(ao * w, sh, axis=ax)
+                cnt = cnt + np.roll(w, sh, axis=ax)
+        ao = np.where(mask, acc / np.maximum(cnt, 1e-6), ao)
 
     import os
     if os.environ.get("SURFACE_DEBUG"):
@@ -551,5 +560,5 @@ def bake(piece, size=1024, scale=1.0, ao_samples=24, ao_strength=0.75, bump=1.0)
 
 HEADROOM = 1.15
 # "painted" draws the procedural surfaces; "clean" and "facet" keep flat colours with baked shading only (kit.py shades "facet" flat).
-STYLE = os.environ.get("KATAN_STYLE", "painted")
+STYLE = os.environ.get("KATAN_STYLE", "facet")
 PART_JITTER = 0.16

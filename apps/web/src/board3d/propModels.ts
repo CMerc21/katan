@@ -2,11 +2,11 @@
  * Blender-built scenery (tools/models/props.py): one GLB per prop kind under
  * `public/models/props/<kind>.glb`, built at prop scale with its base at
  * y = 0. Each is turned into the same shape of geometry the procedural props
- * produce (non-indexed, a per-vertex `color`; the normals are the ones the
- * build exported, smooth with its sharp edges split) so the instanced
+ * produce (non-indexed, a per-vertex `color`; flat normals, as the faceted
+ * build exports none, or the exported ones of a smooth build) so the instanced
  * pipeline in `Props.tsx` draws it unchanged, plus the `uv`s and the baked
- * detail and normal maps of a textured build (as the pieces, `loadPiece.ts`),
- * which multiply over those colours; the parts named `glow*` (lit
+ * detail map (soft shading; as the pieces, `loadPiece.ts`), which multiplies
+ * over those colours; the parts named `glow*` (lit
  * windows, the kiln's fire, the mine's lantern) come out as a second geometry
  * drawn unlit. Until a model loads, or if it cannot, the procedural geometry
  * stands in.

@@ -23,21 +23,72 @@ def round_crenels(cx, cy, z, r, P, n=8, m="stone"):
         box(0.055, 0.045, 0.065, (cx + r * 1.08 * math.cos(a), cy + r * 1.08 * math.sin(a), z + 0.06), P[m], 0.008, (0, 0, a + math.pi / 2))
 
 
+STONES = ("stone_dark", "stone_light", "stone")
+
+
 def blocks(cx, cy, z0, w, d, h, P, seed=1, n=7):
-    """A scatter of proud stones on the front (-Y) and side (+X) faces of a w x d x h wall, so it reads as masonry."""
+    """Dressed stones standing proud of all four faces of a w x d x h wall, laid in rough courses, each its own part and shade."""
     rnd = random.Random(seed)
-    for _ in range(n):
-        t, z = rnd.uniform(-0.38, 0.38), z0 + rnd.uniform(0.12, 0.9) * h
-        bw = rnd.uniform(0.05, 0.085)
-        if rnd.random() < 0.6:
-            box(bw, 0.016, 0.034, (cx + t * w, cy - d / 2 - 0.003, z), P["stone_dark" if rnd.random() < 0.6 else "stone_light"], 0.005)
+    rows = max(3, int(h / 0.075))
+    for face in range(4):
+        along, depth = (w, d) if face % 2 == 0 else (d, w)
+        for r_ in range(rows):
+            z = z0 + 0.09 + (h - 0.17) * (r_ + 0.5) / rows
+            for _ in range(max(1, n // 3)):
+                t = rnd.uniform(-0.36, 0.36)
+                bw = rnd.uniform(0.05, 0.1)
+                bh = rnd.uniform(0.03, 0.045)
+                out = depth / 2 + 0.002
+                m = P[STONES[rnd.randrange(3)]]
+                if face == 0:
+                    box(bw, 0.018, bh, (cx + t * along, cy - out, z), m, 0.005)
+                elif face == 2:
+                    box(bw, 0.018, bh, (cx + t * along, cy + out, z), m, 0.005)
+                elif face == 1:
+                    box(0.018, bw, bh, (cx + out, cy + t * along, z), m, 0.005)
+                else:
+                    box(0.018, bw, bh, (cx - out, cy + t * along, z), m, 0.005)
+
+
+def ring_blocks(cx, cy, z0, r, h, P, seed=1, per_row=4):
+    """The same proud stones round a tower of radius r."""
+    rnd = random.Random(seed)
+    rows = max(3, int(h / 0.08))
+    for r_ in range(rows):
+        z = z0 + 0.1 + (h - 0.2) * (r_ + 0.5) / rows
+        for k in range(per_row):
+            a = 2 * math.pi * (k + rnd.random() * 0.8) / per_row + r_ * 0.9
+            bw = rnd.uniform(0.045, 0.075)
+            box(bw, 0.02, rnd.uniform(0.03, 0.042), (cx + (r + 0.001) * math.cos(a), cy + (r + 0.001) * math.sin(a), z), P[STONES[rnd.randrange(3)]], 0.005, (0, 0, a + math.pi / 2))
+
+
+def flagstones(r_in, r_out, z, P, seed=2, n=46):
+    """Paving slabs scattered over a round yard between two radii, each a little askew."""
+    rnd = random.Random(seed)
+    for i in range(n):
+        a = 2 * math.pi * (i + rnd.random() * 0.6) / n * 3.0
+        rr = r_in + (r_out - r_in) * ((i % 3) + rnd.random() * 0.7) / 3
+        box(rnd.uniform(0.07, 0.1), rnd.uniform(0.05, 0.075), 0.008, (rr * math.cos(a), rr * math.sin(a), z + 0.003), P[STONES[rnd.randrange(3)]], 0.003, (0, 0, a + rnd.uniform(-0.12, 0.12)))
+
+
+def _courses(cx, cy, z, r, h, P, m, segs, n=6, flare=1.3, turn=True):
+    """A pointed roof built course by course: each ring of tiles laps the one below and is a part of its own, so it takes its own shade."""
+    for k in range(n):
+        t0, t1 = k / n, (k + 1) / n
+        # A cone with a flared foot
+        r0 = r * (flare * (1 - t0) ** 1.25 + 0.02)
+        r1 = r * (flare * (1 - t1) ** 1.25) * 0.9
+        z0_, z1 = z + h * t0, z + h * t1 + h * 0.04
+        rot = (0, 0, (math.pi / segs if (turn and k % 2) else 0) + (math.pi / 4 if segs == 4 else 0))
+        if k == n - 1:
+            lathe([(r0, z0_), (r0 * 0.98, z0_ + 0.012), (0, z + h)], (cx, cy, 0), P[m], segs, rot=rot)
         else:
-            box(0.016, bw, 0.034, (cx + w / 2 + 0.003, cy + t * d, z), P["stone_dark" if rnd.random() < 0.6 else "stone_light"], 0.005)
+            lathe([(r0, z0_), (r0 * 0.98, z0_ + 0.012), (r1, z1)], (cx, cy, 0), P[m], segs, rot=rot)
 
 
 def spire(cx, cy, z, r, h, P, m="player_roof", finial=True):
-    """A conical tiled roof with a flared eave over a ring of rafter ends, in the owner's colour."""
-    lathe([(r * 1.3, z), (r * 1.27, z + 0.02), (r * 0.82, z + h * 0.3), (r * 0.38, z + h * 0.68), (0, z + h)], (cx, cy, 0), P[m], 24)
+    """A conical roof laid in courses of tiles with a flared eave over a ring of rafter ends, in the owner's colour."""
+    _courses(cx, cy, z, r, h, P, m, 12, n=7 if r > 0.08 else 4)
     lathe([(r * 1.05, z - 0.012), (r * 1.22, z - 0.004), (r * 1.22, z + 0.004)], (cx, cy, 0), P["timber"], 24)
     if r > 0.08:
         n = 10
@@ -50,9 +101,9 @@ def spire(cx, cy, z, r, h, P, m="player_roof", finial=True):
 
 
 def pyramid(cx, cy, z, size, h, P, m="player_roof"):
-    """A steep four-sided tiled roof with a flared foot and gilt hip knobs, for a square tower."""
+    """A steep four-sided roof laid in courses with gilt at the peak and a dormer, for a square tower."""
     r = size / 2 * math.sqrt(2)
-    lathe([(r * 1.05, z), (r * 1.02, z + 0.02), (r * 0.62, z + h * 0.32), (r * 0.26, z + h * 0.7), (0, z + h)], (cx, cy, 0), P[m], 4, rot=(0, 0, math.pi / 4))
+    _courses(cx, cy, z, r, h, P, m, 4, n=6, flare=1.05, turn=False)
     sphere(0.02, (cx, cy, z + h + 0.008), P["gold"], 8, 6)
     # A dormer with a lit window on the front slope
     dz = z + h * 0.2
@@ -156,6 +207,7 @@ def turret(cx, cy, z0, r, height, P, roof=0.26, window=True, battlements=False):
     cyl(r, height, (cx, cy, z0 + height / 2), P["stone"], 12, 0.008)
     lathe([(r * 1.16, z0), (r * 1.16, z0 + 0.03), (r * 1.02, z0 + 0.075)], (cx, cy, 0), P["stone_dark"], 24)
     torus(r * 1.0, 0.012, (cx, cy, z0 + height * 0.4), P["stone_light"], seg=24, ring=6)
+    ring_blocks(cx, cy, z0, r, height, P, seed=int(height * 97) + 1)
     if battlements:
         round_crenels(cx, cy, z0 + height, r, P)
     else:
