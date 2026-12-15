@@ -12,7 +12,7 @@ import type { Action, GameState, Hand, Player, PlayerId } from "../types";
 import type { Rng } from "../rng";
 import type { EventCardKind, EventDie, ModulePrompt } from "./types";
 
-export type ModuleId = "eventDeck" | "fishing" | "rivers" | "harbormaster" | "raiders" | "caravans" | "wagons" | "crown" | "discovery";
+export type ModuleId = "eventDeck" | "fishing" | "rivers" | "harbormaster" | "raiders" | "caravans" | "wagons" | "crown" | "banner" | "discovery";
 
 export interface RollOutcome {
   readonly dice: [number, number];

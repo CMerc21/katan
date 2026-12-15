@@ -16,6 +16,7 @@ import { SLAB_HEIGHT, edgeWorld, hexWorld, vertexWorld } from "./layout3d";
 import { CityFigure, PirateFigure, RobberFigure, SettlementFigure, ShipFigure, pirateOffset, robberOffset } from "./Pieces";
 import { CastleFigure, GuardFigure, WagonFigure, guardOffset } from "./Wayfarers3d";
 import { CrownCityFigure, KnightFigure, MerchantFigure, merchantOffset } from "./Crown3d";
+import { PalisadeFigure } from "./Banner3d";
 
 /**
  * Targeting modes: the base builds, Tides' ships, the Wayfarers modes
@@ -25,10 +26,13 @@ import { CrownCityFigure, KnightFigure, MerchantFigure, merchantOffset } from ".
  * §11): `knight` (hire), `knightAct` (pick one of your knights),
  * `knightMove` / `knightDisplace` (its destination), `wall`, the prompt
  * hints `metropolis` / `downgrade` / `retreat`, and `progress:<card>` for
- * the cards whose payload is a spot on the board.
+ * the cards whose payload is a spot on the board. Banner & Blade
+ * (docs/phase16.md §7): `siege` (pick the building; the war sheet confirms),
+ * `palisade` (one of your roads) and `breakPalisade` (an opposing palisade).
  */
 export type CrownMode = "knight" | "knightAct" | "knightMove" | "knightDisplace" | "wall" | "metropolis" | "downgrade" | "retreat" | `progress:${ProgressCard}`;
-export type TargetMode = "road" | "settlement" | "city" | "ship" | "moveShip" | "guard" | "rebuild" | "caravan" | "wagon" | "fishRobber" | "fishRoad" | "fishCity" | CrownMode | null;
+export type WarMode = "siege" | "palisade" | "breakPalisade";
+export type TargetMode = "road" | "settlement" | "city" | "ship" | "moveShip" | "guard" | "rebuild" | "caravan" | "wagon" | "fishRobber" | "fishRoad" | "fishCity" | CrownMode | WarMode | null;
 
 /** Crown & Castle picks made so far: the knight being moved, and the first of a two-step payload (Inventor, Diplomat, Smith). */
 export interface CrownPick {
@@ -88,6 +92,11 @@ export function targetName(action: Action): string {
       return "freeKnight";
     case "PLAY_PROGRESS":
       return `progress:${action.card}`;
+    // Banner & Blade (docs/phase16.md §7)
+    case "BUILD_PALISADE":
+      return "palisade";
+    case "BREAK_PALISADE":
+      return "breakPalisade";
     default:
       return action.type;
   }
@@ -145,8 +154,15 @@ export function targetLabel(action: Action, id: string): string {
       if (action.card === "intrigue") return `Remove the knight at ${id}`;
       if (action.card === "engineer") return `Wall the city at ${id} for free`;
       if (action.card === "medicine") return `Upgrade the settlement at ${id}`;
+      if (action.card === "sappers") return `Sappers: bring down the palisade on ${id}`;
+      if (action.card === "ransom") return `Ransom your settlement back at ${id}`;
       return `Play ${action.card} at ${id}`;
     }
+    // Banner & Blade (docs/phase16.md §7)
+    case "BUILD_PALISADE":
+      return `Raise a palisade on ${id}`;
+    case "BREAK_PALISADE":
+      return `Knock down the palisade on ${id}`;
     default:
       return `${action.type} ${id}`;
   }
@@ -231,6 +247,14 @@ export function computeTargets(legal: readonly Action[], phase: string, mode: Ta
     // Prompt answers with a spot on the board are always offered (the prompt is the mode).
     else if (a.type === "PLACE_METROPOLIS" || a.type === "CHOOSE_DOWNGRADE" || a.type === "CHOOSE_DESERTER") vertices.set(a.vertex, a);
     else if ((a.type === "RETREAT_KNIGHT" || a.type === "PLACE_FREE_KNIGHT") && a.vertex !== null) vertices.set(a.vertex, a);
+    // Banner & Blade (docs/phase16.md §7): a siege target is picked first (the war sheet chooses the knights and confirms).
+    else if (a.type === "SIEGE" && mode === "siege") picks.vertices.add(a.target);
+    else if (a.type === "BUILD_PALISADE" && mode === "palisade") edges.set(a.edge, a);
+    else if (a.type === "BREAK_PALISADE" && mode === "breakPalisade") {
+      // The fewest knights that can do it: the others stay ready.
+      const prev = edges.get(a.edge);
+      if (!prev || (prev.type === "BREAK_PALISADE" && a.knights.length < prev.knights.length)) edges.set(a.edge, a);
+    }
     if (wantKnights) {
       const v = knightVertexOf(a);
       if (v !== null) knights.add(v);
@@ -246,7 +270,11 @@ export function computeTargets(legal: readonly Action[], phase: string, mode: Ta
       case "intrigue":
       case "engineer":
       case "medicine":
+      case "ransom":
         if (p.vertex !== undefined) vertices.set(p.vertex, a);
+        break;
+      case "sappers":
+        if (p.edge !== undefined) edges.set(p.edge, a);
         break;
       case "inventor": {
         // Two tokens: the first pick narrows the second to the pairs it is in.
@@ -340,6 +368,7 @@ function VertexGhost({ action, vertex, color }: { action: Action; vertex: Vertex
     case "PLAY_PROGRESS":
       if (action.card === "engineer") return <CrownCityFigure vertex={vertex} color={color} walled metropolis={null} ghost />;
       if (action.card === "medicine") return <CityFigure vertex={vertex} color={color} ghost />;
+      if (action.card === "ransom") return <SettlementFigure vertex={vertex} color={color} ghost />;
       return null;
     default:
       return <SettlementFigure vertex={vertex} color={color} ghost />;
@@ -526,6 +555,7 @@ export function InteractionLayer({ targets, color, onAction, onHover, onPickShip
               <meshStandardMaterial color={accent} transparent opacity={hovered ? 0.85 : rest(0.45)} emissive={accent} emissiveIntensity={hovered ? 0.6 : 0.25} depthWrite={false} />
             </mesh>
             {hovered && (action.type === "BUILD_SHIP" || action.type === "MOVE_SHIP") && <ShipFigure edge={e} color={color} ghost centred />}
+            {hovered && action.type === "BUILD_PALISADE" && <group scale={1.3}><PalisadeFigure color={color} ghost /></group>}
           </group>
         );
       })}

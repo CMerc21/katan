@@ -178,6 +178,10 @@ function detail(view: RedactedState, p: RedactedPlayer): ReactNode {
       items.push(<li key="def">Defender of the Realm ×{cp.defenderChips}</li>);
     if (c?.merchant?.playerId === p.id)
       items.push(<li key="merchant">Holds the merchant (+1)</li>);
+    // Banner & Blade (docs/rules.md §18.8, §18.9)
+    const honours = view.banner?.honours[p.id] ?? 0;
+    if (honours > 0) items.push(<li key="honours">Battle honours ×{honours} (+{honours})</li>);
+    if (view.banner?.ceasefire.includes(p.id)) items.push(<li key="ceasefire">Under a ceasefire: cannot be besieged until their next turn</li>);
   } else {
     items.push(<li key="army">Knights played: {p.playedKnights}</li>);
     if (view.largestArmy.playerId === p.id)
@@ -425,6 +429,8 @@ export function PlayerBanner({
     view.wayfarers?.harbormaster?.playerId === p.id
   )
     awards.push("harbormaster");
+  // Banner & Blade (docs/rules.md §18.8): one chip however many honours are held; the tooltip has the count.
+  if ((view.banner?.honours[p.id] ?? 0) > 0) awards.push("battleHonour");
   const hasExtra =
     Boolean(view.wayfarers && view.scenario?.variants) ||
     p.islandChips.length > 0 ||

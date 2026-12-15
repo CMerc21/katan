@@ -255,6 +255,11 @@ export function crownOn(state: GameState): boolean {
   return state.scenario?.crown === true;
 }
 
+/** Banner & Blade on (docs/rules.md §18); it only ever runs on top of Crown & Castle. */
+export function bannerOn(state: GameState): boolean {
+  return state.scenario?.crown === true && state.scenario.banner !== undefined;
+}
+
 /** A Wayfarers variant on (docs/phase10.md). */
 export function variantOn(state: GameState, name: VariantName): boolean {
   return state.scenario?.variants[name] === true;

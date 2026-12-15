@@ -4,7 +4,7 @@
  * history. No React here so the unit tests can drive them directly.
  */
 
-import { COSTS, KNIGHTS_PER_LEVEL, MAX_WALLS, RESOURCES, isHiddenCount, isHiddenProgress, type Action, type EventDie, type Hand, type Resource } from "@katan/engine";
+import { COSTS, KNIGHTS_PER_LEVEL, MAX_PALISADES, MAX_WALLS, RESOURCES, isHiddenCount, isHiddenProgress, type Action, type EventDie, type Hand, type Resource } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
 import type { TargetMode } from "@/board3d/Interaction";
 import { COST_TEXT, KNIGHT_COST_TEXT, WALL_COST_TEXT, currentPlayerId, setupPiece } from "@/game/labels";
@@ -87,7 +87,7 @@ export function bannerStats(view: RedactedState, p: RedactedPlayer): BannerStats
 // ---------------------------------------------------------------------------
 // Build cost card
 
-export type CostRowKey = "road" | "ship" | "settlement" | "city" | "devCard" | "wall" | "knight" | "promote" | "improvement";
+export type CostRowKey = "road" | "ship" | "settlement" | "city" | "devCard" | "wall" | "knight" | "promote" | "improvement" | "palisade";
 
 export interface CostRow {
   readonly key: CostRowKey;
@@ -203,6 +203,18 @@ export function costRows(view: RedactedState, me: string, hand: Hand | null, leg
     rows.push({ key: "promote", cost: ["wool", "ore"], affordable: pr === null, reason: pr, mode: "knightAct" });
     const ir = improveReason();
     rows.push({ key: "improvement", cost: ["cloth", "coin", "paper"], affordable: ir === null, reason: ir, opens: "improve" });
+    // Banner & Blade (docs/rules.md §18.4)
+    if (view.scenario?.banner) {
+      const palisadeReason = (): string | null => {
+        if (has("BUILD_PALISADE")) return null;
+        if (!action) return "Only on your turn, after rolling";
+        if ((view.banner?.palisades.filter((x) => x.owner === me).length ?? 0) >= MAX_PALISADES) return `All ${MAX_PALISADES} of your palisades are up`;
+        if (h.wood < 1 || h.clay < 1) return "Needs 1 wood + 1 clay";
+        return "No road of yours can take one";
+      };
+      const par = palisadeReason();
+      rows.push({ key: "palisade", cost: ["wood", "clay"], affordable: par === null, reason: par, mode: "palisade" });
+    }
   }
   return rows;
 }

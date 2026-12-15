@@ -19,8 +19,9 @@ export type BuiltInScenarioId =
   | "riverCountry"
   | "coastalWatch"
   | "saltRoad"
-  | "crownStandard";
-export const BUILT_IN_SCENARIO_IDS: readonly BuiltInScenarioId[] = ["acrossTheStrait", "archipelago", "goldCoast", "greatLake", "riverCountry", "coastalWatch", "saltRoad", "crownStandard"];
+  | "crownStandard"
+  | "bannerStandard";
+export const BUILT_IN_SCENARIO_IDS: readonly BuiltInScenarioId[] = ["acrossTheStrait", "archipelago", "goldCoast", "greatLake", "riverCountry", "coastalWatch", "saltRoad", "crownStandard", "bannerStandard"];
 
 export function isBuiltInScenarioId(value: unknown): value is BuiltInScenarioId {
   return typeof value === "string" && (BUILT_IN_SCENARIO_IDS as readonly string[]).includes(value);
@@ -228,6 +229,15 @@ export function builtInScenario(id: BuiltInScenarioId): Scenario {
         modules: { crown: true },
         victoryPoints: 13,
         specialRules: ["Cities yield commodities; build improvements and knights.", "The barbarian fleet attacks on the seventh step.", "No development cards: progress cards instead."],
+      };
+    case "bannerStandard":
+      return {
+        id,
+        name: "Crown & Castle — Banner & Blade",
+        board: crownStandardBoard(),
+        modules: { crown: true, banner: "cutthroat" },
+        victoryPoints: 13,
+        specialRules: ["Knights march on other players' roads and lay siege to settlements and cities.", "Win or beat off a siege for a battle honour worth 1 point.", "Palisades on your roads keep knights out."],
       };
     case "acrossTheStrait":
       return {

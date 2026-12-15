@@ -20,7 +20,7 @@ import { Button, Modal } from "../ui";
 type Play = Extract<Action, { type: "PLAY_PROGRESS" }>;
 
 /** Cards whose payload is picked on the board (docs/phase11.md §11). */
-const BOARD_CARDS: ReadonlySet<ProgressCard> = new Set<ProgressCard>(["merchant", "bishop", "intrigue", "engineer", "medicine", "inventor", "diplomat", "smith"]);
+const BOARD_CARDS: ReadonlySet<ProgressCard> = new Set<ProgressCard>(["merchant", "bishop", "intrigue", "engineer", "medicine", "inventor", "diplomat", "smith", "sappers", "ransom"]);
 const PLAYER_CARDS: ReadonlySet<ProgressCard> = new Set<ProgressCard>(["masterMerchant", "spy", "deserter"]);
 
 /** Why a held card cannot be played right now (docs/rules.md §16.4). */
@@ -60,6 +60,13 @@ export function progressReason(view: RedactedState, me: string, card: ProgressCa
       return "You hold no resource to swap";
     case "inventor":
       return "No two tokens to swap";
+    // Banner & Blade (docs/rules.md §18.9)
+    case "mercenaries":
+      return "Played as you declare a siege (open War)";
+    case "sappers":
+      return "No opposing palisade next to your knights; against a wall, play it as you declare the siege";
+    case "ransom":
+      return "No razed settlement of yours to buy back (needs a settlement piece and 2 cards)";
     default:
       return "Not right now";
   }

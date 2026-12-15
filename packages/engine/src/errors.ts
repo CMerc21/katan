@@ -90,6 +90,13 @@ export type RuleErrorCode =
   | "ROBBER_LOCKED"
   | "NO_TARGET"
   | "NOT_HELD"
+  | "WAR_NOT_OPEN"
+  | "PALISADE_LIMIT"
+  | "NO_PALISADE"
+  | "EDGE_HAS_PALISADE"
+  | "NOT_YOUR_ROAD"
+  | "TOO_WEAK"
+  | "SIEGE_IMMUNE"
   | "INVALID_PAYLOAD";
 
 export class RuleError extends Error {

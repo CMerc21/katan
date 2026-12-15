@@ -9,7 +9,7 @@ import type { Board, BoardKind, Resource } from "./board";
 import type { BoardDefinition } from "./definition";
 import type { EdgeId, HexId, VertexId } from "./geometry";
 import type { Scenario, ScenarioRules } from "./scenario";
-import type { Commodity, CommodityHand, CrownState, DiscoveryState, FishOption, KnightLevel, ModulePrompt, ProgressCard, Track, WagonGood, WayfarersState } from "./modules/types";
+import type { BannerState, Commodity, CommodityHand, CrownState, DiscoveryState, FishOption, KnightLevel, ModulePrompt, ProgressCard, Track, WagonGood, WayfarersState } from "./modules/types";
 
 export type PlayerId = string;
 
@@ -156,6 +156,8 @@ export interface GameState {
   discovery?: DiscoveryState;
   /** Crown & Castle state (docs/phase11.md §9), or null when the module is off. */
   crown: CrownState | null;
+  /** Banner & Blade state (docs/rules.md §18); absent (not null) when the module is off. All of it is public. */
+  banner?: BannerState;
   lastRoll: [number, number] | null;
   longestRoad: { playerId: PlayerId | null; length: number };
   largestArmy: { playerId: PlayerId | null; count: number };
@@ -405,6 +407,29 @@ export interface GiveCardsAction extends Base<"GIVE_CARDS"> {
   readonly commodities?: CommodityHand;
 }
 
+// --- Banner & Blade (docs/rules.md §18) ----------------------------------------
+
+export interface BuildPalisadeAction extends Base<"BUILD_PALISADE"> {
+  readonly edge: EdgeId;
+}
+/** §18.4: `knights` are the vertices of the breaking knights (levels adding up to 2 or more). */
+export interface BreakPalisadeAction extends Base<"BREAK_PALISADE"> {
+  readonly edge: EdgeId;
+  readonly knights: VertexId[];
+}
+/** §18.5: `knights` are the vertices of the attacking knights; `card` plays Mercenaries or Sappers with the siege. */
+export interface SiegeAction extends Base<"SIEGE"> {
+  readonly target: VertexId;
+  readonly knights: VertexId[];
+  readonly card?: "mercenaries" | "sappers";
+}
+export type SiegePressAction = Base<"SIEGE_PRESS">;
+export type SiegeRetreatAction = Base<"SIEGE_RETREAT">;
+/** §18.7: what becomes of a fallen settlement. */
+export interface SiegeSpoilsAction extends Base<"SIEGE_SPOILS"> {
+  readonly choice: "capture" | "raze";
+}
+
 export type Action =
   | RollAction
   | DiscardAction
@@ -456,7 +481,13 @@ export type Action =
   | RetreatKnightAction
   | SpyTakeAction
   | CommercialSwapAction
-  | GiveCardsAction;
+  | GiveCardsAction
+  | BuildPalisadeAction
+  | BreakPalisadeAction
+  | SiegeAction
+  | SiegePressAction
+  | SiegeRetreatAction
+  | SiegeSpoilsAction;
 
 export type ActionType = Action["type"];
 
@@ -512,6 +543,12 @@ export const ACTION_TYPES: readonly ActionType[] = [
   "SPY_TAKE",
   "COMMERCIAL_SWAP",
   "GIVE_CARDS",
+  "BUILD_PALISADE",
+  "BREAK_PALISADE",
+  "SIEGE",
+  "SIEGE_PRESS",
+  "SIEGE_RETREAT",
+  "SIEGE_SPOILS",
 ];
 
 /** Action types that belong to a module; the core dispatches them through the hook list. */

@@ -913,7 +913,13 @@ function applyCore(state: GameState, action: Action): GameState {
     case "RETREAT_KNIGHT":
     case "SPY_TAKE":
     case "COMMERCIAL_SWAP":
-    case "GIVE_CARDS": {
+    case "GIVE_CARDS":
+    case "BUILD_PALISADE":
+    case "BREAK_PALISADE":
+    case "SIEGE":
+    case "SIEGE_PRESS":
+    case "SIEGE_RETREAT":
+    case "SIEGE_SPOILS": {
       // Module actions (docs/phase10.md, docs/phase11.md §9): the first enabled module that owns the action applies it.
       const handled = activeModules(next).some((h) => h.apply?.(next, action) === true);
       if (!handled) throw new RuleError("MODULE_OFF", `${action.type} needs a module that is not on in this game`);

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { BUILT_IN_BOARD_IDS, RESOURCES, TERRAINS, discoveryPoolFor, hasErrors, landComponents, poolHexes, validateBoard, type BoardDefinition, type DiscoverKind, type EdgeId, type HexCoord, type HexKind, type Terrain } from "@katan/engine";
 import { Button } from "@/components/ui";
 import { errorText } from "@/game/labels";
+import { WAR_CHOICES, WAR_LABEL } from "@/game/setup";
 import { VARIANT_LABEL, VARIANT_NAMES, scenarioSummary, validateScenario, type Scenario, type VariantName } from "@katan/engine";
 import { startHotseat } from "@/game/store";
 import { TERRAIN_FILL } from "@/game/theme";
@@ -1067,6 +1068,23 @@ export function Editor({
                     <input type="checkbox" checked={state.scenario.crown} onChange={(e) => setCrown(e.target.checked)} data-testid="scenario-crown" /> Crown &amp; Castle
                   </label>
                   <RuleBlurb id="crown" text={CROWN_SUMMARY} open={state.scenario.crown} />
+                  {state.scenario.crown && (
+                    <label className="mt-1 flex items-center gap-2">
+                      <span>War between players</span>
+                      <select
+                        className="rounded border border-line bg-white/60 px-1 py-0.5"
+                        value={state.scenario.banner ?? "off"}
+                        onChange={(e) => setScenario({ banner: WAR_CHOICES.find((w) => w === e.target.value) ?? "off" })}
+                        data-testid="scenario-banner"
+                      >
+                        {WAR_CHOICES.map((w) => (
+                          <option key={w} value={w}>
+                            {w === "off" ? "No war" : `Banner & Blade: ${WAR_LABEL[w]}`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </div>
                 <div data-testid="scenario-variants">
                   <h3 className="font-semibold text-ink-soft">Variants</h3>
