@@ -102,6 +102,17 @@ function randomAction(state: GameState, rng: Rng): Action {
       return { type, playerId, commodity: "cloth" };
     case "GIVE_CARDS":
       return { type, playerId, cards: randomHand() };
+    case "BUILD_PALISADE":
+      return { type, playerId, edge: pick(GEOMETRY.edges) };
+    case "BREAK_PALISADE":
+      return { type, playerId, edge: pick(GEOMETRY.edges), knights: [pick(GEOMETRY.vertices)] };
+    case "SIEGE":
+      return { type, playerId, target: pick(GEOMETRY.vertices), knights: [pick(GEOMETRY.vertices)] };
+    case "SIEGE_PRESS":
+    case "SIEGE_RETREAT":
+      return { type, playerId };
+    case "SIEGE_SPOILS":
+      return { type, playerId, choice: pick(["capture", "raze"] as const) };
     default: {
       const exhaustive: never = type;
       throw new Error(String(exhaustive));

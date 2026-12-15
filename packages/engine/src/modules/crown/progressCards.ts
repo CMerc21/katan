@@ -51,7 +51,7 @@ import {
   type ModulePrompt,
   type ProgressCard,
 } from "../types";
-import { crownPlayer, crownState, seatOrder } from "./common";
+import { crownPlayer, crownState, maxKnightLevel, politicsNeeded, seatOrder } from "./common";
 import { knightAt, knightPlacements, knightsInSupply, knightsOf, ownRoadVertices, placeKnight, promoteKnight, removeKnight, requireOwnKnight } from "./knights";
 import { isCommodityHand } from "./production";
 import { enforceProgressLimit, holdsProgress, progressHandCount, removeHeldProgress, returnToDeck } from "./progress";
@@ -65,7 +65,7 @@ const BEFORE_ROLL: ReadonlySet<ProgressCard> = new Set<ProgressCard>(["alchemist
 
 export function playableIn(card: ProgressCard, phase: "roll" | "action"): boolean {
   if (card === "alchemist") return phase === "roll";
-  return phase === "action" || BEFORE_ROLL.has(card);
+  return phase === "action" || BEFORE_ROLL.has(card) || EXTRA_CARDS[card]?.beforeRoll === true;
 }
 
 /** §4: the number tokens the Inventor may swap. */
@@ -220,15 +220,15 @@ export function inventorPairs(state: GameState): [HexId, HexId][] {
 export function smithCheck(state: GameState, playerId: PlayerId, vertices: readonly VertexId[]): RuleErrorCode | null {
   if (vertices.length < 1 || vertices.length > 2 || new Set(vertices).size !== vertices.length) return "INVALID_PAYLOAD";
   const politics = crownPlayer(state, playerId).tracks.politics;
-  const onBoard: Record<KnightLevel, number> = { 1: 0, 2: 0, 3: 0 };
+  const onBoard: Record<KnightLevel, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
   for (const k of knightsOf(state, playerId)) onBoard[k.level] += 1;
   for (const v of vertices) {
     const knight = knightAt(state, v);
     if (!knight) return "NO_KNIGHT";
     if (knight.owner !== playerId) return "NOT_YOUR_KNIGHT";
-    if (knight.level >= 3) return "KNIGHT_MAX_LEVEL";
+    if (knight.level >= maxKnightLevel(state)) return "KNIGHT_MAX_LEVEL";
     const next = (knight.level + 1) as KnightLevel;
-    if (next === 3 && politics < 3) return "NEEDS_POLITICS";
+    if (politics < politicsNeeded(next)) return "NEEDS_POLITICS";
     if (onBoard[next] >= 2) return "NO_KNIGHTS_LEFT";
     onBoard[knight.level] -= 1;
     onBoard[next] += 1;
@@ -538,6 +538,29 @@ const notPlayable: Effect = (state, player) => {
   throw new RuleError("INVALID_CHOICE", "victory point cards are not played");
 };
 
+/**
+ * Cards another module adds to a deck (Banner & Blade's war cards, docs/rules.md §18.9): their effect, the
+ * payloads `legalActions` offers, and whether they may open the turn. Registered at import time.
+ */
+export interface ExtraProgressCard {
+  readonly effect: (state: GameState, player: Player, payload: ProgressPayload) => void;
+  readonly payloads: (state: GameState, player: Player) => (ProgressPayload | null)[];
+  readonly beforeRoll: boolean;
+}
+const EXTRA_CARDS: Partial<Record<ProgressCard, ExtraProgressCard>> = {};
+
+export function registerProgressCard(card: ProgressCard, spec: ExtraProgressCard): void {
+  EXTRA_CARDS[card] = spec;
+}
+
+const extra =
+  (card: ProgressCard): Effect =>
+  (state, player, payload) => {
+    const spec = EXTRA_CARDS[card];
+    if (!spec) throw new RuleError("MODULE_OFF", `${card} needs a module that is not on in this game`);
+    spec.effect(state, player, payload);
+  };
+
 const EFFECTS: Readonly<Record<ProgressCard, Effect>> = {
   merchant,
   tradeMonopoly,
@@ -564,6 +587,10 @@ const EFFECTS: Readonly<Record<ProgressCard, Effect>> = {
   printer: notPlayable,
   roadBuilding,
   smith,
+  mercenaries: extra("mercenaries"),
+  ceasefire: extra("ceasefire"),
+  sappers: extra("sappers"),
+  ransom: extra("ransom"),
 };
 
 // ---------------------------------------------------------------------------
@@ -735,6 +762,11 @@ function payloadsFor(state: GameState, player: Player, card: ProgressCard): (Pro
     case "constitution":
     case "printer":
       return [];
+    case "mercenaries":
+    case "ceasefire":
+    case "sappers":
+    case "ransom":
+      return EXTRA_CARDS[card]?.payloads(state, player) ?? [];
     default: {
       const exhaustive: never = card;
       throw new Error(`unknown progress card ${String(exhaustive)}`);

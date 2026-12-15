@@ -14,7 +14,8 @@ import { updateLongestRoad } from "../../specialCards";
 import type { Action, ActivateKnightAction, BuildKnightAction, GameState, KnightChaseRobberAction, KnightDisplaceAction, KnightMoveAction, Player, PlayerId, PromoteKnightAction, RetreatKnightAction } from "../../types";
 import { finishPrompt, parkPrompt } from "../prompt";
 import { KNIGHTS_PER_LEVEL, type Knight, type KnightLevel, type ModulePrompt } from "../types";
-import { ACTIVATE_COST, KNIGHT_COST, crownPlayer, crownState } from "./common";
+import type { EdgeId } from "../../geometry";
+import { ACTIVATE_COST, KNIGHT_COST, crownPlayer, crownState, maxKnightLevel, politicsNeeded, warOpen } from "./common";
 
 // ---------------------------------------------------------------------------
 // Queries
@@ -42,14 +43,41 @@ export function ownRoadVertices(state: GameState, playerId: PlayerId): Set<Verte
 }
 
 /**
- * Vertices reachable from `from` along the player's own roads and ships
+ * The edges a knight of `playerId` may travel: the player's own roads and
+ * ships, and, once war is open under Banner & Blade (docs/rules.md §18.3),
+ * every other player's too, except edges holding another player's palisade.
+ */
+export function marchEdges(state: GameState, playerId: PlayerId): Set<EdgeId> {
+  const player = getPlayer(state, playerId);
+  const out = new Set<EdgeId>([...player.roads, ...player.ships]);
+  if (!warOpen(state)) return out;
+  for (const other of state.players) {
+    if (other.id === playerId) continue;
+    for (const e of other.roads) out.add(e);
+    for (const e of other.ships) out.add(e);
+  }
+  for (const p of state.banner?.palisades ?? []) if (p.owner !== playerId) out.delete(p.edge);
+  return out;
+}
+
+/** Vertices a knight of `playerId` may stand on: those its march edges touch. */
+export function marchVertices(state: GameState, playerId: PlayerId): Set<VertexId> {
+  if (!warOpen(state)) return ownRoadVertices(state, playerId);
+  const geo = boardGeometry(state.board);
+  const out = new Set<VertexId>();
+  for (const e of marchEdges(state, playerId)) for (const v of geo.edgeVertices[e] ?? []) out.add(v);
+  return out;
+}
+
+/**
+ * Vertices reachable from `from` along the knight's march edges (the
+ * player's own roads and ships; any player's once war is open, §18.3)
  * without passing through an opposing building or an opposing knight (a
  * trail may still end on one). `from` itself is not included.
  */
 export function reachableVertices(state: GameState, playerId: PlayerId, from: VertexId): Set<VertexId> {
   const geo = boardGeometry(state.board);
-  const player = getPlayer(state, playerId);
-  const mine = new Set([...player.roads, ...player.ships]);
+  const mine = marchEdges(state, playerId);
   const buildings = buildingsMap(state);
   const opposingKnights = new Set(crownState(state).knights.filter((k) => k.owner !== playerId).map((k) => k.at));
   const seen = new Set<VertexId>([from]);
@@ -80,7 +108,7 @@ export function vertexFree(state: GameState, vertex: VertexId): boolean {
 
 /** Where a knight of `playerId` could go from `from`: free vertices on their network reachable from there. */
 export function knightDestinations(state: GameState, playerId: PlayerId, from: VertexId): VertexId[] {
-  const touched = ownRoadVertices(state, playerId);
+  const touched = marchVertices(state, playerId);
   return [...reachableVertices(state, playerId, from)].filter((v) => touched.has(v) && vertexFree(state, v)).sort();
 }
 
@@ -93,7 +121,7 @@ export function knightPlacements(state: GameState, playerId: PlayerId): VertexId
 export function displaceTargets(state: GameState, playerId: PlayerId, from: VertexId): VertexId[] {
   const mover = knightAt(state, from);
   if (!mover) return [];
-  const touched = ownRoadVertices(state, playerId);
+  const touched = marchVertices(state, playerId);
   return [...reachableVertices(state, playerId, from)]
     .filter((v) => {
       const k = knightAt(state, v);
@@ -123,9 +151,9 @@ export function removeKnight(state: GameState, vertex: VertexId): Knight {
   return knights.splice(idx, 1)[0] as Knight;
 }
 
-/** Raise a knight one level (the caller checks politics and supply). */
+/** Raise a knight one level (the caller checks the top level, politics and supply). */
 export function promoteKnight(knight: Knight): void {
-  if (knight.level >= 3) throw new RuleError("KNIGHT_MAX_LEVEL", "a mighty knight cannot be promoted");
+  if (knight.level >= 4) throw new RuleError("KNIGHT_MAX_LEVEL", "that knight cannot be promoted");
   knight.level = (knight.level + 1) as KnightLevel;
 }
 
@@ -177,9 +205,9 @@ export function applyPromoteKnight(state: GameState, action: PromoteKnightAction
   requirePhase(state, "action");
   const player = requireCurrent(state, action.playerId);
   const knight = requireOwnKnight(state, player.id, action.vertex);
-  if (knight.level >= 3) throw new RuleError("KNIGHT_MAX_LEVEL", "a mighty knight cannot be promoted");
+  if (knight.level >= maxKnightLevel(state)) throw new RuleError("KNIGHT_MAX_LEVEL", "that knight cannot be promoted further");
   const next = (knight.level + 1) as KnightLevel;
-  if (next === 3 && crownPlayer(state, player.id).tracks.politics < 3) throw new RuleError("NEEDS_POLITICS", "mighty knights need politics level 3");
+  if (crownPlayer(state, player.id).tracks.politics < politicsNeeded(next)) throw new RuleError("NEEDS_POLITICS", `a level ${next} knight needs politics level ${politicsNeeded(next)}`);
   if (knightsInSupply(state, player.id, next) <= 0) throw new RuleError("NO_KNIGHTS_LEFT", `no level ${next} knight pieces left`);
   pay(state, player, KNIGHT_COST);
   promoteKnight(knight);
@@ -282,9 +310,9 @@ export function knightActions(state: GameState, player: Player, out: Action[]): 
   const geo = boardGeometry(state.board);
   for (const knight of knightsOf(state, playerId)) {
     if (!knight.active && hasResources(h, ACTIVATE_COST)) out.push({ type: "ACTIVATE_KNIGHT", playerId, vertex: knight.at });
-    if (knight.level < 3 && hasResources(h, KNIGHT_COST)) {
+    if (knight.level < maxKnightLevel(state) && hasResources(h, KNIGHT_COST)) {
       const next = (knight.level + 1) as KnightLevel;
-      if ((next < 3 || politics >= 3) && knightsInSupply(state, playerId, next) > 0) out.push({ type: "PROMOTE_KNIGHT", playerId, vertex: knight.at });
+      if (politics >= politicsNeeded(next) && knightsInSupply(state, playerId, next) > 0) out.push({ type: "PROMOTE_KNIGHT", playerId, vertex: knight.at });
     }
     if (!knightCanAct(knight)) continue;
     for (const to of knightDestinations(state, playerId, knight.at)) out.push({ type: "KNIGHT_MOVE", playerId, from: knight.at, to });

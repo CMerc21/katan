@@ -104,7 +104,7 @@ export type EventBody =
   | { kind: "knightMoved"; playerId: PlayerId; from: VertexId; to: VertexId }
   | { kind: "knightDisplaced"; playerId: PlayerId; from: VertexId; to: VertexId; victim: PlayerId }
   | { kind: "knightRetreated"; playerId: PlayerId; from: VertexId; to: VertexId | null }
-  | { kind: "knightRemoved"; playerId: PlayerId; vertex: VertexId; reason: "deserter" | "intrigue" | "raid" | "noRetreat" }
+  | { kind: "knightRemoved"; playerId: PlayerId; vertex: VertexId; reason: "deserter" | "intrigue" | "raid" | "noRetreat" | "siege" }
   | { kind: "knightsDeactivated" }
   | { kind: "robberChased"; playerId: PlayerId; vertex: VertexId }
   | { kind: "wallBuilt"; playerId: PlayerId; vertex: VertexId; free: boolean }
@@ -122,7 +122,25 @@ export type EventBody =
   | { kind: "roadRemoved"; playerId: PlayerId; owner: PlayerId; edge: EdgeId; relocatedTo: EdgeId | null }
   | { kind: "alchemistSet"; playerId: PlayerId }
   | { kind: "commercialSwap"; by: PlayerId; with: PlayerId; resource: Resource; commodity: Commodity }
-  | { kind: "resourcesTaken"; playerId: PlayerId; cards: Hand; reason: "irrigation" | "mining" | "scienceAid" | "bounty" | "harvest" | "fish" };
+  | { kind: "resourcesTaken"; playerId: PlayerId; cards: Hand; reason: "irrigation" | "mining" | "scienceAid" | "bounty" | "harvest" | "fish" }
+  /** Banner & Blade (docs/rules.md §18). */
+  | { kind: "palisadeBuilt"; playerId: PlayerId; edge: EdgeId }
+  /** `playerId` broke `owner`'s palisade; `by` "roadLost" when its road left the board (then `playerId` is the owner). */
+  | { kind: "palisadeBroken"; playerId: PlayerId; owner: PlayerId; edge: EdgeId; by: "knights" | "sappers" | "roadLost" }
+  | { kind: "siegeDeclared"; playerId: PlayerId; defender: PlayerId; id: number; target: VertexId; knights: VertexId[]; attack: number; defence: number; card: "mercenaries" | "sappers" | null }
+  /** One round: both sides' dice (sorted high to low), what each lost, and the strengths left. */
+  | { kind: "siegeRound"; playerId: PlayerId; defender: PlayerId; id: number; target: VertexId; round: number; attackDice: number[]; defenceDice: number[]; attackLosses: number; defenceLosses: number; attack: number; defence: number }
+  /** A knight dropped to `level` after a loss in a siege. */
+  | { kind: "knightDemoted"; playerId: PlayerId; vertex: VertexId; level: KnightLevel }
+  | { kind: "wallDestroyed"; playerId: PlayerId; vertex: VertexId }
+  | { kind: "siegeEnded"; playerId: PlayerId; defender: PlayerId; id: number; target: VertexId; result: "fell" | "repelled" | "retreated" }
+  /** `piece` is what the attacker now holds there. */
+  | { kind: "buildingCaptured"; playerId: PlayerId; from: PlayerId; vertex: VertexId; piece: "settlement" | "city"; was: "settlement" | "city" }
+  | { kind: "buildingRazed"; playerId: PlayerId; owner: PlayerId; vertex: VertexId }
+  | { kind: "citySacked"; playerId: PlayerId; owner: PlayerId; vertex: VertexId }
+  | { kind: "honourAwarded"; playerId: PlayerId; role: "attacker" | "defender"; total: number }
+  | { kind: "ceasefireDeclared"; playerId: PlayerId }
+  | { kind: "settlementRansomed"; playerId: PlayerId; to: PlayerId; vertex: VertexId };
 
 export type GameEvent = { readonly seq: number } & EventBody;
 export type GameEventKind = GameEvent["kind"];
@@ -186,6 +204,19 @@ export function eventPlayer(event: GameEvent): PlayerId | null {
     case "roadRemoved":
     case "alchemistSet":
     case "resourcesTaken":
+    case "palisadeBuilt":
+    case "palisadeBroken":
+    case "siegeDeclared":
+    case "siegeRound":
+    case "knightDemoted":
+    case "wallDestroyed":
+    case "siegeEnded":
+    case "buildingCaptured":
+    case "buildingRazed":
+    case "citySacked":
+    case "honourAwarded":
+    case "ceasefireDeclared":
+    case "settlementRansomed":
       return event.playerId;
     case "robberMoved":
     case "pirateMoved":
@@ -271,6 +302,10 @@ export const PROGRESS_CARD_NAME: Record<ProgressCard, string> = {
   printer: "Printer",
   roadBuilding: "Road Building",
   smith: "Smith",
+  mercenaries: "Mercenaries",
+  ceasefire: "Ceasefire",
+  sappers: "Sappers",
+  ransom: "Ransom",
 };
 
 /**
@@ -506,6 +541,32 @@ export function describeEvent(event: GameEvent, nameOf: (id: PlayerId) => string
       return `${nameOf(event.with)} swapped a commodity for ${nameOf(event.by)}'s ${event.resource}`;
     case "resourcesTaken":
       return `${nameOf(event.playerId)} took ${handText(event.cards)} from the bank`;
+    case "palisadeBuilt":
+      return `${nameOf(event.playerId)} raised a palisade`;
+    case "palisadeBroken":
+      return event.by === "roadLost" ? `${nameOf(event.owner)}'s palisade fell with its road` : `${nameOf(event.playerId)} broke ${nameOf(event.owner)}'s palisade`;
+    case "siegeDeclared":
+      return `${nameOf(event.playerId)} laid siege to ${nameOf(event.defender)} (${event.attack} against ${event.defence})`;
+    case "siegeRound":
+      return `round ${event.round}: ${nameOf(event.playerId)} rolled ${event.attackDice.join(", ")} against ${nameOf(event.defender)}'s ${event.defenceDice.join(", ")} (${event.attack} against ${event.defence} left)`;
+    case "knightDemoted":
+      return `${nameOf(event.playerId)}'s knight was beaten down to level ${event.level}`;
+    case "wallDestroyed":
+      return `${nameOf(event.playerId)}'s city wall was destroyed`;
+    case "siegeEnded":
+      return event.result === "fell" ? `${nameOf(event.defender)}'s defence broke` : event.result === "repelled" ? `${nameOf(event.defender)} beat off ${nameOf(event.playerId)}'s siege` : `${nameOf(event.playerId)} lifted the siege`;
+    case "buildingCaptured":
+      return `${nameOf(event.playerId)} captured ${nameOf(event.from)}'s ${event.was}`;
+    case "buildingRazed":
+      return `${nameOf(event.playerId)} razed ${nameOf(event.owner)}'s settlement`;
+    case "citySacked":
+      return `${nameOf(event.playerId)} sacked ${nameOf(event.owner)}'s city`;
+    case "honourAwarded":
+      return `${nameOf(event.playerId)} won a battle honour (+1)`;
+    case "ceasefireDeclared":
+      return `${nameOf(event.playerId)} declared a ceasefire`;
+    case "settlementRansomed":
+      return `${nameOf(event.playerId)} ransomed a settlement back from ${nameOf(event.to)}`;
     default: {
       const exhaustive: never = event;
       throw new Error(`unknown event ${JSON.stringify(exhaustive)}`);

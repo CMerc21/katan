@@ -208,6 +208,13 @@ const WEIGHTS: Record<Action["type"], number> = {
   SPY_TAKE: 1,
   COMMERCIAL_SWAP: 1,
   GIVE_CARDS: 1,
+  // Banner & Blade (docs/rules.md §18)
+  BUILD_PALISADE: 2,
+  BREAK_PALISADE: 3,
+  SIEGE: 6,
+  SIEGE_PRESS: 3,
+  SIEGE_RETREAT: 1,
+  SIEGE_SPOILS: 1,
 };
 
 /** All legal actions for every player, current player first. */

@@ -12,6 +12,7 @@ import "./wayfarers/raiders";
 import "./wayfarers/caravans";
 import "./wayfarers/wagons";
 import "./crown";
+import "./banner";
 import "./discovery";
 
 export * from "./hooks";
