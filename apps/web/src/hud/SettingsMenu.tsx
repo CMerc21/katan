@@ -8,6 +8,7 @@
 
 import { prefersReducedMotion, useSettings, type AnimationSpeed, type Quality } from "@/game/settings";
 import type { QualitySource } from "@/board3d/quality";
+import { SCENES, SCENE_IDS } from "@/board3d/scene";
 import { Button } from "@/components/ui";
 
 export interface ActiveQuality {
@@ -61,6 +62,17 @@ export function SettingsBody({ showGraphics = false, activeQuality }: { showGrap
                 Active: {label(activeQuality.quality)} ({SOURCE_TEXT[activeQuality.source]})
               </p>
             )}
+          </fieldset>
+          <fieldset className="mt-3">
+            <legend className="font-semibold">Scene</legend>
+            <div className="mt-1 flex flex-wrap gap-1" role="radiogroup">
+              {SCENE_IDS.map((id) => (
+                <Button key={id} size="sm" role="radio" aria-checked={settings.scene === id} variant={settings.scene === id ? "primary" : "secondary"} onClick={() => update({ scene: id })} data-testid={`scene-${id}`}>
+                  {SCENES[id].label}
+                </Button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-ink-soft">{SCENES[settings.scene].blurb}</p>
           </fieldset>
           <label className="mt-3 flex items-center gap-2">
             <input type="checkbox" checked={settings.followTurns} onChange={(e) => update({ followTurns: e.target.checked })} data-testid="follow-turns" />

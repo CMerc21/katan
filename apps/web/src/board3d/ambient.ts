@@ -18,6 +18,10 @@ export const AMBIENT = {
   time: { value: 0 },
   on: { value: 0 },
   pool: { value: new THREE.Vector3(0, 0, 8) },
+  /** The board's centre (x, z) and the camera's azimuth round it, for scenery that stands back from the camera (`sink`). */
+  cam: { value: new THREE.Vector3(0, 0, 0) },
+  /** A tint on every sea surface; the scene's (brighter and bluer under an open sky). */
+  sea: { value: new THREE.Vector3(1, 1, 1) },
 };
 
 /** How far the cloud field drifts per second, in world units (hex radius 1). */
@@ -39,7 +43,7 @@ export const GUST_SCALE = 0.32;
 
 /** The sea's swell: height in world units and the glints' share of the light. */
 export const WAVE_HEIGHT = 0.014;
-export const GLINT = 1.3;
+export const GLINT = 1.0;
 /** Sea geometry is built with its top face at this local Y (slab.ts `SEA_SLAB_HEIGHT`); only the top moves. */
 const SEA_TOP = 0.15;
 
@@ -63,6 +67,12 @@ export interface AmbientOptions {
   sheen?: number;
   /** The light pool's falloff (the table). */
   pool?: boolean;
+  /**
+   * Scenery that gets out of the camera's way (the bay's mountains): within
+   * `open` radians of the camera's side of the board it is lowered by `drop`
+   * world units, easing back up to its place by `closed`.
+   */
+  sink?: { open: number; closed: number; drop: number };
 }
 
 /** GLSL shared by both stages: hash, value noise and the gust field. */
@@ -70,6 +80,8 @@ const COMMON = /* glsl */ `
 uniform float uAmbTime;
 uniform float uAmbOn;
 uniform vec3 uAmbPool;
+uniform vec3 uAmbCam;
+uniform vec3 uAmbSea;
 varying vec3 vAmbWorld;
 varying float vAmbUp;
 float ambHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -100,7 +112,7 @@ float ambGlint(vec2 xz) {
   // Two fine noise fields sliding against each other; only where both peak does a glint show, so they twinkle and travel.
   float a = ambNoise(xz * 13.0 + vec2(uAmbTime * 0.45, uAmbTime * 0.2));
   float b = ambNoise(xz * 17.0 - vec2(uAmbTime * 0.3, -uAmbTime * 0.38) + 3.7);
-  return smoothstep(0.71, 0.84, a * b) * uAmbOn;
+  return smoothstep(0.74, 0.86, a * b) * uAmbOn;
 }
 `;
 
@@ -161,6 +173,26 @@ const SEA_VERTEX = /* glsl */ `#include <begin_vertex>
     transformed.y += ambS * ${WAVE_HEIGHT.toFixed(4)} * uAmbOn;
   }`;
 
+/** How much of a piece of scenery at azimuth `at` stands, with the camera at azimuth `camera` (both round the board's centre): 0 gone, 1 up. The shader's own rule, for the tests. */
+export function sinkKeep(at: number, camera: number, open: number, closed: number): number {
+  const twoPi = Math.PI * 2;
+  const d = Math.abs(((((at - camera + Math.PI) % twoPi) + twoPi) % twoPi) - Math.PI);
+  return smoothstep(open, closed, d);
+}
+
+function sinkChunk(sink: { open: number; closed: number; drop: number }): string {
+  return /* glsl */ `
+  {
+    vec3 ambAt = (modelMatrix * vec4(position, 1.0)).xyz;
+    #ifdef USE_INSTANCING
+      ambAt = (modelMatrix * instanceMatrix[3]).xyz;
+    #endif
+    float ambAz = atan(ambAt.x - uAmbCam.x, ambAt.z - uAmbCam.y);
+    float ambD = abs(mod(ambAz - uAmbCam.z + PI, PI2) - PI);
+    transformed.y -= (1.0 - smoothstep(${sink.open.toFixed(4)}, ${sink.closed.toFixed(4)}, ambD)) * ${sink.drop.toFixed(3)};
+  }`;
+}
+
 /**
  * Injects the ambient effects into a standard material. Safe to call once per
  * material; the program cache key keeps the variants apart.
@@ -171,13 +203,16 @@ export function withAmbient<M extends THREE.MeshStandardMaterial>(material: M, o
   const sea = options.sea ?? false;
   const sheen = options.sheen ?? 0;
   const pool = options.pool ?? false;
+  const sink = options.sink ?? null;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uAmbTime = AMBIENT.time;
     shader.uniforms.uAmbOn = AMBIENT.on;
     shader.uniforms.uAmbPool = AMBIENT.pool;
+    shader.uniforms.uAmbCam = AMBIENT.cam;
+    shader.uniforms.uAmbSea = AMBIENT.sea;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${COMMON}`)
-      .replace("#include <begin_vertex>", sway > 0 ? swayChunk(sway) : sea ? SEA_VERTEX : "#include <begin_vertex>")
+      .replace("#include <begin_vertex>", (sway > 0 ? swayChunk(sway) : sea ? SEA_VERTEX : "#include <begin_vertex>") + (sink ? sinkChunk(sink) : ""))
       .replace(
         "#include <project_vertex>",
         /* glsl */ `#include <project_vertex>
@@ -197,6 +232,7 @@ export function withAmbient<M extends THREE.MeshStandardMaterial>(material: M, o
     if (sheen > 0) finish += `gl_FragColor.rgb *= 1.0 + (ambGust(vAmbWorld.xz) - 0.4) * ${sheen.toFixed(3)} * uAmbOn * smoothstep(0.6, 0.95, vAmbUp);\n`;
     if (sea) {
       // Faces of the swell turned toward the sun catch glints; the flat-shaded facets already shift with the waves.
+      finish += "gl_FragColor.rgb *= uAmbSea;\n";
       // Slow lighter and darker patches drifting over the open water, as a swell catches the sky.
       finish += "gl_FragColor.rgb *= mix(1.0, 0.9 + 0.2 * ambNoise(vAmbWorld.xz * 0.45 + vec2(uAmbTime * 0.05, uAmbTime * 0.02)), uAmbOn * smoothstep(0.7, 0.95, vAmbUp));\n";
       finish += `gl_FragColor.rgb += vec3(1.0, 0.93, 0.78) * ambGlint(vAmbWorld.xz) * ${GLINT.toFixed(3)} * smoothstep(0.7, 0.95, vAmbUp);\n`;
@@ -206,8 +242,18 @@ export function withAmbient<M extends THREE.MeshStandardMaterial>(material: M, o
       .replace("#include <common>", `#include <common>\n${COMMON}\n${FRAGMENT}`)
       .replace("#include <tonemapping_fragment>", `${finish}#include <tonemapping_fragment>`);
   };
-  material.customProgramCacheKey = () => `ambient:${sway}:${clouds ? 1 : 0}:${sea ? 1 : 0}:${sheen}:${pool ? 1 : 0}`;
+  material.customProgramCacheKey = () => `ambient:${sway}:${clouds ? 1 : 0}:${sea ? 1 : 0}:${sheen}:${pool ? 1 : 0}:${sink ? `${sink.open}:${sink.closed}:${sink.drop}` : 0}`;
   return material;
+}
+
+/** Tells sinking scenery where the board's centre is and which side the camera is on. */
+export function setCameraSide(cx: number, cz: number, azimuth: number): void {
+  AMBIENT.cam.value.set(cx, cz, azimuth);
+}
+
+/** Tints every sea surface (1, 1, 1 leaves the palette's own colour). */
+export function setSeaTint(r: number, g: number, b: number): void {
+  AMBIENT.sea.value.set(r, g, b);
 }
 
 /** Centres the light pool on the board; `radius` is the board's radius in world units. */

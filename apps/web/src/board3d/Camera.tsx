@@ -39,9 +39,9 @@ export const MAX_ELEVATION = (80 * Math.PI) / 180;
  */
 export const FOV = 32;
 
-export function defaultCameraPosition(bounds: Bounds, aspect: number): THREE.Vector3 {
+export function defaultCameraPosition(bounds: Bounds, aspect: number, elevation = DEFAULT_ELEVATION): THREE.Vector3 {
   const d = framingDistance(bounds.radius, FOV, aspect, 0.1);
-  return new THREE.Vector3(bounds.cx + d * Math.cos(DEFAULT_ELEVATION) * Math.sin(DEFAULT_AZIMUTH), d * Math.sin(DEFAULT_ELEVATION), bounds.cz + d * Math.cos(DEFAULT_ELEVATION) * Math.cos(DEFAULT_AZIMUTH));
+  return new THREE.Vector3(bounds.cx + d * Math.cos(elevation) * Math.sin(DEFAULT_AZIMUTH), d * Math.sin(elevation), bounds.cz + d * Math.cos(elevation) * Math.cos(DEFAULT_AZIMUTH));
 }
 
 interface Move {
@@ -81,6 +81,20 @@ export interface CameraRigProps {
   intro?: boolean;
   /** While true the intro waits at its starting point (the board is covered). */
   introHeld?: boolean;
+  /** Where the intro starts (the scene's; the table's by default). */
+  introFrom?: IntroFrom;
+  /** How far down the camera may tilt; the scene's (outdoors it reaches the horizon). */
+  minElevation?: number;
+  /** The playing view's elevation; the scene's. */
+  elevation?: number;
+}
+
+export interface IntroFrom {
+  /** Swing round the board from the table view, in radians. */
+  readonly azimuth: number;
+  readonly elevation: number;
+  /** A multiple of the framing distance. */
+  readonly distance: number;
 }
 
 /**
@@ -94,22 +108,24 @@ export const INTRO_AZIMUTH = 0.75;
 export const INTRO_ELEVATION = (74 * Math.PI) / 180;
 export const INTRO_DISTANCE = 2.1;
 
-export function introCameraPosition(bounds: Bounds, aspect: number): THREE.Vector3 {
-  const d = framingDistance(bounds.radius, FOV, aspect, 0.1) * INTRO_DISTANCE;
-  const az = DEFAULT_AZIMUTH + INTRO_AZIMUTH;
-  return new THREE.Vector3(bounds.cx + d * Math.cos(INTRO_ELEVATION) * Math.sin(az), d * Math.sin(INTRO_ELEVATION), bounds.cz + d * Math.cos(INTRO_ELEVATION) * Math.cos(az));
+export const TABLE_INTRO: IntroFrom = { azimuth: INTRO_AZIMUTH, elevation: INTRO_ELEVATION, distance: INTRO_DISTANCE };
+
+export function introCameraPosition(bounds: Bounds, aspect: number, from: IntroFrom = TABLE_INTRO): THREE.Vector3 {
+  const d = framingDistance(bounds.radius, FOV, aspect, 0.1) * from.distance;
+  const az = DEFAULT_AZIMUTH + from.azimuth;
+  return new THREE.Vector3(bounds.cx + d * Math.cos(from.elevation) * Math.sin(az), d * Math.sin(from.elevation), bounds.cz + d * Math.cos(from.elevation) * Math.cos(az));
 }
 
-export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = false, enabled = true, intro = false, introHeld = false }: CameraRigProps) {
+export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = false, enabled = true, intro = false, introHeld = false, introFrom = TABLE_INTRO, minElevation = MIN_ELEVATION, elevation = DEFAULT_ELEVATION }: CameraRigProps) {
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
   const { camera, size } = useThree();
   const move = useRef<Move | null>(null);
   const aspect = size.width / Math.max(1, size.height);
   const defaultPos = useMemo(() => {
-    if (!topDown) return defaultCameraPosition(bounds, aspect);
+    if (!topDown) return defaultCameraPosition(bounds, aspect, elevation);
     const d = framingDistance(bounds.radius, FOV, aspect, 0.15);
     return new THREE.Vector3(bounds.cx, d, bounds.cz + 0.001);
-  }, [bounds, aspect, topDown]);
+  }, [bounds, aspect, topDown, elevation]);
   const defaultDistance = useMemo(() => framingDistance(bounds.radius, FOV, aspect, 0.1), [bounds, aspect]);
   const target = useMemo(() => new THREE.Vector3(bounds.cx, 0, bounds.cz), [bounds]);
 
@@ -130,7 +146,7 @@ export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = 
       lastReset.current = resetToken;
       controls.current?.target.copy(target);
       if (intro && !topDown) {
-        camera.position.copy(introCameraPosition(bounds, aspect));
+        camera.position.copy(introCameraPosition(bounds, aspect, introFrom));
         controls.current?.update();
         introPending.current = true;
         return;
@@ -152,7 +168,7 @@ export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = 
     // Covered again before the swoop finished (a handoff that appears once the opening events drain): start it over.
     if (introHeld && move.current?.orbit) {
       move.current = null;
-      camera.position.copy(introCameraPosition(bounds, aspect));
+      camera.position.copy(introCameraPosition(bounds, aspect, introFrom));
       controls.current?.target.copy(target);
       controls.current?.update();
       introPending.current = true;
@@ -218,7 +234,7 @@ export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = 
         enableDamping
         dampingFactor={0.08}
         minPolarAngle={topDown ? 0 : Math.PI / 2 - MAX_ELEVATION}
-        maxPolarAngle={topDown ? 0.001 : Math.PI / 2 - MIN_ELEVATION}
+        maxPolarAngle={topDown ? 0.001 : Math.PI / 2 - minElevation}
         enableRotate={!topDown}
         minDistance={defaultDistance * 0.4}
         maxDistance={defaultDistance * 2.2}

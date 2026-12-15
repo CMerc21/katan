@@ -344,6 +344,15 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
         <Board3D
           view={view}
           introHeld={handoff}
+          scene={settings.scene}
+          tableBounds={bounds}
+          tableProps={
+            <>
+              <BankDecks view={view} bounds={bounds} />
+              <PiecePiles view={view} bounds={bounds} shadows={shadows} />
+              {crownOn && <ImprovementCard view={view} bounds={bounds} shadows={shadows} onOpen={interactive ? () => setDialog({ kind: "improve" }) : undefined} />}
+            </>
+          }
           legal={activeLegal}
           mode={mode}
           moveFrom={moveFrom}
@@ -378,10 +387,7 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
           }
         >
           {/* On-table props (docs/phase12.md §7): the bank, the piece piles and, under Crown & Castle, the fleet's track and the improvement cards. */}
-          <BankDecks view={view} bounds={bounds} />
-          <PiecePiles view={view} bounds={bounds} shadows={shadows} />
           {crownOn && <BarbarianTrack view={view} bounds={bounds} shadows={shadows} />}
-          {crownOn && <ImprovementCard view={view} bounds={bounds} shadows={shadows} onOpen={interactive ? () => setDialog({ kind: "improve" }) : undefined} />}
         </Board3D>
         <DevCardReveal step={current} view={view} />
         {/* Crown & Castle (docs/phase11.md §11): the prompts answered on the board. */}
