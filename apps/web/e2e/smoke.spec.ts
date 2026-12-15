@@ -29,6 +29,9 @@ async function resolveSeven(page: Page): Promise<void> {
 }
 
 test("3-player hotseat: setup by clicking, roll, end turn twice", async ({ page }) => {
+  // Twenty-odd clicks, each waiting on a frame: on a software renderer the
+  // outdoor scene takes this past the default limit (about 100 s on SwiftShader).
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => {

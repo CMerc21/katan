@@ -1,3 +1,4 @@
+import "./glbImages";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -20,7 +21,7 @@ describe("Blender-built scenery (tools/models/props.py)", () => {
     }
   });
 
-  it.each(MODELLED_PROPS)("%s bakes into a coloured geometry with its exported normals, standing on y = 0 inside its tile", async (kind) => {
+  it.each(MODELLED_PROPS)("%s bakes into a coloured geometry with unit normals, standing on y = 0 inside its tile", async (kind) => {
     const model = preparePropModel(await parse(kind));
     const g = model.lit;
     expect(g.index).toBeNull();
@@ -28,6 +29,9 @@ describe("Blender-built scenery (tools/models/props.py)", () => {
     const n = g.getAttribute("normal");
     expect(n.count).toBe(g.getAttribute("position").count);
     for (let i = 0; i < n.count; i += 53) expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeCloseTo(1, 3);
+    // Baked shading like the pieces: a UV per vertex and the detail map.
+    expect(g.getAttribute("uv").count).toBe(g.getAttribute("position").count);
+    expect(model.textures?.map).toBeTruthy();
     g.computeBoundingBox();
     const box = g.boundingBox!;
     expect(box.min.y).toBeGreaterThan(-0.005);

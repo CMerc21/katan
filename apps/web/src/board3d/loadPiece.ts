@@ -32,9 +32,14 @@
  * with `player` takes the caller's `color`, `glow*` parts are lit windows
  * drawn unlit past 1.0 so the bloom catches them, and every other part keeps
  * the colour baked into the GLB (plaster, timber, stone). The pieces come out
- * multi-coloured by construction rather than by guessing at heights. These
- * pieces also keep the normals they were exported with: rounded forms shade
- * smoothly, and the edges the build marked sharp stay crisp.
+ * multi-coloured by construction rather than by guessing at heights. The set
+ * is built faceted (flat colours on crisp facets, the detail modelled): the
+ * GLBs carry no normals and each triangle gets a flat one here, though a
+ * smooth build's exported normals would be kept. Each carries one baked
+ * detail map as well (tools/models/surface.py): soft ambient occlusion and a
+ * slight shift of shade from part to part, all around white, that multiplies
+ * over whichever colour the part takes. A painted build adds procedural
+ * surface patterns and a normal map. `userData.textures` holds them.
  *
  * A failed fetch or parse rejects; `usePiece` turns that into `null` so the
  * caller can keep the procedural figure as a fallback.
@@ -271,6 +276,18 @@ export interface PiecePart {
   readonly color: string;
 }
 
+/** The baked atlas pair of a `parts` piece (either may be missing on an untextured build). */
+export interface PieceTextures {
+  map: THREE.Texture | null;
+  normalMap: THREE.Texture | null;
+}
+
+/**
+ * The detail map is stored a little under white so it can brighten as well as darken (tools/models/surface.py,
+ * `HEADROOM`, in display values); a textured part's colour is multiplied back up by this, in linear light.
+ */
+export const DETAIL_GAIN = 1.15 ** 2.2;
+
 /** Whether a part takes the owner's colour / is a lit window. */
 export const isPlayerPart = (name: string) => name.startsWith("player");
 export const isGlowPart = (name: string) => name.startsWith("glow");
@@ -284,7 +301,8 @@ export const isNeutralPart = (name: string) => name.startsWith("neutral");
  */
 export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
   gltf.scene.updateMatrixWorld(true);
-  const chunks = new Map<string, { color: string; positions: Float32Array[]; normals: Float32Array[] }>();
+  const chunks = new Map<string, { color: string; positions: Float32Array[]; normals: Float32Array[]; uvs: Float32Array[] }>();
+  const textures: PieceTextures = { map: null, normalMap: null };
   gltf.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -293,11 +311,17 @@ export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
     let g = mesh.geometry.clone();
     g.applyMatrix4(mesh.matrixWorld);
     if (g.index) g = g.toNonIndexed();
-    // The Blender build exports smooth normals with its sharp edges already split; a file without any falls back to flat ones.
+    // The faceted build (tools/models, KATAN_STYLE=facet, the default) exports no normals, so each triangle gets its own flat one here; a smooth build's exported normals are kept.
     if (!g.getAttribute("normal")) g.computeVertexNormals();
-    const chunk = chunks.get(name) ?? { color: `#${material?.color?.getHexString() ?? "808080"}`, positions: [], normals: [] };
+    const chunk = chunks.get(name) ?? { color: `#${material?.color?.getHexString() ?? "808080"}`, positions: [], normals: [], uvs: [] };
+    const count = g.getAttribute("position").count;
     chunk.positions.push(Float32Array.from(g.getAttribute("position").array as ArrayLike<number>));
     chunk.normals.push(Float32Array.from(g.getAttribute("normal").array as ArrayLike<number>));
+    const uv = g.getAttribute("uv");
+    chunk.uvs.push(uv ? Float32Array.from(uv.array as ArrayLike<number>) : new Float32Array(count * 2));
+    // Every textured part shares the piece's one atlas pair.
+    textures.map ??= material?.map ?? null;
+    textures.normalMap ??= material?.normalMap ?? null;
     chunks.set(name, chunk);
     g.dispose();
   });
@@ -305,6 +329,7 @@ export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
   const total = [...chunks.values()].reduce((n, c) => n + c.positions.reduce((m, a) => m + a.length, 0), 0);
   const position = new Float32Array(total);
   const normal = new Float32Array(total);
+  const uv = new Float32Array((total / 3) * 2);
   const result = new THREE.BufferGeometry();
   const parts: PiecePart[] = [];
   let cursor = 0;
@@ -313,6 +338,7 @@ export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
     chunk.positions.forEach((a, i) => {
       position.set(a, cursor);
       normal.set(chunk.normals[i]!, cursor);
+      uv.set(chunk.uvs[i]!, (cursor / 3) * 2);
       cursor += a.length;
     });
     result.addGroup(start, cursor / 3 - start, parts.length);
@@ -320,9 +346,11 @@ export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
   }
   result.setAttribute("position", new THREE.BufferAttribute(position, 3));
   result.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  result.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   result.normalizeNormals();
   result.computeBoundingBox();
   result.userData.parts = parts;
+  result.userData.textures = textures;
   return result;
 }
 
@@ -376,31 +404,37 @@ export function loadPieceGeometry(name: PieceName): Promise<THREE.BufferGeometry
   return pending;
 }
 
-export function pieceMaterial({ color, roughness = 0.8, metalness = 0, ghost = false, smooth = false }: PieceMaterialOptions): THREE.MeshStandardMaterial {
-  return withAmbient(new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: !smooth, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost }));
+export function pieceMaterial({ color, roughness = 0.8, metalness = 0, ghost = false, smooth = false }: PieceMaterialOptions, textures?: PieceTextures | null): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: !smooth, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost });
+  if (textures?.map) {
+    material.map = textures.map;
+    material.color.multiplyScalar(DETAIL_GAIN);
+  }
+  if (textures?.normalMap) material.normalMap = textures.normalMap;
+  return withAmbient(material);
 }
 
 /** Pushes lit windows past 1.0 in linear space so the bloom catches them and nothing else (as the props' `GLOW_GAIN`). */
 export const PIECE_GLOW_GAIN = 2.5;
 
 /** The materials for a `parts` piece, one per draw group: the owner's colour, a lit window, or the baked colour. */
-export function partMaterials(parts: readonly PiecePart[], base: PieceMaterialOptions): THREE.Material[] {
+export function partMaterials(parts: readonly PiecePart[], base: PieceMaterialOptions, textures?: PieceTextures | null): THREE.Material[] {
   const options = { ...base, smooth: true };
   return parts.map((part) => {
-    if (isPlayerPart(part.name)) return pieceMaterial(options);
+    if (isPlayerPart(part.name)) return pieceMaterial(options, textures);
     if (isGlowPart(part.name)) {
       const ghost = options.ghost ?? false;
       return new THREE.MeshBasicMaterial({ color: new THREE.Color(part.color).multiplyScalar(PIECE_GLOW_GAIN), toneMapped: false, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost });
     }
     const baked = isNeutralPart(part.name) && options.neutral ? options.neutral : part.color;
-    return pieceMaterial({ ...options, color: options.dim ? dimColor(baked) : baked });
+    return pieceMaterial({ ...options, color: options.dim ? dimColor(baked) : baked }, textures);
   });
 }
 
 /** One material for an unzoned piece; base / middle / top for a zoned one, plus roof / cap for a `detail` one; per part for a `parts` piece. */
 export function pieceMaterials(config: PieceConfig, options: PieceMaterialOptions, geometry?: THREE.BufferGeometry): THREE.Material | THREE.Material[] {
   const parts = geometry?.userData.parts as PiecePart[] | undefined;
-  if (config.parts && parts) return partMaterials(parts, options);
+  if (config.parts && parts) return partMaterials(parts, options, geometry?.userData.textures as PieceTextures | undefined);
   if (!config.zones || config.fullPlayerColor) return pieceMaterial(options);
   const player = pieceMaterial(options);
   const neutral = options.neutral ?? options.color;

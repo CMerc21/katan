@@ -14,11 +14,18 @@ at a comfortable ~1 unit tall. glTF export turns Z up into Y up.
 """
 
 import math
+import os
 import sys
+
+import json
+import random
+import struct
 
 import bpy  # noqa: I001  (bpy must load before bmesh)
 import bmesh
 from mathutils import Vector
+
+import surface
 
 
 def reset():
@@ -31,9 +38,12 @@ def _lin(hex_):
     return [(int(h[i : i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)]
 
 
-def mat(name, hex_, rough=0.85, emit=0.0):
+def mat(name, hex_, rough=0.85, emit=0.0, surface_kind=None):
+    """A named material. `surface_kind` picks its baked pattern (surface.SURFACES); by default the name decides."""
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
+    m["hex"], m["rough"], m["emit"] = hex_, rough, emit
+    m["surface"] = surface_kind or surface.surface_of(name)
     b = m.node_tree.nodes["Principled BSDF"]
     c = _lin(hex_)
     b.inputs["Base Color"].default_value = (*c, 1)
@@ -48,7 +58,11 @@ PARTS = []
 
 # Roundness: 2 doubles the segments of every round primitive and rounds the bevels; the small
 # scenery (wheat heads, coins, fence posts) builds at 1 to keep the instanced triangle count down.
-DETAIL = 2
+# The look every model is built in. "facet" is the game's: flat colours on crisp facets (the For the King look), chunky rounds, the
+# detail modelled rather than painted, and only soft baked shading in the detail map. "clean" keeps the flat colours but shades smooth
+# at the higher detail level; "painted" adds surface.py's procedural patterns and a normal map. Set KATAN_STYLE to build another.
+STYLE = os.environ.get("KATAN_STYLE", "facet")
+DETAIL = 1 if STYLE == "facet" else 2
 # Faces meeting at less than this angle shade as one smooth surface; sharper edges stay crisp.
 SMOOTH_ANGLE = math.radians(42)
 
@@ -63,7 +77,7 @@ def _add(obj, m, bevel):
     if bevel:
         mod = obj.modifiers.new("bevel", "BEVEL")
         mod.width = bevel
-        mod.segments = 1 if DETAIL < 2 else 2
+        mod.segments = 2 if DETAIL >= 2 and bevel >= 0.011 else 1  # small trim keeps a single chamfer: the normal map rounds it
         mod.limit_method = "ANGLE"
     PARTS.append(obj)
     return obj
@@ -77,8 +91,11 @@ def box(sx, sy, sz, loc, m, bevel=0.012, rot=(0, 0, 0)):
     return _add(o, m, bevel)
 
 
+SMALL = 0.024  # rivets, studs and tufts below this radius keep the segment counts they ask for
+
+
 def cyl(r, d, loc, m, verts=8, bevel=0.01, r2=None, rot=(0, 0, 0)):
-    if verts > 4:
+    if verts > 4 and max(r, r2 or 0) >= SMALL:
         verts = max(verts, 10) if DETAIL < 2 else max(verts * 2, 20)
     if r2 is None:
         bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=d, location=loc, rotation=rot)
@@ -88,7 +105,7 @@ def cyl(r, d, loc, m, verts=8, bevel=0.01, r2=None, rot=(0, 0, 0)):
 
 
 def sphere(r, loc, m, seg=8, rings=6, scale=(1, 1, 1), bevel=0.0):
-    if DETAIL >= 2:
+    if DETAIL >= 2 and r * max(scale) >= SMALL:
         seg, rings = max(seg * 2, 16), max(rings * 2, 10)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings, radius=r, location=loc)
     o = bpy.context.object
@@ -117,7 +134,7 @@ def poly(points, height, loc, m, bevel=0.0, rot=(0, 0, 0)):
     for i in range(n):
         j = (i + 1) % n
         bm.faces.new([bottom[i], bottom[j], top[j], top[i]])
-    bm.normal_update()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
     o = bpy.data.objects.new("poly", mesh)
@@ -178,18 +195,24 @@ def sail(width, height, loc, m, belly=0.07, u0=0.0, u1=1.0, taper=0.08, thick=0.
     return sheet(rows, m, thick)
 
 
-def lathe(profile, loc, m, segs=28, scale=(1, 1, 1), rot=(0, 0, 0)):
-    """Revolve a profile of (radius, z) points, bottom to top, about Z. A radius of 0 closes that end to a point; otherwise the end is capped flat."""
+def lathe(profile, loc, m, segs=28, scale=(1, 1, 1), rot=(0, 0, 0), ripple=None):
+    """Revolve a profile of (radius, z) points, bottom to top, about Z. A radius of 0 closes that end to a point; otherwise the end is capped flat.
+    `ripple` = (folds, amount at the bottom, amount at the top) pleats the surface: cloth folds, a ragged hem, fluting."""
     if DETAIL < 2:
         segs = max(10, segs // 2)
+    if ripple:
+        segs = max(segs, ripple[0] * 6)
     mesh = bpy.data.meshes.new("lathe")
     bm = bmesh.new()
     rings = []
-    for r, z in profile:
+    for k, (r, z) in enumerate(profile):
         if r <= 1e-6:
             rings.append([bm.verts.new((0, 0, z))])
         else:
-            rings.append([bm.verts.new((r * math.cos(2 * math.pi * i / segs), r * math.sin(2 * math.pi * i / segs), z)) for i in range(segs)])
+            t = k / max(len(profile) - 1, 1)
+            amp = (ripple[1] * (1 - t) + ripple[2] * t) if ripple else 0.0
+            n = ripple[0] if ripple else 0
+            rings.append([bm.verts.new((r * (1 + amp * math.sin(n * 2 * math.pi * i / segs + 1.3 * math.sin(3 * 2 * math.pi * i / segs))) * math.cos(2 * math.pi * i / segs), r * (1 + amp * math.sin(n * 2 * math.pi * i / segs + 1.3 * math.sin(3 * 2 * math.pi * i / segs))) * math.sin(2 * math.pi * i / segs), z)) for i in range(segs)])
     for a, b in zip(rings, rings[1:]):
         for i in range(segs):
             j = (i + 1) % segs
@@ -238,6 +261,8 @@ def limb(a, b, ra, rb, m, segs=16):
 def torus(R, r, loc, m, rot=(0, 0, 0), seg=24, ring=8, scale=(1, 1, 1)):
     if DETAIL < 2:
         seg, ring = 12, 5
+    elif r < SMALL / 2:
+        seg, ring = min(seg, 16), min(ring, 5)
     bpy.ops.mesh.primitive_torus_add(major_segments=seg, minor_segments=ring, major_radius=R, minor_radius=r, location=loc, rotation=rot)
     o = bpy.context.object
     o.scale = scale
@@ -358,7 +383,7 @@ def prism(width, depth, height, loc, m, bevel=0.0, rot=(0, 0, 0)):
     vs = [bm.verts.new(v) for v in [(-w, -d, 0), (w, -d, 0), (0, -d, height), (-w, d, 0), (w, d, 0), (0, d, height)]]
     for f in [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)]:
         bm.faces.new([vs[i] for i in f])
-    bm.normal_update()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
     o = bpy.data.objects.new("prism", mesh)
@@ -382,6 +407,27 @@ def window(cx, cy, cz, w, h, glow, frame, face="front", depth=0.02):
         box(depth, w, 0.012, (cx + 0.01, cy, cz), frame, 0.0)
 
 
+def shingles(cx, cy, z_ridge, width, run, slope, m, thick=0.04, courses=5, per_row=None, seed=3):
+    """A pitched roof laid shingle by shingle on both slopes of a ridge along X: `run` is the slope length from ridge to eave.
+    Each course laps the one below, the joints are staggered, and every shingle is a part of its own so it takes its own shade."""
+    rnd = random.Random(seed)
+    per_row = per_row or max(4, round(width / 0.085))
+    step = run / courses
+    for s in (-1, 1):
+        for i in range(courses):
+            along = step * (i + 0.5)
+            lift = thick * 0.3 + 0.01 * (courses - 1 - i) / courses
+            n = per_row + (i % 2)
+            w = width / n
+            for j in range(n):
+                x = cx - width / 2 + w * (j + 0.5) + (0 if i % 2 == 0 else 0)
+                ww = w * (0.94 if 0 < j < n - 1 else 0.98)
+                drop = rnd.uniform(-0.006, 0.006)
+                y = cy + s * ((along + drop) * math.cos(slope) + lift * math.sin(slope))
+                z = z_ridge - (along + drop) * math.sin(slope) + lift * math.cos(slope)
+                box(ww, step * 1.28, thick * rnd.uniform(0.55, 0.75), (x, y, z), m, 0.006, (-s * (slope - 0.07), 0, rnd.uniform(-0.03, 0.03)))
+
+
 def gable_house(cx, cy, z0, W, D, H, RH, wall, roof, timber, glow=None, door=None, beams=True, overhang=0.08, thick=0.045, courses=3):
     """A box house with its ridge along X: walls, gable ends, a roof of overlapping shingle courses and a ridge beam."""
     box(W, D, H, (cx, cy, z0 + H / 2), wall, 0.01)
@@ -395,13 +441,7 @@ def gable_house(cx, cy, z0, W, D, H, RH, wall, roof, timber, glow=None, door=Non
     prism(D, W, RH, (cx, cy, z0 + H), wall, 0.0, (0, 0, math.pi / 2))
     slope = math.atan2(RH, D / 2)
     L = math.hypot(RH, D / 2) + overhang
-    for s in (-1, 1):
-        for i in range(courses):
-            along = L * (i + 0.5) / courses
-            lift = thick * 0.35 + 0.013 * (courses - 1 - i)
-            y = cy + s * (along * math.cos(slope) + lift * math.sin(slope))
-            z = z0 + H + RH - along * math.sin(slope) + lift * math.cos(slope)
-            box(W + 2 * overhang - 0.012 * i, L / courses + 0.03, thick, (cx, y, z), roof, 0.01, (-s * slope, 0, 0))
+    shingles(cx, cy, z0 + H + RH, W + 2 * overhang, L, slope, roof, thick=thick, courses=max(courses + 2, 5))
     box(W + 2 * overhang + 0.03, 0.06, 0.06, (cx, cy, z0 + H + RH + thick * 0.55), timber, 0.012)
     if door is not None:
         arch(0.13, 0.21, 0.03, (cx - W * 0.2, cy - D / 2 - 0.006, z0), timber, bevel=0.004)
@@ -411,12 +451,76 @@ def gable_house(cx, cy, z0, W, D, H, RH, wall, roof, timber, glow=None, door=Non
         window(cx + W * 0.22, cy - D / 2 - 0.008, z0 + H * 0.58, 0.1, 0.09, glow, timber)
 
 
-def export(name, pivot="centre", out=None):
-    """Join, centre the footprint and export. pivot="centre" matches the Meshy pieces; "foot" (props) keeps z = 0 at the base."""
+def _tag_parts():
+    """Give every part what the texture bake needs to know about it: the direction its wood grain runs (its longest side) and one random number."""
+    bpy.context.view_layer.update()
+    for index, o in enumerate(PARTS):
+        me = o.data
+        xs = [v.co for v in me.vertices]
+        dims = [(max(c[i] for c in xs) - min(c[i] for c in xs)) * abs(o.scale[i]) for i in range(3)]
+        longest = max(range(3), key=lambda i: (dims[i], i))
+        axis = Vector((0, 0, 0))
+        axis[longest] = 1
+        d = (o.matrix_world.to_3x3() @ axis).normalized()
+        grain = me.attributes.new("grain", "FLOAT_COLOR", "POINT")
+        part = me.attributes.new("part", "FLOAT_VECTOR", "POINT")
+        rnd = random.Random(index * 7919 + 13).random()
+        for i in range(len(me.vertices)):
+            grain.data[i].color = (d.x * 0.5 + 0.5, d.y * 0.5 + 0.5, d.z * 0.5 + 0.5, 1)
+            part.data[i].vector = (rnd, 0, 0)
+
+
+def _textured_materials(piece, detail, normal):
+    """Rebuild each material for export: its flat colour is left for the factor patch, the detail and normal maps go on top."""
+    for slot in piece.material_slots:
+        m = slot.material
+        nt = m.node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        nt.links.new(b.outputs[0], out.inputs["Surface"])
+        b.inputs["Roughness"].default_value = m["rough"]
+        c = _lin(m["hex"])
+        if m["emit"]:
+            b.inputs["Base Color"].default_value = (*c, 1)
+            b.inputs["Emission Color"].default_value = (*c, 1)
+            b.inputs["Emission Strength"].default_value = m["emit"]
+            continue
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = detail
+        nt.links.new(tex.outputs["Color"], b.inputs["Base Color"])
+        if STYLE != "painted":
+            continue  # flat colours carry no bump
+        ntex = nt.nodes.new("ShaderNodeTexImage")
+        ntex.image = normal
+        nmap = nt.nodes.new("ShaderNodeNormalMap")
+        nt.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
+        nt.links.new(nmap.outputs["Normal"], b.inputs["Normal"])
+
+
+def _patch_factors(path, colours):
+    """Write each material's flat colour into the GLB as its base colour factor (the exporter leaves a textured material at white)."""
+    data = open(path, "rb").read()
+    length = struct.unpack("<I", data[12:16])[0]
+    doc = json.loads(data[20 : 20 + length])
+    for m in doc.get("materials", []):
+        if m.get("name") in colours and "baseColorTexture" in m.get("pbrMetallicRoughness", {}):
+            m["pbrMetallicRoughness"]["baseColorFactor"] = [*colours[m["name"]], 1.0]
+    chunk = json.dumps(doc, separators=(",", ":")).encode()
+    chunk += b" " * (-len(chunk) % 4)
+    rest = data[20 + length :]
+    body = struct.pack("<II", len(chunk), 0x4E4F534A) + chunk + rest
+    open(path, "wb").write(data[:8] + struct.pack("<I", 12 + len(body)) + body)
+
+
+def export(name, pivot="centre", out=None, texture=1024, scale=1.0):
+    """Join, centre the footprint, bake the surface textures and export. pivot="centre" matches the Meshy pieces; "foot" (props) keeps z = 0 at the base.
+    `texture` is the atlas size in pixels and `scale` the pattern scale (surface.py): the scenery is built smaller than the pieces."""
     for o in PARTS:
         bpy.context.view_layer.objects.active = o
         for m in list(o.modifiers):
             bpy.ops.object.modifier_apply(modifier=m.name)
+    _tag_parts()
     bpy.ops.object.select_all(action="DESELECT")
     for o in PARTS:
         o.select_set(True)
@@ -429,18 +533,20 @@ def export(name, pivot="centre", out=None):
     bm = bmesh.new()
     bm.from_mesh(piece.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    facet = STYLE == "facet"
     for f in bm.faces:
-        f.smooth = True
+        f.smooth = not facet
     for e in bm.edges:
-        e.smooth = len(e.link_faces) == 2 and e.calc_face_angle(0.0) < SMOOTH_ANGLE
+        e.smooth = not facet and len(e.link_faces) == 2 and e.calc_face_angle(0.0) < SMOOTH_ANGLE
     bm.to_mesh(piece.data)
     bm.free()
-    # Weighted normals keep the big flat faces flat and let the bevels carry the rounding.
-    bpy.context.view_layer.objects.active = piece
-    mod = piece.modifiers.new("wn", "WEIGHTED_NORMAL")
-    mod.keep_sharp = True
-    mod.weight = 100
-    bpy.ops.object.modifier_apply(modifier=mod.name)
+    if not facet:
+        # Weighted normals keep the big flat faces flat and let the bevels carry the rounding.
+        bpy.context.view_layer.objects.active = piece
+        mod = piece.modifiers.new("wn", "WEIGHTED_NORMAL")
+        mod.keep_sharp = True
+        mod.weight = 100
+        bpy.ops.object.modifier_apply(modifier=mod.name)
     # Centre-pivoted like the Meshy exports; the game lifts every piece by its own min Y.
     xs = [v.co.x for v in piece.data.vertices]
     ys = [v.co.y for v in piece.data.vertices]
@@ -452,7 +558,20 @@ def export(name, pivot="centre", out=None):
         v.co.y -= dy
         v.co.z -= dz
     out = out or sys.argv[sys.argv.index("--") + 1]
-    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_apply=True, export_normals=True, export_texcoords=False)
+    if texture and STYLE != "painted":
+        texture = max(128, texture // 2)  # soft shading needs far fewer texels than a painted pattern
+    if texture:
+        detail, normal = surface.bake(piece, texture, scale)
+        _textured_materials(piece, detail, normal)
+    for attr in ("grain", "part"):
+        if attr in piece.data.attributes:
+            piece.data.attributes.remove(piece.data.attributes[attr])
+    bpy.ops.object.select_all(action="DESELECT")
+    piece.select_set(True)
+    bpy.context.view_layer.objects.active = piece
+    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_apply=True, export_normals=STYLE != "facet", export_texcoords=bool(texture), export_image_format="JPEG", export_jpeg_quality=82)
+    if texture:
+        _patch_factors(out, {s.material.name: _lin(s.material["hex"]) for s in piece.material_slots})
     tris = sum(len(p.vertices) - 2 for p in piece.data.polygons)
     print(f"[models] {name}: {tris} triangles -> {out}")
 
@@ -477,6 +596,15 @@ def palette():
         "black": mat("black", "#1d1b1a", 0.8),
         "gold": mat("gold", "#e0b43a", 0.4),
         "steel_dark": mat("steel_dark", "#7f858f", 0.5),
+        "mail": mat("mail", "#8c9199", 0.55, surface_kind="mail"),
+        "iron": mat("iron", "#4a4a4e", 0.55, surface_kind="metal"),
+        "hair": mat("hair", "#6b4a2e", 0.9, surface_kind="hair"),
+        "fur": mat("fur", "#e9e2d2", 0.95, surface_kind="wool"),
+        "tuft": mat("tuft", "#5d8a3b", 0.95, surface_kind="grass"),
+        "pebble": mat("pebble", "#8e8f8c", 0.9, surface_kind="rock"),
+        "ivy": mat("ivy", "#4c7f3a", 0.9, surface_kind="foliage"),
+        "player_cloth": mat("player_cloth", "#a12a1e", 0.85, surface_kind="cloth"),
+        "player_roof": mat("player_roof", "#a12a1e", 0.75, surface_kind="roof"),
         "leather": mat("leather", "#6b4a2e", 0.8),
         "grass": mat("grass", "#7da552", 0.95),
         "slate": mat("slate", "#56606e", 0.7),

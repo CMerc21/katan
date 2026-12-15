@@ -3,9 +3,9 @@
 /**
  * Banner & Blade on the diorama (docs/phase16.md §7): palisades across
  * roads, the rubble of a razed settlement while it can still be ransomed,
- * and the ring round a building under siege. All procedural; the GLB
- * palisade (tools/models, phase 15) replaces `ProceduralPalisade` once it is
- * on this branch.
+ * and the ring round a building under siege. The palisade is the Blender-built
+ * `palisade.glb` (tools/models/palisade.py), with the procedural stakes as the
+ * fallback until it loads; the rest is procedural.
  */
 
 import { useFrame } from "@react-three/fiber";
@@ -15,6 +15,7 @@ import type { EdgeId, PlayerColor, VertexId } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
 import { PLAYER_FILL } from "@/game/theme";
 import { SLAB_HEIGHT, edgeWorld, vertexWorld } from "./layout3d";
+import { usePiece } from "./loadPiece";
 import * as P from "./palette";
 import { Mat } from "./Pieces";
 
@@ -38,6 +39,15 @@ const STAKES: readonly (readonly [number, number])[] = [
 export function PalisadeFigure({ color, ghost = false, shadows = true }: { color: PlayerColor; ghost?: boolean; shadows?: boolean }) {
   const tint = PLAYER_FILL[color];
   const cast = shadows && !ghost;
+  const model = usePiece("palisade", { color: tint, ghost, castShadow: cast, receiveShadow: shadows });
+  if (model) {
+    // The model is built across the road on its own X with the road along Z, and already at its board size (PIECES.palisade): turn it a quarter and undo the callers' PALISADE_SCALE.
+    return (
+      <group name="palisade" rotation={[0, Math.PI / 2, 0]} scale={1 / PALISADE_SCALE}>
+        <primitive object={model} />
+      </group>
+    );
+  }
   return (
     <group name="palisade">
       {STAKES.map(([z, h]) => (
