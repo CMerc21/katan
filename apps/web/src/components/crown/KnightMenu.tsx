@@ -45,7 +45,7 @@ export function KnightMenu({ view, me, vertex, hand, legal, onDispatch, onMode, 
               ? `Needs ${KNIGHT_COST_TEXT}`
               : "Not right now";
   const moveReason = move ? null : (restReason ?? "No free vertex on your roads to move to");
-  const displaceReason = displace ? null : (restReason ?? "No weaker opposing knight in reach");
+  const displaceReason = displace ? null : (restReason ?? (view.scenario?.banner ? "No opposing knight of this level or weaker in reach" : "No weaker opposing knight in reach"));
   const chaseReason = chase ? null : (restReason ?? (c.attacks === 0 ? "The robber stays home until the barbarians have attacked once" : "The robber is not next to this knight"));
   return (
     <div className="hud-panel hud-dark z-20 min-w-[13rem] rounded-md p-2" role="group" aria-label="Knight" data-testid="knight-menu">
@@ -72,6 +72,33 @@ export function KnightMenu({ view, me, vertex, hand, legal, onDispatch, onMode, 
         </Button>
         <Button size="sm" disabled={!chase} reason={chaseReason} onClick={() => onDispatch({ type: "KNIGHT_CHASE_ROBBER", playerId: me, vertex })} data-testid="knight-chase">
           Chase the robber
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A free corner of your roads that could take a settlement or a knight (docs/phase12.md: every build
+ * starts on the board): the one click that needs a second, to say which.
+ */
+export function BuildMenu({ legal, vertex, onDispatch, onClose }: { legal: Action[]; vertex: VertexId; onDispatch: (a: Action) => void; onClose: () => void }) {
+  const settlement = legal.find((a) => a.type === "BUILD_SETTLEMENT" && a.vertex === vertex);
+  const knight = legal.find((a) => a.type === "BUILD_KNIGHT" && a.vertex === vertex);
+  return (
+    <div className="hud-panel hud-dark z-20 min-w-[12rem] rounded-md p-2" role="group" aria-label="Build here" data-testid="build-menu">
+      <p className="mb-1 flex items-center justify-between px-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">
+        <span>Build here</span>
+        <Button variant="quiet" size="sm" aria-label="Close" onClick={onClose}>
+          ✕
+        </Button>
+      </p>
+      <div className="flex flex-col gap-1">
+        <Button size="sm" disabled={!settlement} onClick={() => settlement && onDispatch(settlement)} data-testid="build-menu-settlement">
+          Settlement
+        </Button>
+        <Button size="sm" disabled={!knight} onClick={() => knight && onDispatch(knight)} data-testid="build-menu-knight">
+          Knight ({KNIGHT_COST_TEXT})
         </Button>
       </div>
     </div>

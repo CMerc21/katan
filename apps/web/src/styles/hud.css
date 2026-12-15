@@ -1461,3 +1461,22 @@
 .hud-card-tile-wrap:has(> .hud-card-tile:disabled) {
   cursor: not-allowed;
 }
+
+/* Banner & Blade (docs/rules.md §18.6, §18.11): battle dice tumble before they land. */
+@keyframes siege-die-tumble {
+  0% { transform: translateY(0) rotate(0deg) scale(1); }
+  25% { transform: translateY(-7px) rotate(95deg) scale(1.08); }
+  50% { transform: translateY(0) rotate(190deg) scale(0.96); }
+  75% { transform: translateY(-4px) rotate(275deg) scale(1.05); }
+  100% { transform: translateY(0) rotate(360deg) scale(1); }
+}
+@keyframes siege-die-land {
+  0% { transform: scale(1.35); }
+  60% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+.siege-die-rolling { animation: siege-die-tumble 0.36s linear infinite; }
+.siege-die-landed { animation: siege-die-land 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .siege-die-rolling, .siege-die-landed { animation: none; }
+}

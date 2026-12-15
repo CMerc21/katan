@@ -104,7 +104,7 @@ Work one phase per session. Do not start the next phase's files early. Stop when
 
 ### Phase 16 — Banner & Blade (war module) (done; land only)
 
-* `scenario.modules.banner` (`"calm"` or `"cutthroat"`, only with `crown`; `docs/rules.md` §18): Champions (knight level 4), marching on other players' roads once war is open, palisades, sieges fought in dice rounds (`SIEGE`, `SIEGE_PRESS`, `SIEGE_RETREAT`, `SIEGE_SPOILS`), capture / raze / sack, battle honours (1 VP), five war cards in the politics deck. Engine in `packages/engine/src/modules/banner/`; `GameState.banner` is absent when off. Built-in: Crown & Castle — Banner & Blade. The create-game forms have a points-to-win slider (3–30) and the war mode. Details in `docs/phase16.md`. Water combat is a later phase.
+* `scenario.modules.banner` (`"calm"` or `"cutthroat"`, only with `crown`; `docs/rules.md` §18): Champions (knight level 4), marching on other players' roads once war is open, palisades, sieges fought in dice rounds the attacker rolls by hand, the first included (`SIEGE`, `SIEGE_PRESS`, `SIEGE_RETREAT`, `SIEGE_SPOILS`), duels between knights of the same level (§18.11, through `KNIGHT_DISPLACE`), capture / raze / sack, battle honours (1 VP), five war cards in the politics deck. Engine in `packages/engine/src/modules/banner/`; `GameState.banner` is absent when off. Built-in: Crown & Castle — Banner & Blade. The create-game forms have a points-to-win slider (3–30) and the war mode. Details in `docs/phase16.md`. Water combat is a later phase.
 
 ## Conventions
 

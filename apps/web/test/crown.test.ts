@@ -27,8 +27,17 @@ describe("docs/phase11.md §11 Crown & Castle targeting modes", () => {
   it("hire, move, displace and wall are separate modes; your knights are clickable when nothing is targeted", () => {
     const legal = knightAt("v1");
     const idle = computeTargets(legal, "action", null);
-    // Board-first building: the legal road is a target at rest; nothing Crown-specific is.
-    expect(idle.vertices.size + idle.hexes.size).toBe(0);
+    // Board-first building: the legal road is a target at rest, and so are a knight's spot and a city that can take a wall.
+    expect(idle.hexes.size).toBe(0);
+    expect([...idle.vertices.entries()].map(([v, a]) => [v, a.type]).sort()).toEqual([
+      ["c1", "BUILD_WALL"],
+      ["v1", "BUILD_KNIGHT"],
+    ]);
+    // A spot that takes a settlement too keeps the settlement (GameScreen then asks which); outside the action phase nothing Crown-specific shows.
+    const both = computeTargets([...legal, { type: "BUILD_SETTLEMENT", playerId: "a", vertex: "v1" }], "action", null);
+    expect(both.vertices.get("v1")?.type).toBe("BUILD_SETTLEMENT");
+    expect(computeTargets([{ type: "BUILD_SETTLEMENT", playerId: "a", vertex: "v1" }, ...legal], "action", null).vertices.get("v1")?.type).toBe("BUILD_SETTLEMENT");
+    expect(computeTargets(legal, "specialBuild", null).vertices.size).toBe(0);
     expect([...idle.edges.keys()]).toEqual(["e1"]);
     expect([...idle.knights].sort()).toEqual(["k1", "k2"]);
     expect([...computeTargets(legal, "action", "knight").vertices.keys()]).toEqual(["v1"]);

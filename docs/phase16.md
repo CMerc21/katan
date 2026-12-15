@@ -78,3 +78,12 @@ Dials left alone send exactly what was sent before. Moved, the game is made from
 - **Water combat.** Tides and Crown & Castle already combine; ships fighting ships, and knights carried by ship, are the follow-up.
 - **A browser test of a whole siege.** Reaching one through the UI takes most of a game. `e2e/banner.spec.ts` covers the dials reaching the game; the siege flow was driven by hand in the browser (war sheet, odds, dice, capture, repelled) from a constructed position.
 - **Balance.** To watch in playtests: whether defenders win too often with ties and a wall, whether Champions arrive too late to matter, the price of a palisade, and how often bots go to war.
+
+## Playtest changes (2026-12-15)
+
+From Charles's first test game:
+
+- **Rolled by hand.** `SIEGE` only declares; every round, the first included, is a `SIEGE_PRESS` the attacker clicks ("Roll the dice", then "Roll again"). The dice tumble in `SiegePanel` for `TUMBLE_MS` before they land, and the queue holds a `siegeRound` for 2.4 s so the result can be read. The defender's dice fall with the attacker's click; the defender does not click.
+- **Duels (rules §18.11).** While war is open `KNIGHT_DISPLACE` may target a knight of the same level: one die each, a tie to the defender (`knightDuel` event). The client asks first (`DuelPanel`, "Roll the dice") and shows the two dice the same way.
+- **Board-first knights and walls.** At rest in the action phase a legal `BUILD_KNIGHT` spot and a city that can take a wall are board targets (`computeTargets`). A corner that could take a settlement or a knight opens `BuildMenu` to ask which. Palisades stay on the cost card and the war sheet (every own road would light up otherwise).
+- **Barbarians.** The rule was already right (a defence equal to the strength holds; test added). What misleads is that inactive knights count for nothing, so the fleet pills now say how much is inactive and whether the realm would hold, and `fleetAttacked` carries `idle` for the toast and the log.

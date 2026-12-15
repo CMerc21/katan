@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import type { BotLevel } from "@katan/bots";
-import { isHiddenCount, nextActor, viewToState, type Action, type EdgeId, type Hand, type HexId, type ProgressCard, type Resource, type VertexId } from "@katan/engine";
+import { isHiddenCount, nextActor, viewToState, type Action, type EdgeId, type GameEvent, type Hand, type HexId, type ProgressCard, type Resource, type VertexId } from "@katan/engine";
 import type { ConnectionState, GameDriver, SeatInfo } from "@/driver/types";
 import type { Step } from "@/game/eventQueue";
 import { clearDriver } from "@/game/store";
@@ -33,9 +33,9 @@ import { NeighborlyDialog } from "./wayfarers/NeighborlyDialog";
 // Crown & Castle (docs/phase11.md §11)
 import { CommercialSwapDialog, DeserterDialog, DiscardProgressDialog, DowngradeDialog, FreeKnightDialog, GiveCardsDialog, MetropolisDialog, RetreatDialog, SpyDialog } from "./crown/CrownDialogs";
 import { ImprovementSheet } from "./crown/ImprovementSheet";
-import { KnightMenu } from "./crown/KnightMenu";
+import { BuildMenu, KnightMenu } from "./crown/KnightMenu";
 // Banner & Blade (docs/phase16.md §7)
-import { SiegePanel, SpoilsDialog, battleFromPrompt } from "./banner/SiegePanel";
+import { DuelPanel, SiegePanel, SpoilsDialog, battleFromPrompt, type DuelShown } from "./banner/SiegePanel";
 import { WarSheet } from "./banner/WarSheet";
 import { battleReduce, type Battle } from "@/game/battle";
 import { ProgressSheet } from "./crown/ProgressSheet";
@@ -242,6 +242,21 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
     const t = setTimeout(() => setBattle((b) => (b === battle ? null : b)), 6000);
     return () => clearTimeout(t);
   }, [battle]);
+  // A duel between equal knights (docs/rules.md §18.11): the challenge waiting for its roll, and the last one fought.
+  const [duelAction, setDuelAction] = useState<Extract<Action, { type: "KNIGHT_DISPLACE" }> | null>(null);
+  const [duelResult, setDuelResult] = useState<DuelShown | null>(null);
+  const duelReduce = useCallback((shown: DuelShown | null, e: GameEvent): DuelShown | null => (e.kind === "knightDuel" ? { attacker: e.playerId, defender: e.defender, level: e.level, from: e.from, to: e.to, result: { attackDie: e.attackDie, defenceDie: e.defenceDie, won: e.won, seq: e.seq } } : shown), []);
+  useEffect(() => {
+    if (!animationsOff && current?.kind === "event") setDuelResult((d) => duelReduce(d, current.event));
+  }, [current, animationsOff, duelReduce]);
+  useEffect(() => {
+    if (animationsOff) setDuelResult((d) => latest.events.reduce(duelReduce, d));
+  }, [latest, animationsOff, duelReduce]);
+  useEffect(() => {
+    if (!duelResult) return;
+    const t = setTimeout(() => setDuelResult((d) => (d === duelResult ? null : d)), 5500);
+    return () => clearTimeout(t);
+  }, [duelResult]);
   // A hovered banner outlines that player's pieces on the board.
   const [highlight, setHighlight] = useState<string | null>(null);
   const [tradeGive, setTradeGive] = useState<Hand>(EMPTY_HAND);
@@ -299,6 +314,35 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
     },
     [dispatch, setMode],
   );
+
+  // A click on the board at rest. Two cases stop for a word first: a spot that takes a settlement or a knight, and a duel (§18.11), which is rolled by hand.
+  const [buildMenu, setBuildMenu] = useState<VertexId | null>(null);
+  const boardAction = useCallback(
+    (action: Action) => {
+      if (action.type === "KNIGHT_DISPLACE") {
+        const knights = view.crown?.knights ?? [];
+        const mover = knights.find((k) => k.at === action.from);
+        const victim = knights.find((k) => k.at === action.to);
+        if (mover && victim && mover.level === victim.level) {
+          setDuelAction(action);
+          return;
+        }
+      }
+      if (action.type === "BUILD_SETTLEMENT" && mode === null && view.phase.kind === "action" && legal.some((a) => a.type === "BUILD_KNIGHT" && a.vertex === action.vertex)) {
+        setKnightMenu(null);
+        setBuildMenu(action.vertex);
+        return;
+      }
+      void run(action);
+    },
+    [view.crown, view.phase.kind, mode, legal, run],
+  );
+  useEffect(() => {
+    if (mode !== "knightDisplace") setDuelAction(null);
+  }, [mode]);
+  useEffect(() => {
+    if (mode !== null || view.phase.kind !== "action") setBuildMenu(null);
+  }, [mode, view.phase.kind, view.turn]);
 
   const capability = useCallback(async (fn: (() => Promise<{ ok: boolean; error?: { code: string } }>) | undefined) => {
     if (!fn) return;
@@ -411,11 +455,14 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
           onPickStep={pickStep}
           crownPick={crownPick}
           siege={siegeMark}
-          onPickKnight={(v) => setKnightMenu((open) => (open === v ? null : v))}
+          onPickKnight={(v) => {
+            setBuildMenu(null);
+            setKnightMenu((open) => (open === v ? null : v));
+          }}
           onPick={pickFirst}
           meColor={meView.color}
           highlight={highlight}
-          onAction={run}
+          onAction={boardAction}
           step={current}
           onSkip={draining ? skip : undefined}
           onCancelMode={() => setMode(null)}
@@ -434,7 +481,22 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
                     vertex: knightMenu,
                     node: <KnightMenu view={view} me={me} vertex={knightMenu} hand={crownHand.hand} legal={legal} onDispatch={run} onMode={knightMode} onClose={() => setKnightMenu(null)} />,
                   }
-                : null
+                : interactive && buildMenu !== null && view.phase.kind === "action"
+                  ? {
+                      vertex: buildMenu,
+                      node: (
+                        <BuildMenu
+                          legal={legal}
+                          vertex={buildMenu}
+                          onDispatch={(a) => {
+                            setBuildMenu(null);
+                            void run(a);
+                          }}
+                          onClose={() => setBuildMenu(null)}
+                        />
+                      ),
+                    }
+                  : null
           }
         >
           {/* On-table props (docs/phase12.md §7): the bank, the piece piles and, under Crown & Castle, the fleet's track and the improvement cards. */}
@@ -451,7 +513,25 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
         {interactive && bannerOn && dialog?.kind === "war" && view.phase.kind === "action" && (
           <WarSheet view={view} me={me} legal={legal} mode={mode} target={crownPick.first as VertexId | null} onMode={setMode} onTarget={pickFirst} onDispatch={run} onClose={closeWar} />
         )}
-        {shownBattle && !handoff && !ended && dialog?.kind !== "war" && (prompt === null || prompt === "siege") && <SiegePanel view={view} me={me} battle={shownBattle} legal={interactive && prompt === "siege" ? legal : []} onDispatch={run} />}
+        {shownBattle && !handoff && !ended && dialog?.kind !== "war" && (prompt === null || prompt === "siege") && <SiegePanel view={view} me={me} battle={shownBattle} animate={!animationsOff} legal={interactive && prompt === "siege" ? legal : []} onDispatch={run} />}
+        {bannerOn && !ended && (duelAction !== null ? !handoff : duelResult !== null) && (
+          <DuelPanel
+            view={view}
+            me={me}
+            animate={!animationsOff}
+            duel={duelAction !== null ? { attacker: me, defender: view.crown?.knights.find((k) => k.at === duelAction.to)?.owner ?? me, level: view.crown?.knights.find((k) => k.at === duelAction.from)?.level ?? 1, from: duelAction.from, to: duelAction.to, result: null } : (duelResult as DuelShown)}
+            onRoll={
+              duelAction !== null && interactive
+                ? () => {
+                    const action = duelAction;
+                    setDuelAction(null);
+                    void run(action);
+                  }
+                : undefined
+            }
+            onCancel={duelAction !== null ? () => setDuelAction(null) : undefined}
+          />
+        )}
         {interactive && bannerOn && prompt === "siegeSpoils" && <SpoilsDialog view={view} legal={legal} onDispatch={run} />}
       </main>
 
