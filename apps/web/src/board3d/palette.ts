@@ -106,7 +106,7 @@ export const EVENT_TRADE = "#4aa64a";
 export const EVENT_SCIENCE = "#e8c33a";
 
 // §6 Lighting and table
-export const KEY_LIGHT = "#FFE7C2";
+export const KEY_LIGHT = "#FFDDAE";
 /** The cool rim opposite the key: it only draws the lit edge, it never fills. */
 export const RIM_LIGHT = "#A8C8E4";
 export const FILL_SKY = "#CFE3F0";

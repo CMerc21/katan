@@ -74,6 +74,35 @@ export function shorelineEdges(land: ReadonlySet<HexId>, sea: ReadonlySet<HexId>
   return [...out].sort();
 }
 
+/**
+ * The hexes within `rings` steps of `around` that `taken` does not already
+ * hold, sorted. The table dresses a board that has no sea of its own with a
+ * ring of open water and a wooden frame (`Board3D`), so the island sits in an
+ * ocean the way a physical board does instead of ending at the table top.
+ * Decoration only: the engine never sees these cells.
+ */
+export function ringAround(around: Iterable<HexId>, taken: ReadonlySet<HexId>, rings = 1): HexId[] {
+  let frontier = [...around];
+  const seen = new Set<HexId>([...taken, ...frontier]);
+  const out: HexId[] = [];
+  for (let step = 0; step < rings; step++) {
+    const next: HexId[] = [];
+    for (const h of frontier) {
+      const c = parseHexId(h);
+      for (let k = 0; k < 6; k++) {
+        const n = neighbor(c, k);
+        const id = `${n.q},${n.r}` as HexId;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        next.push(id);
+        out.push(id);
+      }
+    }
+    frontier = next;
+  }
+  return out.sort();
+}
+
 export interface Bounds {
   readonly cx: number;
   readonly cz: number;

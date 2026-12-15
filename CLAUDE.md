@@ -96,6 +96,10 @@ Work one phase per session. Do not start the next phase's files early. Stop when
 
 * Face-down tiles (`docs/rules.md` §17): `HexExtras.discover` ("tile" or "pool"), `BoardDefinition.discovery` (the pool), `Board.hidden`, `GameState.discovery` (absent on other boards), `modules/discovery.ts` (reveal on any settlement, road or ship touching a corner; the builder takes the resource, gold their choice), the new `afterAction` hook and `buildsUndoable` flag, redaction of what is under a face-down tile, `tileDiscovered` events, face-down backs and the flip on the diorama, the Face-down tool and pool in the editor. Placed number tokens now stay put under Shuffle and Balanced. Editor fixes and quality of life from an audit (half-hex grid, lost selection, drags from cell centres, save remounting the editor, unsaved-work guards, typed numbers, public flag and table ids on save, collapsible sidebar with a Game setup section, empty-board hint). Details in `docs/phase14.md`.
 
+### Phase 15 — Feel and atmosphere (in progress)
+
+* Make the board feel alive: open water ringed round every coast, denser and larger scenery, slimmer roads, warmer key light, cloud shadows and tree sway (`apps/web/src/board3d/ambient.ts`). Details in `docs/props.md` §7.
+
 ## Conventions
 
 * Commit per meaningful step with a message in the form `phaseN: <what>`.

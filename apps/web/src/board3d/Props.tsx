@@ -11,6 +11,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { withAmbient } from "./ambient";
 import type { HexId } from "@katan/engine";
 import { box, cone, cyl, dodeca, facetedCone, halfSphere, ico, merge, octa, part, prism, sphere, torus } from "./geo";
 import { SEA_HEIGHT, SLAB_HEIGHT, hexWorld } from "./layout3d";
@@ -209,19 +210,22 @@ export function layoutProps(hexes: readonly PropHex[], density: number): Map<Pro
   return out;
 }
 
+/** Wind sway per prop kind (`withAmbient`): trees and reeds lean with the gusts, everything else stands still. */
+const SWAY: Partial<Record<PropKind, number>> = { pine: 0.09, oak: 0.07, reed: 0.15, cactus: 0.015 };
+
 function PropKindMesh({ kind, items, idle, shadows }: { kind: PropKind; items: Placed[]; idle: boolean; shadows: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const geometry = useMemo(() => buildPropGeometry(kind), [kind]);
   const material = useMemo(
     () =>
-      new THREE.MeshStandardMaterial({
+      withAmbient(new THREE.MeshStandardMaterial({
         vertexColors: true,
         flatShading: true,
         roughness: kind === "goldNugget" || kind === "silverNugget" || kind === "coin" ? 0.45 : 0.9,
         metalness: kind === "goldNugget" || kind === "silverNugget" || kind === "coin" ? 0.5 : 0,
         emissive: new THREE.Color(kind === "goldNugget" ? P.GOLD : "#000000"),
         emissiveIntensity: kind === "goldNugget" ? 0.2 : 0,
-      }),
+      }), { sway: SWAY[kind] ?? 0 }),
     [kind],
   );
   const dummy = useMemo(() => new THREE.Object3D(), []);

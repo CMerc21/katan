@@ -35,6 +35,7 @@ import { useEffect, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { EDGE_LENGTH } from "./layout3d";
+import { withAmbient } from "./ambient";
 
 export type PieceName = "robber" | "settlement" | "city" | "road" | "metropolis" | "metropolis_walled" | "city_walled" | "ship" | "barbarian_ship" | "pirate" | "merchant" | "knight_1" | "knight_2" | "knight_3" | "port_sign";
 
@@ -89,8 +90,8 @@ export const PIECES: Record<PieceName, PieceConfig> = {
   settlement: { zones: { baseMaxY: -0.34, topMinY: -0.11 }, fit: { height: 0.18 * FIGURE_SCALE } },
   // Base ring to the top of the keep's flag pole. Roofs and caps split out (`detail`).
   city: { zones: { baseMaxY: -0.41, topMinY: 0.27, detail: true }, fit: { height: CITY_HEIGHT } },
-  // 0.8 long on local Z, 0.22 wide, 0.1 thick. Stops short of the vertices where settlements sit.
-  road: { zones: null, fullPlayerColor: true, fit: { width: 0.22 * EDGE_LENGTH, height: 0.1 * EDGE_LENGTH, length: 0.8 * EDGE_LENGTH } },
+  // 0.78 long on local Z, 0.15 wide, 0.075 thick: a slim timber road rather than a slab (it was 0.22 × 0.1 and read as a brick wall). Stops short of the vertices where settlements sit.
+  road: { zones: null, fullPlayerColor: true, fit: { width: 0.15 * EDGE_LENGTH, height: 0.075 * EDGE_LENGTH, length: 0.78 * EDGE_LENGTH } },
   // Replaces the city at a metropolis vertex: taller than the plain city (CITY_HEIGHT), the crown is the top zone.
   metropolis: { zones: { baseMaxY: -0.42, topMinY: 0.38, detail: true }, fit: { width: 0.62, height: 0.78, length: 0.62 } },
   // Replaces the city when the vertex has a wall: the wall ring makes it wider (WALL_FOOTPRINT) and it stands taller than the plain city.
@@ -292,7 +293,7 @@ export function loadPieceGeometry(name: PieceName): Promise<THREE.BufferGeometry
 }
 
 export function pieceMaterial({ color, roughness = 0.8, metalness = 0, ghost = false }: PieceMaterialOptions): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost });
+  return withAmbient(new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost }));
 }
 
 /** One material for an unzoned piece; base / middle / top for a zoned one, plus roof / cap for a `detail` one. */

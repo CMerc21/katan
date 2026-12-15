@@ -63,7 +63,7 @@ describe("piece config (world units, hex edge = 1)", () => {
     // A knight is never shorter than a settlement: at 0.26 it was the smallest thing on the land.
     expect(PIECES.knight_1.fit.height).toBeGreaterThanOrEqual(PIECES.settlement.fit.height);
     expect(dims("port_sign")).toEqual([0.3, 0.36, 0.28]);
-    expect(dims("road")).toEqual([0.22, 0.1, 0.8]);
+    expect(dims("road")).toEqual([0.15, 0.075, 0.78]);
   });
 
   it("pins the zone thresholds and which pieces turn their length axis", () => {

@@ -15,6 +15,7 @@ import { hexWorld, tileJitter } from "./layout3d";
 import { TOKEN_CLAY, TOKEN_HOT } from "./palette";
 import { LAND_HEIGHT, RECESS_DEPTH, SEA_SLAB_HEIGHT, SEA_VARIANTS, TERRAIN_LIFT, buildSlab, seaVariant, type SlabSpec } from "./slab";
 import { tokenTexture } from "./textures";
+import { withAmbient } from "./ambient";
 import { LABEL_TURN } from "./Camera";
 
 export interface TileInfo {
@@ -36,8 +37,8 @@ export const TOKEN_HEIGHT = 0.05;
 function useSlabMaterials(): { land: THREE.MeshStandardMaterial; sea: THREE.MeshStandardMaterial } {
   return useMemo(
     () => ({
-      land: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }),
-      sea: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.35 }),
+      land: withAmbient(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 })),
+      sea: withAmbient(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.35 })),
     }),
     [],
   );

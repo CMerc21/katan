@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GEOMETRY, createGame, legalActions, parseEdgeId, type Action, type HexId } from "@katan/engine";
 import { createLayout } from "@/board/layout";
-import { CAMERA_SEA_MARGIN, CAMERA_TABLE_MARGIN, CAMERA_TABLE_SHIFT, boardBounds, cameraBounds, edgeWorld, framingDistance, hexCornerWorld, hexWorld, shorelineEdges, tileJitter, vertexWorld } from "@/board3d/layout3d";
+import { CAMERA_SEA_MARGIN, CAMERA_TABLE_MARGIN, CAMERA_TABLE_SHIFT, boardBounds, cameraBounds, edgeWorld, framingDistance, hexCornerWorld, hexWorld, ringAround, shorelineEdges, tileJitter, vertexWorld } from "@/board3d/layout3d";
 import { computeTargets, targetName, wagonMoveFor } from "@/board3d/Interaction";
 import { FrameWatchdog, QUALITY_PRESETS, detectQuality, resolveDpr, stepDown } from "@/board3d/quality";
 import { FOOTPRINT, HERO_PROP, LANDMARK_CHANCE, PROP_SCALE, hasLandmark, propsForHex, type PropKind, type PropTerrain } from "@/board3d/props";
@@ -215,42 +215,44 @@ describe("docs/props.md §3 props", () => {
     // No building stands on every tile of its terrain; a house on a forest hex is what a settlement looks like, so the cabin is the rarest.
     for (const terrain of ["forest", "meadow", "farmland", "claypit", "mountain", "gold"] as const) expect(LANDMARK_CHANCE[terrain]).toBeLessThanOrEqual(0.5);
     expect(LANDMARK_CHANCE.forest).toBeLessThanOrEqual(0.15);
-    // Every terrain prop is drawn smaller than modelled so the pieces stand out.
-    expect(PROP_SCALE).toBeLessThan(0.8);
+    // Every terrain prop is drawn a little smaller than modelled so the pieces stand out.
+    expect(PROP_SCALE).toBeLessThan(1);
   });
 
   it("the counts follow the brief at High", () => {
     const counts = (terrain: PropTerrain, kind: PropKind, hex = "0,0") => propsForHex(hex, terrain, 1).filter((p) => p.kind === kind).length;
-    expect(counts("meadow", "sheep")).toBeGreaterThanOrEqual(5);
-    expect(counts("meadow", "sheep")).toBeLessThanOrEqual(6);
+    expect(counts("meadow", "sheep")).toBeGreaterThanOrEqual(7);
+    expect(counts("meadow", "sheep")).toBeLessThanOrEqual(9);
+    expect(counts("forest", "pine")).toBeGreaterThanOrEqual(8);
     expect(counts("meadow", "fence")).toBe(2);
-    expect(counts("claypit", "mound")).toBeGreaterThanOrEqual(2);
-    expect(counts("mountain", "peak")).toBeGreaterThanOrEqual(2);
+    expect(counts("claypit", "mound")).toBeGreaterThanOrEqual(3);
+    expect(counts("mountain", "peak")).toBeGreaterThanOrEqual(3);
     expect(counts("mountain", "goldNugget")).toBe(2);
     expect(counts("wasteland", "rock")).toBeGreaterThanOrEqual(4);
     expect(counts("gold", "goldNugget")).toBeGreaterThanOrEqual(5);
     expect(counts("gold", "peak")).toBe(2);
-    expect(counts("sea", "crest")).toBe(2);
+    expect(counts("sea", "crest")).toBeGreaterThanOrEqual(2);
+    expect(counts("sea", "crest")).toBeLessThanOrEqual(3);
     expect(counts("lake", "reed")).toBeGreaterThanOrEqual(4);
     // The gull only appears at Medium and above.
     expect(propsForHex("0,0", "sea", 0.4).some((p) => p.kind === "gull")).toBe(false);
   });
 
-  it("fields lay four wheat rows evenly around the recess, each turned along its ring", () => {
+  it("fields lay six wheat rows evenly around the recess, each turned along its ring", () => {
     const rows = propsForHex("0,0", "farmland", 1).filter((p) => p.kind === "wheat");
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(6);
     const angles = rows.map((p) => Math.atan2(p.z, p.x));
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const r = Math.hypot(rows[i]!.x, rows[i]!.z);
-      expect(r).toBeGreaterThan(0.49);
-      expect(r).toBeLessThan(0.55);
+      expect(r).toBeGreaterThan(0.51);
+      expect(r).toBeLessThan(0.57);
       // The row's long axis (local +x under a Y rotation) is tangent to the ring.
       const dx = Math.cos(rows[i]!.rot);
       const dz = -Math.sin(rows[i]!.rot);
       expect(Math.abs(dx * Math.cos(angles[i]!) + dz * Math.sin(angles[i]!))).toBeLessThan(1e-9);
     }
     const sorted = [...angles].sort((a, b) => a - b);
-    for (let i = 1; i < 4; i++) expect(sorted[i]! - sorted[i - 1]!).toBeCloseTo(Math.PI / 2, 6);
+    for (let i = 1; i < 6; i++) expect(sorted[i]! - sorted[i - 1]!).toBeCloseTo(Math.PI / 3, 6);
     const mills = (hex: HexId) => propsForHex(hex, "farmland", 0.4).filter((p) => p.kind === "windmill").length;
     const withMill = ["0,0", "1,0", "2,0", "0,1", "1,1", "2,1", "0,2", "1,2", "2,2", "3,3"].find((h) => hasLandmark(h, "farmland"));
     expect(withMill).toBeDefined();
@@ -369,5 +371,19 @@ describe("docs/phase7-5.md §6 quality", () => {
     expect(dog.sample(30_000, (now += 30_000))).toBe(false);
     // The window starts over: another 4 s of slow frames is not yet sustained.
     for (let i = 0; i < 100; i++) expect(dog.sample(40, (now += 40))).toBe(false);
+  });
+});
+
+describe("decorative sea (ringAround)", () => {
+  it("rings the land with the free cells one step out, skipping cells already taken", () => {
+    const land = ["0,0"] as HexId[];
+    expect(ringAround(land, new Set(land), 1)).toHaveLength(6);
+    // A taken neighbour (an existing sea or frame cell) is left alone.
+    const ring = ringAround(land, new Set([...land, "1,0"] as HexId[]), 1);
+    expect(ring).toHaveLength(5);
+    expect(ring).not.toContain("1,0");
+    expect(ring).not.toContain("0,0");
+    // Two rings around one hex: 6 + 12.
+    expect(ringAround(land, new Set(land), 2)).toHaveLength(18);
   });
 });

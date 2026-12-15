@@ -22,9 +22,10 @@ import { AnimatedPirate, AnimatedRobber, DiceTray3D, Projector, projectWorld, ty
 import { Foam } from "./Foam";
 import { Harbor } from "./Harbor";
 import { INTERACTION_LAYER, InteractionLayer, NO_PICK, computeTargets, targetLabel, targetName, type CrownPick, type TargetMode } from "./Interaction";
-import { boardBounds, cameraBounds, hexWorld, edgeWorld, vertexWorld, SLAB_HEIGHT, type Bounds, type World } from "./layout3d";
+import { boardBounds, cameraBounds, hexWorld, edgeWorld, ringAround, vertexWorld, SLAB_HEIGHT, type Bounds, type World } from "./layout3d";
 import { TERRAIN_LIFT } from "./slab";
 import { DioramaEnvironment } from "./environment";
+import { tickAmbient } from "./ambient";
 import { BACKDROP, KEY_LIGHT, FILL_GROUND, FILL_SKY, RIM_LIGHT } from "./palette";
 import { CityFigure, RoadFigure, SettlementFigure, ShipFigure } from "./Pieces";
 import { Props, type PropHex } from "./Props";
@@ -156,6 +157,12 @@ function lightPosition(cx: number, cz: number, azimuth: number, elevation: numbe
   return [cx + distance * Math.cos(elevation) * Math.sin(azimuth), distance * Math.sin(elevation), cz + distance * Math.cos(elevation) * Math.cos(azimuth)];
 }
 
+/** Drives the shared ambient clock (cloud shadows, tree sway) on presets with idle motion. */
+function AmbientClock({ enabled }: { enabled: boolean }) {
+  useFrame(({ clock }, delta) => tickAmbient(clock.getElapsedTime(), delta, enabled));
+  return null;
+}
+
 function Lights({ shadows, shadowMap, bounds, landBounds, environment }: { shadows: boolean; shadowMap: number; bounds: Bounds; landBounds: Bounds; environment: boolean }) {
   const r = landBounds.radius + SHADOW_MARGIN;
   const d = Math.max(bounds.radius, r) * 2;
@@ -273,29 +280,39 @@ export function Board3D(props: Board3DProps) {
   const hexIds = useMemo(() => Object.keys(view.board.hexes) as HexId[], [view.board]);
   // docs/rules.md §17: face-down tiles show their back, no terrain relief and no props.
   const hidden = useMemo(() => view.discovery?.hidden ?? [], [view.discovery]);
+  /*
+   * Land that touches neither sea nor frame (every coast of the classic
+   * boards) is dressed with a ring of open water, so the island sits in an
+   * ocean like a physical board instead of ending at the table top.
+   * Decoration only (`ringAround`): the engine never sees these cells.
+   */
+  const allSea = useMemo(
+    () => [...view.board.sea, ...ringAround(hexIds, new Set<HexId>([...hexIds, ...view.board.sea, ...view.board.frame]), 1)],
+    [hexIds, view.board.sea, view.board.frame],
+  );
   const tiles: TileInfo[] = useMemo(
     () => [
       ...hexIds.map((id) => {
         const t = view.board.hexes[id]!;
         return hidden.includes(id) ? { id, kind: "land" as const, terrain: null, token: null } : { id, kind: "land" as const, terrain: t.terrain as Terrain, token: t.token };
       }),
-      ...view.board.sea.map((id) => ({ id, kind: "sea" as const, terrain: null, token: null })),
+      ...allSea.map((id) => ({ id, kind: "sea" as const, terrain: null, token: null })),
       ...view.board.frame.map((id) => ({ id, kind: "frame" as const, terrain: null, token: null })),
     ],
-    [hexIds, view.board, hidden],
+    [hexIds, view.board, hidden, allSea],
   );
   const propHexes = useMemo<PropHex[]>(() => tiles.filter((t) => (t.kind === "land" && t.terrain) || t.kind === "sea").map((t) => ({ id: t.id, terrain: t.kind === "sea" ? "sea" : (t.terrain as Terrain) })), [tiles]);
   const robberCentred = view.board.hexes[view.robberHex]?.token === null;
   const cityUpgrades = useMemo(() => crownCityUpgrades(view), [view]);
   const landSet = useMemo(() => new Set(hexIds), [hexIds]);
-  const seaSet = useMemo(() => new Set(view.board.sea), [view.board.sea]);
+  const seaSet = useMemo(() => new Set(allSea), [allSea]);
   /**
    * A tile's interior rides its terrain's centre lift (`TERRAIN_LIFT`), so
    * everything standing at the middle of a hex has to rise with it. Sea and
    * frame cells are not in `board.hexes`, so they fall through to 0.
    */
   const liftOf = useCallback((hex: HexId) => (view.board.hexes[hex]?.terrain ? TERRAIN_LIFT[view.board.hexes[hex]!.terrain as Terrain] : 0), [view.board.hexes]);
-  const bounds = useMemo(() => boardBounds([...hexIds, ...view.board.sea]), [hexIds, view.board.sea]);
+  const bounds = useMemo(() => boardBounds([...hexIds, ...allSea]), [hexIds, allSea]);
   // The shadow frustum and the contact-shadow plane are fitted to the land alone.
   const landBounds = useMemo(() => boardBounds(hexIds), [hexIds]);
   const framed = useMemo(() => cameraBounds(bounds, landBounds), [bounds, landBounds]);
@@ -416,6 +433,7 @@ export function Board3D(props: Board3DProps) {
       >
         <color attach="background" args={[BACKDROP]} />
         <DepthFog bounds={bounds} />
+        <AmbientClock enabled={preset.idleMotion} />
         <CameraRig bounds={framed} resetToken={resetToken} focus={focus} hero={hero} />
         <Lights shadows={preset.shadows} shadowMap={preset.shadowMap} bounds={bounds} landBounds={landBounds} environment={preset.envIntensity > 0} />
         <DioramaEnvironment intensity={preset.envIntensity} keyAzimuth={KEY_AZIMUTH} keyElevation={KEY_ELEVATION} />
