@@ -14,6 +14,7 @@ at a comfortable ~1 unit tall. glTF export turns Z up into Y up.
 """
 
 import math
+import os
 import sys
 
 import json
@@ -57,7 +58,8 @@ PARTS = []
 
 # Roundness: 2 doubles the segments of every round primitive and rounds the bevels; the small
 # scenery (wheat heads, coins, fence posts) builds at 1 to keep the instanced triangle count down.
-DETAIL = 2
+STYLE = os.environ.get("KATAN_STYLE", "painted")
+DETAIL = 1 if STYLE == "facet" else 2
 # Faces meeting at less than this angle shade as one smooth surface; sharper edges stay crisp.
 SMOOTH_ANGLE = math.radians(42)
 
@@ -511,18 +513,20 @@ def export(name, pivot="centre", out=None, texture=1024, scale=1.0):
     bm = bmesh.new()
     bm.from_mesh(piece.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    facet = STYLE == "facet"
     for f in bm.faces:
-        f.smooth = True
+        f.smooth = not facet
     for e in bm.edges:
-        e.smooth = len(e.link_faces) == 2 and e.calc_face_angle(0.0) < SMOOTH_ANGLE
+        e.smooth = not facet and len(e.link_faces) == 2 and e.calc_face_angle(0.0) < SMOOTH_ANGLE
     bm.to_mesh(piece.data)
     bm.free()
-    # Weighted normals keep the big flat faces flat and let the bevels carry the rounding.
-    bpy.context.view_layer.objects.active = piece
-    mod = piece.modifiers.new("wn", "WEIGHTED_NORMAL")
-    mod.keep_sharp = True
-    mod.weight = 100
-    bpy.ops.object.modifier_apply(modifier=mod.name)
+    if not facet:
+        # Weighted normals keep the big flat faces flat and let the bevels carry the rounding.
+        bpy.context.view_layer.objects.active = piece
+        mod = piece.modifiers.new("wn", "WEIGHTED_NORMAL")
+        mod.keep_sharp = True
+        mod.weight = 100
+        bpy.ops.object.modifier_apply(modifier=mod.name)
     # Centre-pivoted like the Meshy exports; the game lifts every piece by its own min Y.
     xs = [v.co.x for v in piece.data.vertices]
     ys = [v.co.y for v in piece.data.vertices]

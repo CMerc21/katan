@@ -15,6 +15,8 @@ wood grain direction, material, ambient occlusion), and the surface patterns are
 import math
 
 import bpy
+import os
+
 import numpy as np
 
 # ---------------------------------------------------------------- noise
@@ -498,7 +500,11 @@ def bake(piece, size=1024, scale=1.0, ao_samples=24, ao_strength=0.75, bump=1.0)
             continue
         kind = s_.material.get("surface") or surface_of(s_.material.name)
         t = {"P": P[sel], "u": u[sel], "v": v[sel], "g": g[sel], "c": c[sel], "rnd": rnd[sel], "axis": axis[sel], "s": scale}
-        tint[sel], height[sel] = SURFACES[kind](t)
+        if STYLE == "painted":
+            tint[sel], height[sel] = SURFACES[kind](t)
+        else:
+            # Flat colour: no painted pattern, only a slight shift of value from one part to the next (stone to stone, plank to plank).
+            tint[sel] = (1 + (t["rnd"] - 0.5) * PART_JITTER)[:, None]
 
     occl = 1 - ao_strength * (1 - np.clip(ao[mask], 0, 1)) ** 0.8
     tint = np.clip(tint * occl[:, None], 0, 1.6) / 1.15  # headroom: the game multiplies the factor back up
@@ -544,3 +550,6 @@ def bake(piece, size=1024, scale=1.0, ao_samples=24, ao_strength=0.75, bump=1.0)
 
 
 HEADROOM = 1.15
+# "painted" draws the procedural surfaces; "clean" and "facet" keep flat colours with baked shading only (kit.py shades "facet" flat).
+STYLE = os.environ.get("KATAN_STYLE", "painted")
+PART_JITTER = 0.16
