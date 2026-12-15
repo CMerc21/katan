@@ -110,8 +110,8 @@ export const SCENES: Record<SceneId, SceneConfig> = {
 
 export const DEFAULT_SCENE: SceneId = "bay";
 
-/** The sea's surface outdoors, in world units: under the sea tiles' tops (0.15), so the tiles still read as the board's own water. */
-export const OCEAN_LEVEL = 0.095;
+/** The sea's surface outdoors, in world units: just under the lowest facet of a sea tile (0.15 less its relief and jitter), so the tiles read as the board's own water without a step at their edge. */
+export const OCEAN_LEVEL = 0.11;
 /** The ocean reaches this many board radii out; well past where the fog has closed. */
 export const OCEAN_REACH = 28;
 /** Outdoors the bank, the piece piles and the dice stand on rafts; this is the deck's height. */

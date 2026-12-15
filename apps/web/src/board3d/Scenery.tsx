@@ -206,8 +206,8 @@ export function Mountains({ bounds, trees: withTrees }: { bounds: Bounds; trees:
  * Plank decks under the bank, the piece piles and the dice tray. `Board3D`
  * lifts those props to `RAFT_DECK` to stand on them.
  */
-export function Rafts({ propBounds, bounds, seats, crown, shadows }: { propBounds: Bounds; bounds: Bounds; seats: number; crown: boolean; shadows: boolean }) {
-  const geometry = useMemo(() => buildRaftGeometry(raftRects(propBounds, bounds, seats, crown)), [propBounds, bounds, seats, crown]);
+export function Rafts({ propBounds, bounds, seats, crown, tides, shadows }: { propBounds: Bounds; bounds: Bounds; seats: number; crown: boolean; tides: boolean; shadows: boolean }) {
+  const geometry = useMemo(() => buildRaftGeometry(raftRects(propBounds, bounds, seats, crown, tides)), [propBounds, bounds, seats, crown, tides]);
   const material = useMemo(() => withAmbient(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 })), []);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);

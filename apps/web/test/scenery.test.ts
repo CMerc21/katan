@@ -123,4 +123,12 @@ describe("docs/phase15.md §5 scenes", () => {
       expect(g.boundingBox!.min.y).toBeLessThan(OCEAN_LEVEL);
     }
   });
+
+  it("under Tides a seat's raft is deeper, to hold the ships' second line", () => {
+    const bounds = { cx: 0, cz: 0, radius: 5, minX: -5, maxX: 5, minZ: -5, maxZ: 5 };
+    const plain = raftRects(bounds, bounds, 4, false)[1]!;
+    const tides = raftRects(bounds, bounds, 4, false, true)[1]!;
+    expect(tides.d).toBeGreaterThan(plain.d + 0.3);
+    expect(tides.w).toBeCloseTo(plain.w, 5);
+  });
 });

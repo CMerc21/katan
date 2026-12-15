@@ -19,6 +19,7 @@ import { startAmbience } from "@/game/ambience";
 import { useEventQueue } from "@/hooks/useEventQueue";
 import { useGame } from "@/hooks/useGame";
 import { BankDecks } from "@/board/props/BankDecks";
+import { SCENES } from "@/board3d/scene";
 import { BarbarianTrack } from "@/board/props/BarbarianTrack";
 import { ImprovementCard } from "@/board/props/ImprovementCard";
 import { PiecePiles } from "@/board/props/PiecePiles";
@@ -387,7 +388,7 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
           }
         >
           {/* On-table props (docs/phase12.md §7): the bank, the piece piles and, under Crown & Castle, the fleet's track and the improvement cards. */}
-          {crownOn && <BarbarianTrack view={view} bounds={bounds} shadows={shadows} />}
+          {crownOn && <BarbarianTrack view={view} bounds={bounds} shadows={shadows} outdoor={SCENES[settings.scene].outdoor} />}
         </Board3D>
         <DevCardReveal step={current} view={view} />
         {/* Crown & Castle (docs/phase11.md §11): the prompts answered on the board. */}

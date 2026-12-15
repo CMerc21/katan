@@ -27,7 +27,8 @@ export const FRAME_SLAB_HEIGHT = 0.15;
  * flat colour. 0.05 gives the facets a slope worth lighting.
  */
 export const LAND_RELIEF = 0.05;
-export const SEA_RELIEF = 0.05;
+/** The sea is gentler: the swell moves it (`ambient.ts`), and under daylight a steeper facet read as a dimple in every tile. */
+export const SEA_RELIEF = 0.03;
 /**
  * Per-face lightness variation on the slab faces. The slab geometry is
  * non-indexed and already carries one colour per triangle, so this is what
@@ -216,14 +217,28 @@ function ringWalk(inner: Pt[], outer: Pt[], tri: (a: Pt, b: Pt, c: Pt, color: TH
   }
 }
 
-function ring(count: number, rho: (theta: number) => number, y: (x: number, z: number, theta: number) => number, color: (theta: number, r: number) => THREE.Color): Pt[] {
+/** A seeded value in [0, 1) for a ring's kth vertex. */
+function scatter(seed: number, k: number): number {
+  let n = Math.imul(seed ^ (k + 0x9e3779b9), 0x85ebca6b);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * One ring of the top face. With `loose` (a seed and a radial share) the
+ * vertices are scattered round the ring and in and out of it, so the facets
+ * do not line up as a circle: open water must not show the rings it is
+ * built from.
+ */
+function ring(count: number, rho: (theta: number) => number, y: (x: number, z: number, theta: number) => number, color: (theta: number, r: number) => THREE.Color, loose?: { seed: number; radial: number }): Pt[] {
   const out: Pt[] = [];
   for (let k = 0; k < count; k++) {
-    const theta = (k / count) * TWO_PI;
-    const r = rho(theta);
+    const at = loose ? k + 0.5 + (scatter(loose.seed, k) - 0.5) * 0.6 : k;
+    const theta = (at / count) * TWO_PI;
+    const r = rho(theta) * (loose ? 1 + (scatter(loose.seed ^ 0x5bd1e995, k) - 0.5) * 2 * loose.radial : 1);
     const x = Math.cos(theta) * r;
     const z = Math.sin(theta) * r;
-    out.push({ x, z, y: y(x, z, theta), t: k / count, color: color(theta, r) });
+    out.push({ x, z, y: y(x, z, theta), t: at / count, color: color(theta, r) });
   }
   return out;
 }
@@ -348,7 +363,9 @@ export function buildSlab(spec: SlabSpec): SlabBuild {
     const w = s * s;
     const rho = (theta: number) => f * ((1 - w) * SLAB_RADIUS + w * roundedHexRadius(theta));
     const count = Math.max(8, Math.round((TWO_PI * f * SLAB_RADIUS) / 0.13));
-    rings.push(ring(count, rho, (x, z) => topAt(x, z), (theta, r) => colorAt(r, theta)));
+    // Sea: scatter each ring by up to a third of the gap to the next one.
+    const loose = spec.kind === "sea" ? { seed: hashString(`${spec.seed}:ring:${k}`), radial: 0.33 / k } : undefined;
+    rings.push(ring(count, rho, (x, z) => topAt(x, z), (theta, r) => colorAt(r, theta), loose));
   }
   const outline = roundedHexOutline();
   const boundary: Pt[] = outline.map((p) => ({ x: p.x, z: p.z, y: topAt(p.x, p.z), t: angleOf(p.x, p.z), color: colorAt(Math.hypot(p.x, p.z), angleOf(p.x, p.z)) }));

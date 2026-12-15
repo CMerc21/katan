@@ -293,7 +293,7 @@ function rectFrom(x0: number, z0: number, x1: number, z1: number): RaftRect {
  * piles are laid out from `props` (the bounds `GameScreen` gives them), the
  * dice tray from `board` (the diorama's own bounds).
  */
-export function raftRects(props: Bounds, board: Bounds, seats: number, crown: boolean): RaftRect[] {
+export function raftRects(props: Bounds, board: Bounds, seats: number, crown: boolean, tides = false): RaftRect[] {
   const out: RaftRect[] = [];
   const bank = bankLayout(props, crown ? 8 : 5);
   out.push(rectFrom(bank.origin.x - 0.6, bank.origin.z - 0.7, bank.origin.x + 0.6, bank.deck.z + 0.65));
@@ -302,7 +302,8 @@ export function raftRects(props: Bounds, board: Bounds, seats: number, crown: bo
     const a0 = crown ? -1.75 : -0.3;
     const a1 = 2.3;
     const c0 = -0.4;
-    const c1 = 1.65;
+    // Tides: the ships stand in a second line beyond the first.
+    const c1 = tides ? 2.1 : 1.65;
     const corner = (a: number, c: number) => ({ x: p.origin.x + p.along.x * a + p.across.x * c, z: p.origin.z + p.along.z * a + p.across.z * c });
     const p0 = corner(a0, c0);
     const p1 = corner(a1, c1);
