@@ -51,6 +51,17 @@ interface Move {
   toTarget: THREE.Vector3;
   start: number;
   ms: number;
+  ease: (k: number) => number;
+  /** Swing round the target on an arc instead of a straight line (the intro). */
+  orbit?: boolean;
+}
+
+const sphA = new THREE.Spherical();
+const sphB = new THREE.Spherical();
+const offset = new THREE.Vector3();
+
+function easeOutCubic(k: number): number {
+  return 1 - Math.pow(1 - k, 3);
 }
 
 export interface CameraRigProps {
@@ -66,9 +77,30 @@ export interface CameraRigProps {
   topDown?: boolean;
   /** False while a pointer drag belongs to something else (the editor's paint brush), so the camera does not move with it. */
   enabled?: boolean;
+  /** Open with the load-in swoop (`INTRO_MS`) instead of starting at the table view. */
+  intro?: boolean;
+  /** While true the intro waits at its starting point (the board is covered). */
+  introHeld?: boolean;
 }
 
-export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = false, enabled = true }: CameraRigProps) {
+/**
+ * The load-in (docs/phase15.md §3): the camera starts high and swung round,
+ * well back from the table, and glides down into the table view while the
+ * light comes up (`IntroLight` in Board3D), so arriving at a game feels like
+ * arriving somewhere.
+ */
+export const INTRO_MS = 3400;
+export const INTRO_AZIMUTH = 0.75;
+export const INTRO_ELEVATION = (74 * Math.PI) / 180;
+export const INTRO_DISTANCE = 2.1;
+
+export function introCameraPosition(bounds: Bounds, aspect: number): THREE.Vector3 {
+  const d = framingDistance(bounds.radius, FOV, aspect, 0.1) * INTRO_DISTANCE;
+  const az = DEFAULT_AZIMUTH + INTRO_AZIMUTH;
+  return new THREE.Vector3(bounds.cx + d * Math.cos(INTRO_ELEVATION) * Math.sin(az), d * Math.sin(INTRO_ELEVATION), bounds.cz + d * Math.cos(INTRO_ELEVATION) * Math.cos(az));
+}
+
+export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = false, enabled = true, intro = false, introHeld = false }: CameraRigProps) {
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
   const { camera, size } = useThree();
   const move = useRef<Move | null>(null);
@@ -85,9 +117,9 @@ export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = 
     camera.layers.enable(1);
   }, [camera]);
 
-  const startMove = (toPos: THREE.Vector3, toTarget: THREE.Vector3, ms: number) => {
+  const startMove = (toPos: THREE.Vector3, toTarget: THREE.Vector3, ms: number, ease: (k: number) => number = easeInOut) => {
     const c = controls.current;
-    move.current = { fromPos: camera.position.clone(), toPos, fromTarget: (c ? c.target : target).clone(), toTarget, start: performance.now(), ms };
+    move.current = { fromPos: camera.position.clone(), toPos, fromTarget: (c ? c.target : target).clone(), toTarget, start: performance.now(), ms, ease };
   };
 
   // Reset (initial and on demand).
@@ -96,8 +128,14 @@ export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = 
   useEffect(() => {
     if (lastReset.current === null) {
       lastReset.current = resetToken;
-      camera.position.copy(defaultPos);
       controls.current?.target.copy(target);
+      if (intro && !topDown) {
+        camera.position.copy(introCameraPosition(bounds, aspect));
+        controls.current?.update();
+        introPending.current = true;
+        return;
+      }
+      camera.position.copy(defaultPos);
       controls.current?.update();
       return;
     }
@@ -107,6 +145,24 @@ export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = 
       startMove(defaultPos.clone(), target.clone(), 400);
     }
   }, [resetToken, defaultPos, target, topDown]);
+
+  // The intro starts once the board is uncovered.
+  const introPending = useRef(false);
+  useEffect(() => {
+    // Covered again before the swoop finished (a handoff that appears once the opening events drain): start it over.
+    if (introHeld && move.current?.orbit) {
+      move.current = null;
+      camera.position.copy(introCameraPosition(bounds, aspect));
+      controls.current?.target.copy(target);
+      controls.current?.update();
+      introPending.current = true;
+      return;
+    }
+    if (!introPending.current || introHeld) return;
+    introPending.current = false;
+    startMove(defaultPos.clone(), target.clone(), INTRO_MS, easeOutCubic);
+    if (move.current) move.current.orbit = true;
+  });
 
   // Follow turns: move the orbit target 35% toward the player's side, keeping the offset.
   const lastFocus = useRef<World | null>(null);
@@ -136,9 +192,17 @@ export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = 
     const m = move.current;
     const c = controls.current;
     if (m && c) {
-      const k = easeInOut(Math.min(1, (performance.now() - m.start) / m.ms));
-      camera.position.lerpVectors(m.fromPos, m.toPos, k);
+      const k = m.ease(Math.min(1, (performance.now() - m.start) / m.ms));
       c.target.lerpVectors(m.fromTarget, m.toTarget, k);
+      if (m.orbit) {
+        sphA.setFromVector3(offset.subVectors(m.fromPos, m.fromTarget));
+        sphB.setFromVector3(offset.subVectors(m.toPos, m.toTarget));
+        let dTheta = sphB.theta - sphA.theta;
+        if (dTheta > Math.PI) dTheta -= Math.PI * 2;
+        if (dTheta < -Math.PI) dTheta += Math.PI * 2;
+        sphA.set(sphA.radius + (sphB.radius - sphA.radius) * k, sphA.phi + (sphB.phi - sphA.phi) * k, sphA.theta + dTheta * k);
+        camera.position.copy(c.target).add(offset.setFromSpherical(sphA));
+      } else camera.position.lerpVectors(m.fromPos, m.toPos, k);
       c.update();
       if (k >= 1) move.current = null;
     }

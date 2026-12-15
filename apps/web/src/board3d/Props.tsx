@@ -11,7 +11,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { withAmbient } from "./ambient";
+import { gustAt, withAmbient } from "./ambient";
 import { usePropModel } from "./propModels";
 import type { HexId } from "@katan/engine";
 import { box, cone, cyl, dodeca, facetedCone, halfSphere, ico, merge, octa, part, prism, sphere, torus } from "./geo";
@@ -256,8 +256,9 @@ function PropKindMesh({ kind, items, idle, shadows }: { kind: PropKind; items: P
     items.forEach((p, i) => {
       dummy.position.set(p.wx, p.wy, p.wz);
       if (SWAYING.has(kind)) {
-        // Wheat rows sway ±2° about their long axis.
-        const a = Math.sin(t * 1.1 + p.seed * 6.28) * ((2 * Math.PI) / 180);
+        // Wheat rows lean with the gust field (ambient.ts), so a wave of wind is seen rolling across a field.
+        const g = gustAt(p.wx, p.wz, t);
+        const a = (Math.sin(t * 2.2 + p.seed * 6.28) * (0.6 + g) + g * 2.5) * ((2 * Math.PI) / 180);
         dummy.rotation.set(0, p.rot, 0);
         dummy.rotateX(a);
       } else {

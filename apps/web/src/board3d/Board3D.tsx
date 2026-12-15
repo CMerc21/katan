@@ -8,7 +8,7 @@
  * assistive users (and the e2e specs) can act without raycasting.
  */
 
-import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, Vignette } from "@react-three/postprocessing";
 import { ContactShadows } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -18,6 +18,8 @@ import type { RedactedState } from "@/driver/types";
 import type { Step } from "@/game/eventQueue";
 import { useAnchors } from "@/components/anim/anchors";
 import { CameraRig } from "./Camera";
+import { Atmosphere, type Chimney } from "./Atmosphere";
+import { prefersReducedMotion } from "@/game/settings";
 import { AnimatedPirate, AnimatedRobber, DiceTray3D, Projector, projectWorld, type CameraSnapshot } from "./Effects3d";
 import { Foam } from "./Foam";
 import { Harbor } from "./Harbor";
@@ -25,7 +27,7 @@ import { INTERACTION_LAYER, InteractionLayer, NO_PICK, computeTargets, targetLab
 import { boardBounds, cameraBounds, hexWorld, edgeWorld, ringAround, vertexWorld, SLAB_HEIGHT, type Bounds, type World } from "./layout3d";
 import { TERRAIN_LIFT } from "./slab";
 import { DioramaEnvironment } from "./environment";
-import { tickAmbient } from "./ambient";
+import { setLightPool, tickAmbient, withAmbient } from "./ambient";
 import { BACKDROP, KEY_LIGHT, FILL_GROUND, FILL_SKY, RIM_LIGHT } from "./palette";
 import { CityFigure, RoadFigure, SettlementFigure, ShipFigure } from "./Pieces";
 import { Props, type PropHex } from "./Props";
@@ -75,6 +77,8 @@ export interface Board3DProps {
   overlay?: { hex: HexId; node: ReactNode } | { vertex: VertexId; node: ReactNode } | null;
   /** Editor mode: top-down orthographic-ish framing and ghost cells (Phase 8). */
   children?: ReactNode;
+  /** The board is covered (a hotseat handoff): hold the load-in swoop until it is uncovered. */
+  introHeld?: boolean;
 }
 
 /**
@@ -89,7 +93,7 @@ export interface Board3DProps {
  * used to read as standing on anything.
  */
 export const KEY_AZIMUTH = (-40 * Math.PI) / 180;
-export const KEY_ELEVATION = (42 * Math.PI) / 180;
+export const KEY_ELEVATION = (33 * Math.PI) / 180;
 export const RIM_AZIMUTH = KEY_AZIMUTH + Math.PI;
 export const RIM_ELEVATION = (26 * Math.PI) / 180;
 
@@ -100,8 +104,8 @@ export const RIM_ELEVATION = (26 * Math.PI) / 180;
  * stylised low-poly look this board is after runs nearer 4.5:1, so the key
  * goes up and the ambient comes down; the lit value barely moves.
  */
-export const KEY_INTENSITY = 1.55;
-export const RIM_INTENSITY = 0.3;
+export const KEY_INTENSITY = 1.8;
+export const RIM_INTENSITY = 0.45;
 export const HEMI_INTENSITY = 0.08;
 /** Low has no environment map, so the hemisphere carries the ambient instead. */
 export const HEMI_INTENSITY_NO_ENV = 0.34;
@@ -155,6 +159,30 @@ function DepthFog({ bounds }: { bounds: Bounds }) {
 
 function lightPosition(cx: number, cz: number, azimuth: number, elevation: number, distance: number): [number, number, number] {
   return [cx + distance * Math.cos(elevation) * Math.sin(azimuth), distance * Math.sin(elevation), cz + distance * Math.cos(elevation) * Math.cos(azimuth)];
+}
+
+/** The light coming up with the load-in swoop: exposure eases from dusk to full over `INTRO_LIGHT_MS`. */
+export const INTRO_LIGHT_MS = 2600;
+export const INTRO_EXPOSURE = 0.15;
+
+function IntroLight({ held }: { held: boolean }) {
+  const gl = useThree((s) => s.gl);
+  const start = useRef<number | null>(null);
+  useFrame(() => {
+    if (start.current === Infinity) return;
+    if (held) {
+      gl.toneMappingExposure = INTRO_EXPOSURE;
+      start.current = null;
+      return;
+    }
+    const now = performance.now();
+    if (start.current === null) start.current = now;
+    const k = Math.min(1, (now - start.current) / INTRO_LIGHT_MS);
+    gl.toneMappingExposure = INTRO_EXPOSURE + (EXPOSURE - INTRO_EXPOSURE) * (1 - Math.pow(1 - k, 2));
+    if (k >= 1) start.current = Infinity;
+  });
+  useEffect(() => () => void (gl.toneMappingExposure = EXPOSURE), [gl]);
+  return null;
 }
 
 /** Drives the shared ambient clock (cloud shadows, tree sway) on presets with idle motion. */
@@ -241,11 +269,15 @@ function PlayerHighlight({ player, idle }: { player: RedactedState["players"][nu
 
 function Table({ bounds, shadows, onTap, onDoubleTap }: { bounds: { cx: number; cz: number; radius: number }; shadows: boolean; onTap: () => void; onDoubleTap: () => void }) {
   const texture = useMemo(() => woodTexture(), []);
+  // The table sits in a pool of lamplight centred on the board and runs off into the dark (ambient.ts).
+  const material = useMemo(() => withAmbient(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85 }), { pool: true }), [texture]);
+  useEffect(() => () => material.dispose(), [material]);
+  useEffect(() => setLightPool(bounds.cx, bounds.cz, bounds.radius), [bounds.cx, bounds.cz, bounds.radius]);
   const size = bounds.radius * 8;
   return (
     <mesh position={[bounds.cx, -0.02, bounds.cz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow={shadows} layers={INTERACTION_LAYER} onClick={onTap} onDoubleClick={onDoubleTap} name="table">
       <planeGeometry args={[size, size]} />
-      <meshStandardMaterial map={texture} roughness={0.85} />
+      <primitive object={material} attach="material" />
     </mesh>
   );
 }
@@ -269,7 +301,7 @@ function Detector({ onDetected }: { onDetected: (q: Quality) => void }) {
 }
 
 export function Board3D(props: Board3DProps) {
-  const { view, legal, mode, moveFrom = null, onPickShip, wagonPath = [], onPickStep, crownPick = NO_PICK, onPickKnight, onPick, meColor, highlight = null, onAction, step = null, onSkip, onCancelMode, quality, onDegrade, onDetected, followTurns = false, overlay = null, children } = props;
+  const { view, legal, mode, moveFrom = null, onPickShip, wagonPath = [], onPickStep, crownPick = NO_PICK, onPickKnight, onPick, meColor, highlight = null, onAction, step = null, onSkip, onCancelMode, quality, onDegrade, onDetected, followTurns = false, overlay = null, children, introHeld = false } = props;
   const preset = QUALITY_PRESETS[quality];
   const anchors = useAnchors();
   const [resetToken, setResetToken] = useState(0);
@@ -417,6 +449,11 @@ export function Board3D(props: Board3DProps) {
   }, []);
 
   const overlayPos = projected.find((p) => p.key === "overlay");
+  // Life on the board (Atmosphere): smoke from every town, butterflies over the fields.
+  const chimneys = useMemo<Chimney[]>(() => view.players.flatMap((p) => [...p.settlements.map((v) => ({ at: vertexWorld(v), city: false })), ...p.cities.map((v) => ({ at: vertexWorld(v), city: true }))]), [view.players]);
+  const fields = useMemo(() => hexIds.filter((h) => !hidden.includes(h) && (view.board.hexes[h]?.terrain === "meadow" || view.board.hexes[h]?.terrain === "farmland")), [hexIds, hidden, view.board.hexes]);
+  // The load-in swoop runs once per mount, on presets with idle motion, unless the player asked for reduced motion.
+  const [intro] = useState(() => preset.idleMotion && !prefersReducedMotion());
 
   return (
     <div className="relative h-full w-full" data-testid="board3d" data-quality={quality}>
@@ -434,7 +471,8 @@ export function Board3D(props: Board3DProps) {
         <color attach="background" args={[BACKDROP]} />
         <DepthFog bounds={bounds} />
         <AmbientClock enabled={preset.idleMotion} />
-        <CameraRig bounds={framed} resetToken={resetToken} focus={focus} hero={hero} />
+        <CameraRig bounds={framed} resetToken={resetToken} focus={focus} hero={hero} intro={intro} introHeld={introHeld} />
+        {intro && <IntroLight held={introHeld} />}
         <Lights shadows={preset.shadows} shadowMap={preset.shadowMap} bounds={bounds} landBounds={landBounds} environment={preset.envIntensity > 0} />
         <DioramaEnvironment intensity={preset.envIntensity} keyAzimuth={KEY_AZIMUTH} keyElevation={KEY_ELEVATION} />
         <Table bounds={bounds} shadows={preset.shadows} onTap={() => (onSkip ? onSkip() : onCancelMode?.())} onDoubleTap={() => setResetToken((t) => t + 1)} />
@@ -477,6 +515,7 @@ export function Board3D(props: Board3DProps) {
           </group>
           <WayfarersBoard view={view} shadows={preset.shadows} idle={preset.idleMotion} centre={centre} land={landSet} />
           <CrownBoard view={view} shadows={preset.shadows} freshKnight={freshKnight} liftOf={liftOf} />
+          {preset.idleMotion && <Atmosphere bounds={bounds} chimneys={chimneys} sea={allSea} fields={fields} shadows={preset.shadows} />}
           <AnimatedRobber hex={view.robberHex} shadows={preset.shadows} centred={robberCentred} liftOf={liftOf} />
           {view.pirateHex !== null && <AnimatedPirate hex={view.pirateHex} shadows={preset.shadows} />}
           {highlighted && <PlayerHighlight player={highlighted} idle={preset.idleMotion} />}
@@ -497,7 +536,10 @@ export function Board3D(props: Board3DProps) {
                 frame softened the banners' side of the board and the near
                 piles, and the miniature read came out as an out-of-focus one.
                 The vignette alone shades the corners without touching the board. */}
-            <Vignette offset={0.55} darkness={0.18} />
+            {/* A light grade: a touch more colour and contrast, so the late sun reads as warm light and not a beige wash. */}
+            <HueSaturation saturation={0.14} />
+            <BrightnessContrast contrast={0.08} />
+            <Vignette offset={0.5} darkness={0.32} />
           </EffectComposer>
         )}
       </Canvas>
