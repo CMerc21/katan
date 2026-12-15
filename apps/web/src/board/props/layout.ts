@@ -28,7 +28,8 @@ export interface BankLayout {
 
 export function bankLayout(bounds: Bounds, stacks: number): BankLayout {
   const x = bounds.maxX + 1.7;
-  const step = 0.62;
+  // Larger cards when there are few piles (the base game's five), the old spacing under Crown & Castle's eight.
+  const step = Math.min(0.8, 4.4 / Math.max(1, stacks));
   const z0 = bounds.cz - ((stacks - 1) * step) / 2 - 0.6;
   return {
     origin: { x, z: z0 },
