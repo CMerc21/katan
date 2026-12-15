@@ -18,6 +18,7 @@ import sys
 
 import bpy  # noqa: I001  (bpy must load before bmesh)
 import bmesh
+from mathutils import Vector
 
 
 def reset():
@@ -45,13 +46,24 @@ def mat(name, hex_, rough=0.85, emit=0.0):
 
 PARTS = []
 
+# Roundness: 2 doubles the segments of every round primitive and rounds the bevels; the small
+# scenery (wheat heads, coins, fence posts) builds at 1 to keep the instanced triangle count down.
+DETAIL = 2
+# Faces meeting at less than this angle shade as one smooth surface; sharper edges stay crisp.
+SMOOTH_ANGLE = math.radians(42)
+
+
+def set_detail(level):
+    global DETAIL
+    DETAIL = level
+
 
 def _add(obj, m, bevel):
     obj.data.materials.append(m)
     if bevel:
         mod = obj.modifiers.new("bevel", "BEVEL")
         mod.width = bevel
-        mod.segments = 1
+        mod.segments = 1 if DETAIL < 2 else 2
         mod.limit_method = "ANGLE"
     PARTS.append(obj)
     return obj
@@ -66,6 +78,8 @@ def box(sx, sy, sz, loc, m, bevel=0.012, rot=(0, 0, 0)):
 
 
 def cyl(r, d, loc, m, verts=8, bevel=0.01, r2=None, rot=(0, 0, 0)):
+    if verts > 4:
+        verts = max(verts, 10) if DETAIL < 2 else max(verts * 2, 20)
     if r2 is None:
         bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=d, location=loc, rotation=rot)
     else:
@@ -74,6 +88,8 @@ def cyl(r, d, loc, m, verts=8, bevel=0.01, r2=None, rot=(0, 0, 0)):
 
 
 def sphere(r, loc, m, seg=8, rings=6, scale=(1, 1, 1), bevel=0.0):
+    if DETAIL >= 2:
+        seg, rings = max(seg * 2, 16), max(rings * 2, 10)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings, radius=r, location=loc)
     o = bpy.context.object
     o.scale = scale
@@ -82,7 +98,7 @@ def sphere(r, loc, m, seg=8, rings=6, scale=(1, 1, 1), bevel=0.0):
 
 
 def ico(r, loc, m, sub=1, scale=(1, 1, 1)):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=sub, radius=r, location=loc)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=sub + (2 if DETAIL >= 2 else 1), radius=r, location=loc)
     o = bpy.context.object
     o.scale = scale
     bpy.ops.object.transform_apply(scale=True)
@@ -112,22 +128,29 @@ def poly(points, height, loc, m, bevel=0.0, rot=(0, 0, 0)):
 
 
 def hull(length, width, depth, loc, m, sections=7, sheer=0.12):
-    """A boat hull along Y: pointed bow (+Y) and stern (-Y), a raised sheer line at both ends, an open deck closed by a flat top."""
+    """A boat hull along Y: pointed bow (+Y) and stern (-Y), a round bilge, a raised sheer line at both ends, an open deck closed by a flat top."""
     mesh = bpy.data.meshes.new("hull")
     bm = bmesh.new()
+    if DETAIL >= 2:
+        sections = sections * 3 - 2
+    across = 9 if DETAIL >= 2 else 5
     rings = []
     for i in range(sections):
         t = i / (sections - 1)
         y = (t - 0.5) * length
         k = math.sin(math.pi * t) ** 0.6
         w = max(width / 2 * k, 0.004)
-        lift = sheer * (2 * t - 1) ** 2
-        top = depth + lift
-        rings.append([bm.verts.new(v) for v in [(-w, y, top), (-w * 0.75, y, depth * 0.35), (0, y, 0.02 * (1 - k)), (w * 0.75, y, depth * 0.35), (w, y, top)]])
+        top = depth + sheer * (2 * t - 1) ** 2
+        keel = 0.02 * (1 - k)
+        ring = []
+        for j in range(across):
+            phi = math.pi * (1 - j / (across - 1))
+            ring.append(bm.verts.new((w * math.cos(phi) * (0.82 + 0.18 * abs(math.cos(phi))), y, top - (top - keel) * math.sin(phi) ** 0.75)))
+        rings.append(ring)
     for a, b in zip(rings, rings[1:]):
-        for j in range(4):
+        for j in range(across - 1):
             bm.faces.new([a[j], b[j], b[j + 1], a[j + 1]])
-        bm.faces.new([a[4], b[4], b[0], a[0]])
+        bm.faces.new([a[-1], b[-1], b[0], a[0]])
     bm.faces.new(rings[0])
     bm.faces.new(list(reversed(rings[-1])))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -137,6 +160,178 @@ def hull(length, width, depth, loc, m, sections=7, sheer=0.12):
     bpy.context.collection.objects.link(o)
     o.location = loc
     return _add(o, m, 0.0)
+
+
+def sail(width, height, loc, m, belly=0.07, u0=0.0, u1=1.0, taper=0.08, thick=0.014):
+    """A square sail hanging in the XZ plane from `loc` (the middle of its foot), bellying toward +Y. `u0`..`u1` cuts a vertical strip of it (stripes)."""
+    x0, y0, z0 = loc
+    cols, rows_n = 8, 6
+    rows = []
+    for j in range(rows_n + 1):
+        v = j / rows_n
+        row = []
+        for i in range(cols + 1):
+            u = u0 + (u1 - u0) * i / cols
+            w = width * (1 + taper * v)
+            row.append((x0 + (u - 0.5) * w, y0 + belly * math.sin(math.pi * u) ** 0.8 * math.sin(math.pi * (0.15 + 0.7 * v)), z0 + v * height))
+        rows.append(row)
+    return sheet(rows, m, thick)
+
+
+def lathe(profile, loc, m, segs=28, scale=(1, 1, 1), rot=(0, 0, 0)):
+    """Revolve a profile of (radius, z) points, bottom to top, about Z. A radius of 0 closes that end to a point; otherwise the end is capped flat."""
+    if DETAIL < 2:
+        segs = max(10, segs // 2)
+    mesh = bpy.data.meshes.new("lathe")
+    bm = bmesh.new()
+    rings = []
+    for r, z in profile:
+        if r <= 1e-6:
+            rings.append([bm.verts.new((0, 0, z))])
+        else:
+            rings.append([bm.verts.new((r * math.cos(2 * math.pi * i / segs), r * math.sin(2 * math.pi * i / segs), z)) for i in range(segs)])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(segs):
+            j = (i + 1) % segs
+            if len(a) == 1 and len(b) == 1:
+                continue
+            if len(a) == 1:
+                bm.faces.new([a[0], b[j], b[i]])
+            elif len(b) == 1:
+                bm.faces.new([a[i], a[j], b[0]])
+            else:
+                bm.faces.new([a[i], a[j], b[j], b[i]])
+    if len(rings[0]) > 1:
+        bm.faces.new(list(reversed(rings[0])))
+    if len(rings[-1]) > 1:
+        bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new("lathe", mesh)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    o.rotation_euler = rot
+    o.scale = scale
+    return _add(o, m, 0.0)
+
+
+def limb(a, b, ra, rb, m, segs=16):
+    """A tapered capsule from point a (radius ra) to point b (radius rb): arms, legs, handles, sausages of all kinds."""
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    length = d.length
+    steps = 4 if DETAIL >= 2 else 2
+    prof = [(0.0, -ra)]
+    for i in range(1, steps + 1):
+        t = math.pi / 2 * i / steps
+        prof.append((ra * math.sin(t), -ra * math.cos(t)))
+    for i in range(steps, -1, -1):
+        t = math.pi / 2 * i / steps
+        prof.append((rb * math.sin(t), length + rb * math.cos(t)))
+    o = lathe(prof, tuple(a), m, segs)
+    o.rotation_mode = "QUATERNION"
+    o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    return o
+
+
+def torus(R, r, loc, m, rot=(0, 0, 0), seg=24, ring=8, scale=(1, 1, 1)):
+    if DETAIL < 2:
+        seg, ring = 12, 5
+    bpy.ops.mesh.primitive_torus_add(major_segments=seg, minor_segments=ring, major_radius=R, minor_radius=r, location=loc, rotation=rot)
+    o = bpy.context.object
+    o.scale = scale
+    return _add(o, m, 0.0)
+
+
+def arch(width, height, depth, loc, m, rot=(0, 0, 0), bevel=0.004):
+    """A round-headed door or window: `width` x `height` in XZ (the top is a half circle), `depth` thick along Y, centred on its base."""
+    r = width / 2
+    n = 8 if DETAIL >= 2 else 4
+    pts = [(-r, 0), (r, 0)] + [(r * math.cos(math.pi * i / n), height - r + r * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    mesh = bpy.data.meshes.new("arch")
+    bm = bmesh.new()
+    front = [bm.verts.new((x, -depth / 2, z)) for x, z in pts]
+    back = [bm.verts.new((x, depth / 2, z)) for x, z in pts]
+    bm.faces.new(front)
+    bm.faces.new(list(reversed(back)))
+    k = len(pts)
+    for i in range(k):
+        j = (i + 1) % k
+        bm.faces.new([front[j], front[i], back[i], back[j]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new("arch", mesh)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    o.rotation_euler = rot
+    return _add(o, m, bevel)
+
+
+def sheet(rows, m, thick=0.012, closed=False):
+    """A thin skin through a grid of 3D points (`rows` of equal length): flags, capes, sails. Thickness is added on both sides."""
+    mesh = bpy.data.meshes.new("sheet")
+    bm = bmesh.new()
+    grid = [[bm.verts.new(p) for p in row] for row in rows]
+    for ra, rb in zip(grid, grid[1:]):
+        n = len(ra)
+        for i in range(n if closed else n - 1):
+            j = (i + 1) % n
+            bm.faces.new([ra[i], ra[j], rb[j], rb[i]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new("sheet", mesh)
+    bpy.context.collection.objects.link(o)
+    mod = o.modifiers.new("solid", "SOLIDIFY")
+    mod.thickness = thick
+    mod.offset = 0
+    return _add(o, m, 0.0)
+
+
+def flag(length, height, loc, m, tails=True, waves=1.3, amp=0.035, thick=0.012, cols=10):
+    """A banner flying toward +X from a pole at `loc` (its top hoist corner), rippling in Y; swallow-tailed unless tails=False."""
+    x0, y0, z0 = loc
+    top, mid, bot = [], [], []
+    for i in range(cols + 1):
+        t = i / cols
+        x = x0 + t * length
+        y = y0 + amp * t * math.sin(t * waves * 2 * math.pi)
+        droop = 0.12 * height * t * t
+        notch = height * 0.28 * max(0.0, (t - 0.72) / 0.28) if tails else 0.0
+        top.append((x, y, z0 - droop))
+        mid.append((x - notch * 1.6, y, z0 - height / 2 - droop))
+        bot.append((x, y, z0 - height - droop))
+    return sheet([top, mid, bot], m, thick)
+
+
+def pose(objs, pivot, rot=(0, 0, 0), move=(0, 0, 0)):
+    """Turn a sub-assembly (a sword, a shield) about `pivot` by an XYZ euler, then shift it by `move`."""
+    from mathutils import Euler, Matrix
+
+    turn = Matrix.Translation(Vector(pivot) + Vector(move)) @ Euler(rot, "XYZ").to_matrix().to_4x4() @ Matrix.Translation(-Vector(pivot))
+    bpy.context.view_layer.update()
+    for o in objs:
+        o.matrix_world = turn @ o.matrix_world
+    bpy.context.view_layer.update()
+    return objs
+
+
+def cut(o, cutter):
+    """Boolean difference: carve `cutter` out of `o` (the cutter is consumed)."""
+    for part in (o, cutter):
+        bpy.context.view_layer.objects.active = part
+        for mod in list(part.modifiers):
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.context.view_layer.objects.active = o
+    mod = o.modifiers.new("cut", "BOOLEAN")
+    mod.operation = "DIFFERENCE"
+    mod.object = cutter
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    PARTS.remove(cutter)
+    bpy.data.objects.remove(cutter)
+    return o
 
 
 def clip_below(o, z=0.0):
@@ -173,25 +368,47 @@ def prism(width, depth, height, loc, m, bevel=0.0, rot=(0, 0, 0)):
     return _add(o, m, bevel)
 
 
-def gable_house(cx, cy, z0, W, D, H, RH, wall, roof, timber, glow=None, door=None, beams=True, overhang=0.08, thick=0.05):
-    """A box house with its ridge along X: walls, gable ends, two roof slabs and a ridge beam."""
+def window(cx, cy, cz, w, h, glow, frame, face="front", depth=0.02):
+    """A lit window with a timber frame and a cross of glazing bars, on a wall facing -Y ("front") or +X ("side")."""
+    if face == "front":
+        box(w + 0.035, depth, h + 0.035, (cx, cy, cz), frame, 0.004)
+        box(w, depth, h, (cx, cy - 0.006, cz), glow, 0.003)
+        box(0.012, depth, h, (cx, cy - 0.01, cz), frame, 0.0)
+        box(w, depth, 0.012, (cx, cy - 0.01, cz), frame, 0.0)
+    else:
+        box(depth, w + 0.035, h + 0.035, (cx, cy, cz), frame, 0.004)
+        box(depth, w, h, (cx + 0.006, cy, cz), glow, 0.003)
+        box(depth, 0.012, h, (cx + 0.01, cy, cz), frame, 0.0)
+        box(depth, w, 0.012, (cx + 0.01, cy, cz), frame, 0.0)
+
+
+def gable_house(cx, cy, z0, W, D, H, RH, wall, roof, timber, glow=None, door=None, beams=True, overhang=0.08, thick=0.045, courses=3):
+    """A box house with its ridge along X: walls, gable ends, a roof of overlapping shingle courses and a ridge beam."""
     box(W, D, H, (cx, cy, z0 + H / 2), wall, 0.01)
     if beams:
         for x in (-W / 2, W / 2):
             for y in (-D / 2, D / 2):
-                box(0.045, 0.045, H + 0.01, (cx + x, cy + y, z0 + H / 2), timber, 0.005)
+                box(0.045, 0.045, H + 0.01, (cx + x, cy + y, z0 + H / 2), timber, 0.006)
         for y in (-D / 2, D / 2):
-            box(W + 0.03, 0.04, 0.04, (cx, cy + y, z0 + H), timber, 0.005)
+            box(W + 0.03, 0.04, 0.04, (cx, cy + y, z0 + H), timber, 0.006)
+            box(W + 0.03, 0.035, 0.035, (cx, cy + y, z0 + 0.02), timber, 0.006)
     prism(D, W, RH, (cx, cy, z0 + H), wall, 0.0, (0, 0, math.pi / 2))
     slope = math.atan2(RH, D / 2)
     L = math.hypot(RH, D / 2) + overhang
     for s in (-1, 1):
-        box(W + 2 * overhang, L, thick, (cx, cy + s * (D / 4 + overhang * 0.35), z0 + H + RH / 2 + thick * 0.2), roof, 0.012, (-s * slope, 0, 0))
-    box(W + 2 * overhang + 0.03, 0.055, 0.055, (cx, cy, z0 + H + RH + thick * 0.4), timber, 0.008)
+        for i in range(courses):
+            along = L * (i + 0.5) / courses
+            lift = thick * 0.35 + 0.013 * (courses - 1 - i)
+            y = cy + s * (along * math.cos(slope) + lift * math.sin(slope))
+            z = z0 + H + RH - along * math.sin(slope) + lift * math.cos(slope)
+            box(W + 2 * overhang - 0.012 * i, L / courses + 0.03, thick, (cx, y, z), roof, 0.01, (-s * slope, 0, 0))
+    box(W + 2 * overhang + 0.03, 0.06, 0.06, (cx, cy, z0 + H + RH + thick * 0.55), timber, 0.012)
     if door is not None:
-        box(0.11, 0.03, 0.18, (cx - W * 0.2, cy - D / 2 - 0.01, z0 + 0.09), door, 0.006)
+        arch(0.13, 0.21, 0.03, (cx - W * 0.2, cy - D / 2 - 0.006, z0), timber, bevel=0.004)
+        arch(0.1, 0.19, 0.03, (cx - W * 0.2, cy - D / 2 - 0.014, z0), door, bevel=0.004)
+        sphere(0.009, (cx - W * 0.2 + 0.028, cy - D / 2 - 0.032, z0 + 0.09), mat("gold", "#e0b43a", 0.4), 6, 4)
     if glow is not None:
-        box(0.09, 0.02, 0.08, (cx + W * 0.22, cy - D / 2 - 0.012, z0 + H * 0.58), glow, 0.004)
+        window(cx + W * 0.22, cy - D / 2 - 0.008, z0 + H * 0.58, 0.1, 0.09, glow, timber)
 
 
 def export(name, pivot="centre", out=None):
@@ -208,8 +425,22 @@ def export(name, pivot="centre", out=None):
     piece = bpy.context.object
     piece.name = name
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    for p in piece.data.polygons:
-        p.use_smooth = False
+    # Smooth shading with crisp edges: faces that meet at more than SMOOTH_ANGLE keep a hard edge.
+    bm = bmesh.new()
+    bm.from_mesh(piece.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    for f in bm.faces:
+        f.smooth = True
+    for e in bm.edges:
+        e.smooth = len(e.link_faces) == 2 and e.calc_face_angle(0.0) < SMOOTH_ANGLE
+    bm.to_mesh(piece.data)
+    bm.free()
+    # Weighted normals keep the big flat faces flat and let the bevels carry the rounding.
+    bpy.context.view_layer.objects.active = piece
+    mod = piece.modifiers.new("wn", "WEIGHTED_NORMAL")
+    mod.keep_sharp = True
+    mod.weight = 100
+    bpy.ops.object.modifier_apply(modifier=mod.name)
     # Centre-pivoted like the Meshy exports; the game lifts every piece by its own min Y.
     xs = [v.co.x for v in piece.data.vertices]
     ys = [v.co.y for v in piece.data.vertices]
@@ -221,7 +452,7 @@ def export(name, pivot="centre", out=None):
         v.co.y -= dy
         v.co.z -= dz
     out = out or sys.argv[sys.argv.index("--") + 1]
-    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_apply=True, export_normals=False, export_texcoords=False)
+    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_apply=True, export_normals=True, export_texcoords=False)
     tris = sum(len(p.vertices) - 2 for p in piece.data.polygons)
     print(f"[models] {name}: {tris} triangles -> {out}")
 
@@ -233,8 +464,9 @@ def palette():
         "plaster": mat("plaster", "#efe3c8"),
         "timber": mat("timber", "#5e3f27"),
         "wood": mat("wood", "#8b6a45"),
-        "stone": mat("stone", "#a19d93"),
-        "stone_dark": mat("stone_dark", "#7c7870"),
+        "stone": mat("stone", "#b3b4b3"),
+        "stone_dark": mat("stone_dark", "#8a8c8e"),
+        "stone_light": mat("stone_light", "#cfd0ce"),
         "door": mat("door", "#4a2f1c"),
         "glow": mat("glow", "#ffc96b", 0.5, 3.0),
         "pole": mat("pole", "#3b2a1e"),
@@ -244,4 +476,8 @@ def palette():
         "skin": mat("skin", "#d9a77c"),
         "black": mat("black", "#1d1b1a", 0.8),
         "gold": mat("gold", "#e0b43a", 0.4),
+        "steel_dark": mat("steel_dark", "#7f858f", 0.5),
+        "leather": mat("leather", "#6b4a2e", 0.8),
+        "grass": mat("grass", "#7da552", 0.95),
+        "slate": mat("slate", "#56606e", 0.7),
     }

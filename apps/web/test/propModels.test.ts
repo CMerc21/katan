@@ -20,11 +20,14 @@ describe("Blender-built scenery (tools/models/props.py)", () => {
     }
   });
 
-  it.each(MODELLED_PROPS)("%s bakes into a coloured, flat-shaded geometry standing on y = 0 inside its tile", async (kind) => {
+  it.each(MODELLED_PROPS)("%s bakes into a coloured geometry with its exported normals, standing on y = 0 inside its tile", async (kind) => {
     const model = preparePropModel(await parse(kind));
     const g = model.lit;
     expect(g.index).toBeNull();
     expect(g.getAttribute("color").count).toBe(g.getAttribute("position").count);
+    const n = g.getAttribute("normal");
+    expect(n.count).toBe(g.getAttribute("position").count);
+    for (let i = 0; i < n.count; i += 53) expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeCloseTo(1, 3);
     g.computeBoundingBox();
     const box = g.boundingBox!;
     expect(box.min.y).toBeGreaterThan(-0.005);

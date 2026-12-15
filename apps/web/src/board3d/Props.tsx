@@ -220,17 +220,19 @@ function PropKindMesh({ kind, items, idle, shadows }: { kind: PropKind; items: P
   // The Blender-built model (propModels.ts) once it has loaded; the procedural geometry until then.
   const model = usePropModel(kind);
   const geometry = model?.lit ?? procedural;
+  const smooth = model !== null;
   const material = useMemo(
     () =>
       withAmbient(new THREE.MeshStandardMaterial({
         vertexColors: true,
-        flatShading: true,
+        // A Blender-built prop shades with its exported normals; the procedural stand-in is faceted.
+        flatShading: !smooth,
         roughness: kind === "goldNugget" || kind === "silverNugget" || kind === "coin" ? 0.45 : 0.9,
         metalness: kind === "goldNugget" || kind === "silverNugget" || kind === "coin" ? 0.5 : 0,
         emissive: new THREE.Color(kind === "goldNugget" ? P.GOLD : "#000000"),
         emissiveIntensity: kind === "goldNugget" ? 0.2 : 0,
       }), { sway: SWAY[kind] ?? 0 }),
-    [kind],
+    [kind, smooth],
   );
   const dummy = useMemo(() => new THREE.Object3D(), []);
 

@@ -32,7 +32,9 @@
  * with `player` takes the caller's `color`, `glow*` parts are lit windows
  * drawn unlit past 1.0 so the bloom catches them, and every other part keeps
  * the colour baked into the GLB (plaster, timber, stone). The pieces come out
- * multi-coloured by construction rather than by guessing at heights.
+ * multi-coloured by construction rather than by guessing at heights. These
+ * pieces also keep the normals they were exported with: rounded forms shade
+ * smoothly, and the edges the build marked sharp stay crisp.
  *
  * A failed fetch or parse rejects; `usePiece` turns that into `null` so the
  * caller can keep the procedural figure as a fallback.
@@ -44,7 +46,7 @@ import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { EDGE_LENGTH } from "./layout3d";
 import { withAmbient } from "./ambient";
 
-export type PieceName = "robber" | "settlement" | "city" | "road" | "metropolis" | "metropolis_walled" | "city_walled" | "ship" | "barbarian_ship" | "pirate" | "merchant" | "knight_1" | "knight_2" | "knight_3" | "port_sign";
+export type PieceName = "robber" | "settlement" | "city" | "road" | "metropolis" | "metropolis_walled" | "city_walled" | "ship" | "barbarian_ship" | "pirate" | "merchant" | "knight_1" | "knight_2" | "knight_3" | "knight_4" | "palisade" | "port_sign";
 
 /** Y thresholds in the raw model's local space (before scaling). */
 export interface PieceZones {
@@ -82,7 +84,7 @@ const FIGURE_SCALE = 2;
  * walled models share one footprint so the wall ring reads the same size on a
  * walled city and a walled metropolis.
  */
-export const CITY_HEIGHT = 0.31 * FIGURE_SCALE;
+export const CITY_HEIGHT = 0.76;
 export const WALL_FOOTPRINT = 0.72;
 const GREY = "#8a8f99";
 const WOOD = "#8b6a45";
@@ -92,35 +94,44 @@ const DARK_RED = "#7a2a2a";
 /** Neutral colours the figures pass as `neutral` / `color`, kept next to the zones they colour. */
 export const PIECE_COLORS = { grey: GREY, wood: WOOD, nearBlack: NEAR_BLACK, darkRed: DARK_RED, merchant: "#c9b58a" } as const;
 
+/** World height of each knight level's model, tip of the spear or banner included. */
+const KNIGHT_HEIGHTS = [0.49, 0.45, 0.49, 0.71] as const;
+
 export const PIECES: Record<PieceName, PieceConfig> = {
   // Every piece is Blender-built from a script in tools/models/ and carries named parts (see the header).
   // Hooded and cloaked, pale eyes in the shadow of the hood (tools/models/robber.py).
-  robber: { zones: null, parts: true, fit: { height: 0.28 * FIGURE_SCALE } },
-  // Timber-framed cottage: roof and plinth in the player's colour.
+  robber: { zones: null, parts: true, fit: { height: 0.5 } },
+  // Timber-framed cottage with a shingled gable roof: roof and plinth in the player's colour.
   settlement: { zones: null, parts: true, fit: { height: 0.2 * FIGURE_SCALE } },
-  // Keep, turret, hall and banner: roofs, banner and plinth in the player's colour.
-  city: { zones: null, parts: true, fit: { height: CITY_HEIGHT } },
+  // A small stone castle, so it cannot be mistaken for the cottage: a keep under a steep roof, two round towers with
+  // pointed roofs, a gatehouse and a banner. Roofs, banner and plinth in the player's colour; wider than a settlement.
+  city: { zones: null, parts: true, fit: { width: 0.56, height: CITY_HEIGHT, length: 0.56 } },
   // A plank causeway: boards in the player's colour on timber runners. 0.78 long, 0.15 wide, 0.075 thick, stopping short of the vertices.
   road: { zones: null, parts: true, fit: { width: 0.15 * EDGE_LENGTH, height: 0.075 * EDGE_LENGTH, length: 0.78 * EDGE_LENGTH } },
   // Replaces the city at a metropolis vertex: taller than the plain city (CITY_HEIGHT), with a gilt crown round its spire.
-  metropolis: { zones: null, parts: true, fit: { width: 0.62, height: 0.78, length: 0.62 } },
+  metropolis: { zones: null, parts: true, fit: { width: 0.66, height: 0.82, length: 0.66 } },
   // Replaces the city when the vertex has a wall: the wall ring makes it wider (WALL_FOOTPRINT) and it stands taller than the plain city.
-  city_walled: { zones: null, parts: true, fit: { width: WALL_FOOTPRINT, height: 0.68, length: WALL_FOOTPRINT } },
+  city_walled: { zones: null, parts: true, fit: { width: WALL_FOOTPRINT, height: 0.81, length: WALL_FOOTPRINT } },
   // A metropolis that also has a wall: the same wall footprint as `city_walled`, the tallest piece on the board.
-  metropolis_walled: { zones: null, parts: true, fit: { width: WALL_FOOTPRINT, height: 0.84, length: WALL_FOOTPRINT } },
+  metropolis_walled: { zones: null, parts: true, fit: { width: WALL_FOOTPRINT, height: 0.89, length: WALL_FOOTPRINT } },
   // A cog on a sea edge, length on Z: the sail and pennant take the player's colour, the hull is `neutral` (wood, or black for a pirate ship).
   ship: { zones: null, parts: true, fit: { width: 0.26, height: 0.6, length: 0.76 } },
   // The fleet's longship on the table track, length on Z: striped dark red sail, shields along the rails.
   barbarian_ship: { zones: null, parts: true, fit: { width: 0.3, height: 0.5, length: 0.65 } },
   // A black-hulled ship with a dark red sail at the sea hex centre, length on Z along the hex's flat sides.
   pirate: { zones: null, parts: true, fit: { width: 0.3, height: 0.6, length: 0.62 } },
-  // Hex centre like the robber: tan coat, green hat and plinth (the `player` parts take the caller's colour).
-  merchant: { zones: null, parts: true, fit: { height: 0.4 } },
-  // Vertex pieces; the level is which model loads. Shield, tabard and plinth in the player's colour, steel armour;
-  // level 2 adds a plume and cape, level 3 a gilt crown and a pennant. A knight stands at least as tall as a settlement.
-  knight_1: { zones: null, parts: true, fit: { height: 0.42 } },
-  knight_2: { zones: null, parts: true, fit: { height: 0.46 } },
-  knight_3: { zones: null, parts: true, fit: { height: 0.5 } },
+  // Hex centre like the robber: a stout trader with a lantern on a staff; hat, bedroll and plinth (the `player` parts) take the caller's colour.
+  merchant: { zones: null, parts: true, fit: { height: 0.46 } },
+  // Vertex pieces; the level is which model loads. Surcoat, shield and plinth in the player's colour, steel armour:
+  // 1 a footman with a spear and a round shield, 2 a closed helm with a plume and a sword, 3 a crowned helm and a cape,
+  // 4 the Champion (Banner & Blade), gilded and winged with a banner on his back. The heights are the models' own
+  // (spear and banner included) at KNIGHT_SCALE, so the bodies grow a little with each level.
+  knight_1: { zones: null, parts: true, fit: { height: KNIGHT_HEIGHTS[0] } },
+  knight_2: { zones: null, parts: true, fit: { height: KNIGHT_HEIGHTS[1] } },
+  knight_3: { zones: null, parts: true, fit: { height: KNIGHT_HEIGHTS[2] } },
+  knight_4: { zones: null, parts: true, fit: { height: KNIGHT_HEIGHTS[3] } },
+  // Banner & Blade: a wall of stakes across a road. Its width is X, and Z runs along the edge like a road's length.
+  palisade: { zones: null, parts: true, fit: { height: 0.36 } },
   // At each port's edge midpoint on the sea side, its board (the model's +Z) facing the land hex.
   port_sign: { zones: null, parts: true, fit: { height: 0.4 } },
 };
@@ -154,6 +165,8 @@ export interface PieceMaterialOptions {
   metalness?: number;
   /** Translucent placement preview, as `Mat`'s `ghost`. */
   ghost?: boolean;
+  /** Shade with the geometry's own normals instead of flat faces; `parts` pieces set it themselves. */
+  smooth?: boolean;
   /** `parts` pieces: darken the baked parts too (an inactive knight); the caller dims `color` itself. */
   dim?: boolean;
 }
@@ -271,7 +284,7 @@ export const isNeutralPart = (name: string) => name.startsWith("neutral");
  */
 export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
   gltf.scene.updateMatrixWorld(true);
-  const chunks = new Map<string, { color: string; arrays: Float32Array[] }>();
+  const chunks = new Map<string, { color: string; positions: Float32Array[]; normals: Float32Array[] }>();
   gltf.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -280,28 +293,34 @@ export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
     let g = mesh.geometry.clone();
     g.applyMatrix4(mesh.matrixWorld);
     if (g.index) g = g.toNonIndexed();
-    const chunk = chunks.get(name) ?? { color: `#${material?.color?.getHexString() ?? "808080"}`, arrays: [] };
-    chunk.arrays.push(Float32Array.from(g.getAttribute("position").array as ArrayLike<number>));
+    // The Blender build exports smooth normals with its sharp edges already split; a file without any falls back to flat ones.
+    if (!g.getAttribute("normal")) g.computeVertexNormals();
+    const chunk = chunks.get(name) ?? { color: `#${material?.color?.getHexString() ?? "808080"}`, positions: [], normals: [] };
+    chunk.positions.push(Float32Array.from(g.getAttribute("position").array as ArrayLike<number>));
+    chunk.normals.push(Float32Array.from(g.getAttribute("normal").array as ArrayLike<number>));
     chunks.set(name, chunk);
     g.dispose();
   });
   if (chunks.size === 0) throw new Error("GLB has no mesh");
-  const total = [...chunks.values()].reduce((n, c) => n + c.arrays.reduce((m, a) => m + a.length, 0), 0);
-  const out = new Float32Array(total);
+  const total = [...chunks.values()].reduce((n, c) => n + c.positions.reduce((m, a) => m + a.length, 0), 0);
+  const position = new Float32Array(total);
+  const normal = new Float32Array(total);
   const result = new THREE.BufferGeometry();
   const parts: PiecePart[] = [];
   let cursor = 0;
   for (const [name, chunk] of chunks) {
     const start = cursor / 3;
-    for (const a of chunk.arrays) {
-      out.set(a, cursor);
+    chunk.positions.forEach((a, i) => {
+      position.set(a, cursor);
+      normal.set(chunk.normals[i]!, cursor);
       cursor += a.length;
-    }
+    });
     result.addGroup(start, cursor / 3 - start, parts.length);
     parts.push({ name, color: chunk.color });
   }
-  result.setAttribute("position", new THREE.BufferAttribute(out, 3));
-  result.computeVertexNormals();
+  result.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  result.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  result.normalizeNormals();
   result.computeBoundingBox();
   result.userData.parts = parts;
   return result;
@@ -357,15 +376,16 @@ export function loadPieceGeometry(name: PieceName): Promise<THREE.BufferGeometry
   return pending;
 }
 
-export function pieceMaterial({ color, roughness = 0.8, metalness = 0, ghost = false }: PieceMaterialOptions): THREE.MeshStandardMaterial {
-  return withAmbient(new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost }));
+export function pieceMaterial({ color, roughness = 0.8, metalness = 0, ghost = false, smooth = false }: PieceMaterialOptions): THREE.MeshStandardMaterial {
+  return withAmbient(new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: !smooth, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost }));
 }
 
 /** Pushes lit windows past 1.0 in linear space so the bloom catches them and nothing else (as the props' `GLOW_GAIN`). */
 export const PIECE_GLOW_GAIN = 2.5;
 
 /** The materials for a `parts` piece, one per draw group: the owner's colour, a lit window, or the baked colour. */
-export function partMaterials(parts: readonly PiecePart[], options: PieceMaterialOptions): THREE.Material[] {
+export function partMaterials(parts: readonly PiecePart[], base: PieceMaterialOptions): THREE.Material[] {
+  const options = { ...base, smooth: true };
   return parts.map((part) => {
     if (isPlayerPart(part.name)) return pieceMaterial(options);
     if (isGlowPart(part.name)) {
