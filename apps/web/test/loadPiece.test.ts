@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { GEOMETRY } from "@katan/engine";
-import { CAP_NY, CITY_HEIGHT, PIECES, PIECE_COLORS, ROOF_NY, WALL_FOOTPRINT, ZONE_BASE, ZONE_CAP, ZONE_MIDDLE, ZONE_ROOF, ZONE_TOP, assemblePiece, axisRotationY, dimColor, disposePiece, parsePiece, pieceFit, pieceMaterial, pieceMaterials, prepareGeometry, zoneCount, zoneOf, isGlowPart, isPlayerPart, type PieceName, type PiecePart } from "@/board3d/loadPiece";
+import { CAP_NY, CITY_HEIGHT, PIECES, PIECE_COLORS, ROOF_NY, WALL_FOOTPRINT, ZONE_BASE, ZONE_CAP, ZONE_MIDDLE, ZONE_ROOF, ZONE_TOP, assemblePiece, axisRotationY, dimColor, disposePiece, parsePiece, pieceFit, pieceMaterial, pieceMaterials, prepareGeometry, zoneCount, zoneOf, isGlowPart, isPlayerPart, type PieceConfig, type PieceName, type PiecePart } from "@/board3d/loadPiece";
 import { EDGE_LENGTH, HEX_RADIUS, edgeWorld } from "@/board3d/layout3d";
 
 const MODELS = path.resolve(__dirname, "../public/models");
@@ -13,7 +13,6 @@ const glb = (name: PieceName): ArrayBuffer => {
 };
 const ALL = Object.keys(PIECES) as PieceName[];
 const ON_DISK = ALL.filter((n) => existsSync(path.join(MODELS, `${n}.glb`)));
-const ZONED = ON_DISK.filter((n) => PIECES[n].zones && !PIECES[n].fullPlayerColor);
 
 /** A centre-pivoted box like a Meshy export: raw extents (x, y, z), optionally shifted so min Y is `minY`. */
 function meshyBox(x: number, y: number, z: number, minY = -y / 2): THREE.BufferGeometry {
@@ -53,32 +52,25 @@ describe("piece config (world units, hex edge = 1)", () => {
     expect(dims("metropolis")).toEqual([0.62, 0.78, 0.62]);
     expect(dims("metropolis_walled")).toEqual([WALL_FOOTPRINT, 0.84, WALL_FOOTPRINT]);
     expect(dims("city_walled")).toEqual([WALL_FOOTPRINT, 0.68, WALL_FOOTPRINT]);
-    expect(dims("ship")).toEqual([0.26, 0.32, 0.76]);
-    expect(dims("barbarian_ship")).toEqual([0.3, 0.28, 0.65]);
-    expect(dims("pirate")).toEqual([0.42, 0.38, 0.38]);
-    expect(dims("merchant")).toEqual([0.36, 0.36, 0.36]);
-    expect(dims("knight_1")).toEqual([0.28, 0.4, 0.28]);
-    expect(dims("knight_2")).toEqual([0.31, 0.44, 0.31]);
-    expect(dims("knight_3")).toEqual([0.35, 0.48, 0.35]);
+    expect(dims("ship")).toEqual([0.26, 0.6, 0.76]);
+    expect(dims("barbarian_ship")).toEqual([0.3, 0.5, 0.65]);
+    expect(dims("pirate")).toEqual([0.3, 0.6, 0.62]);
+    expect(dims("merchant")).toEqual([0.4]);
+    expect(dims("knight_1")).toEqual([0.42]);
+    expect(dims("knight_2")).toEqual([0.46]);
+    expect(dims("knight_3")).toEqual([0.5]);
     // A knight is never shorter than a settlement: at 0.26 it was the smallest thing on the land.
     expect(PIECES.knight_1.fit.height).toBeGreaterThanOrEqual(PIECES.settlement.fit.height);
-    expect(dims("port_sign")).toEqual([0.3, 0.36, 0.28]);
+    expect(dims("port_sign")).toEqual([0.4]);
     expect(dims("road")).toEqual([0.15, 0.075, 0.78]);
   });
 
-  it("pins the zone thresholds and which pieces turn their length axis", () => {
-    expect(PIECES.metropolis.zones).toEqual({ baseMaxY: -0.42, topMinY: 0.38, detail: true });
-    expect(PIECES.metropolis_walled.zones).toEqual({ baseMaxY: -0.42, topMinY: 0.4, detail: true });
-    expect(PIECES.city_walled.zones).toEqual({ baseMaxY: -0.32, topMinY: 0.2, detail: true });
-    expect(PIECES.ship.zones).toEqual({ topMinY: 0.2 });
-    expect(PIECES.barbarian_ship.zones).toEqual({ topMinY: 0.24 });
-    expect(PIECES.pirate.zones).toEqual({ topMinY: 0.18 });
-    expect(PIECES.merchant.zones).toEqual({ baseMaxY: -0.39, topMinY: 0.3 });
-    expect(PIECES.knight_1.zones).toEqual({ baseMaxY: -0.42, topMinY: 0.1 });
-    expect(PIECES.knight_2.zones).toEqual({ baseMaxY: -0.33, topMinY: 0.22 });
-    expect(PIECES.knight_3.zones).toEqual({ baseMaxY: -0.38, topMinY: 0.19 });
-    expect(PIECES.port_sign.zones).toBeNull();
-    expect(ALL.filter((n) => PIECES[n].axis === "x")).toEqual(["ship", "barbarian_ship", "pirate"]);
+  it("every piece is Blender-built with named parts, and none turns its length axis (ships are modelled long on Z)", () => {
+    for (const name of ALL) {
+      expect(PIECES[name].parts).toBe(true);
+      expect(PIECES[name].zones).toBeNull();
+    }
+    expect(ALL.filter((n) => PIECES[n].axis === "x")).toEqual([]);
   });
 });
 
@@ -119,6 +111,10 @@ describe("city upgrades are larger than the plain city", () => {
     disposePiece(group);
   });
 });
+
+/** Zoned configs for the zone machinery, which no shipped piece uses any more (they all carry named parts). */
+const SAIL: PieceConfig = { zones: { topMinY: 0.2 }, axis: "x", fit: { width: 0.26, height: 0.32, length: 0.76 } };
+const BANDED: PieceConfig = { zones: { baseMaxY: -0.42, topMinY: 0.1 }, fit: { height: 0.4 } };
 
 describe("zones", () => {
   it("zoneOf classifies by the raw-space Y thresholds", () => {
@@ -161,12 +157,12 @@ describe("zones", () => {
   });
 
   it("a top-only zone (ship sail) has an empty base group and colours the sail, not the hull", () => {
-    const g = prepareGeometry(meshyBox(1, 0.9, 0.3, -0.455), PIECES.ship);
+    const g = prepareGeometry(meshyBox(1, 0.9, 0.3, -0.455), SAIL);
     expect(g.groups.map((gr) => gr.materialIndex)).toEqual([ZONE_BASE, ZONE_MIDDLE, ZONE_TOP]);
     expect(g.groups[ZONE_BASE]!.count).toBe(0);
     expect(g.groups[ZONE_MIDDLE]!.count).toBeGreaterThan(0);
     expect(g.groups[ZONE_TOP]!.count).toBeGreaterThan(0);
-    const mats = pieceMaterials(PIECES.ship, { color: "#ff0000", neutral: PIECE_COLORS.wood }) as THREE.MeshStandardMaterial[];
+    const mats = pieceMaterials(SAIL, { color: "#ff0000", neutral: PIECE_COLORS.wood }) as THREE.MeshStandardMaterial[];
     expect(mats[ZONE_TOP]!.color.getHexString()).toBe("ff0000");
     expect(mats[ZONE_MIDDLE]!.color.getHexString()).toBe(PIECE_COLORS.wood.slice(1));
   });
@@ -178,7 +174,7 @@ describe("zones", () => {
 });
 
 describe("fit and lift", () => {
-  it("lifts by the model's actual min Y, not an assumed -0.5 (merchant min Y -0.436)", () => {
+  it("lifts by the model's actual min Y, not an assumed -0.5", () => {
     const g = prepareGeometry(meshyBox(0.8, 0.9, 0.8, -0.436), PIECES.merchant);
     const { lift } = pieceFit(PIECES.merchant, g);
     expect(lift).toBeCloseTo(0.436, 6);
@@ -186,37 +182,27 @@ describe("fit and lift", () => {
     group.updateMatrixWorld(true);
     const world = new THREE.Box3().setFromObject(group);
     expect(world.min.y).toBeCloseTo(0, 6);
-    expect(world.max.y).toBeCloseTo(0.36, 6);
-    expect(world.max.x - world.min.x).toBeCloseTo(0.36, 6);
-    expect(world.max.z - world.min.z).toBeCloseTo(0.36, 6);
+    expect(world.max.y).toBeCloseTo(0.4, 6);
     disposePiece(group);
   });
 
   it("an axis-x model is turned so its raw X length presents on Z, then fitted per axis (ship 0.26 × 0.32 × 0.76)", () => {
     // Raw: long on X (1.0), 0.9 tall with the hull bottom at -0.455, 0.3 wide on Z.
-    const g = prepareGeometry(meshyBox(1, 0.9, 0.3, -0.455), PIECES.ship);
-    expect(axisRotationY(PIECES.ship)).toBeCloseTo(-Math.PI / 2, 9);
-    const { scale, lift } = pieceFit(PIECES.ship, g);
+    const g = prepareGeometry(meshyBox(1, 0.9, 0.3, -0.455), SAIL);
+    expect(axisRotationY(SAIL)).toBeCloseTo(-Math.PI / 2, 9);
+    const { scale, lift } = pieceFit(SAIL, g);
     expect(lift).toBeCloseTo(0.455, 6);
     expect(scale.z).toBeCloseTo(0.76 / 1, 6);
     expect(scale.x).toBeCloseTo(0.26 / 0.3, 6);
     expect(scale.y).toBeCloseTo(0.32 / 0.9, 6);
-    const group = assemblePiece("ship", g, { color: "#3060c0", neutral: PIECE_COLORS.wood });
-    group.updateMatrixWorld(true);
-    const world = new THREE.Box3().setFromObject(group);
-    expect(world.max.z - world.min.z).toBeCloseTo(0.76, 5);
-    expect(world.max.x - world.min.x).toBeCloseTo(0.26, 5);
-    expect(world.max.y - world.min.y).toBeCloseTo(0.32, 5);
-    expect(world.min.y).toBeCloseTo(0, 5);
-    disposePiece(group);
   });
 
-  it("the barbarian ship and pirate turn too, and the mesh's quarter turn is about Y", () => {
-    for (const name of ["barbarian_ship", "pirate"] as const) {
-      const g = prepareGeometry(meshyBox(1, 0.8, 0.4), PIECES[name]);
+  it("the ships are modelled long on Z and fitted per axis with no quarter turn", () => {
+    for (const name of ["ship", "barbarian_ship", "pirate"] as const) {
+      const g = prepareGeometry(meshyBox(0.4, 0.8, 1), PIECES[name]);
       const group = assemblePiece(name, g, { color: PIECE_COLORS.darkRed, neutral: PIECE_COLORS.nearBlack });
       const mesh = group.children[0] as THREE.Mesh;
-      expect(mesh.rotation.y).toBeCloseTo(-Math.PI / 2, 9);
+      expect(mesh.rotation.y).toBe(0);
       expect(mesh.rotation.x).toBe(0);
       group.updateMatrixWorld(true);
       const world = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
@@ -229,8 +215,8 @@ describe("fit and lift", () => {
     }
   });
 
-  it("height-only pieces scale uniformly to world height (settlement 0.40, city 0.62, robber 0.56)", () => {
-    const expected = { settlement: 0.2 * 2, city: 0.31 * 2, robber: 0.28 * 2 } as const;
+  it("height-only pieces scale uniformly to world height (settlement 0.40, city 0.62, robber 0.56, knights 0.42-0.50)", () => {
+    const expected = { settlement: 0.2 * 2, city: 0.31 * 2, robber: 0.28 * 2, knight_1: 0.42, knight_2: 0.46, knight_3: 0.5, merchant: 0.4, port_sign: 0.4 } as const;
     for (const name of Object.keys(expected) as (keyof typeof expected)[]) {
       const g = prepareGeometry(meshyBox(0.9, 1, 0.9), PIECES[name]);
       const { scale } = pieceFit(PIECES[name], g);
@@ -240,8 +226,8 @@ describe("fit and lift", () => {
     }
   });
 
-  it("knights and the walled city are fitted per axis to their world sizes", () => {
-    for (const name of ["knight_1", "knight_2", "knight_3", "metropolis", "city_walled", "port_sign"] as const) {
+  it("the city upgrades are fitted per axis to their world sizes", () => {
+    for (const name of ["metropolis", "city_walled", "metropolis_walled"] as const) {
       const g = prepareGeometry(meshyBox(0.7, 1, 0.6), PIECES[name]);
       const group = assemblePiece(name, g, { color: "#3060c0", neutral: PIECE_COLORS.grey });
       group.updateMatrixWorld(true);
@@ -259,7 +245,7 @@ describe("fit and lift", () => {
 
 describe("materials", () => {
   it("a zoned piece gets the player colour on base and top and the neutral in the middle", () => {
-    const mats = pieceMaterials(PIECES.knight_1, { color: "#3060c0", neutral: "#7a8798" }) as THREE.MeshStandardMaterial[];
+    const mats = pieceMaterials(BANDED, { color: "#3060c0", neutral: "#7a8798" }) as THREE.MeshStandardMaterial[];
     expect(mats).toHaveLength(3);
     expect(mats[ZONE_BASE]!.color.getHexString()).toBe("3060c0");
     expect(mats[ZONE_MIDDLE]!.color.getHexString()).toBe("7a8798");
@@ -267,16 +253,6 @@ describe("materials", () => {
     for (const m of mats) {
       expect(m.flatShading).toBe(true);
       expect(m.roughness).toBe(0.8);
-    }
-  });
-
-  it("the city upgrade models are detail pieces whose roof and cap default to the neutral", () => {
-    for (const name of ["city_walled", "metropolis", "metropolis_walled"] as const) {
-      expect(PIECES[name].zones?.detail).toBe(true);
-      const mats = pieceMaterials(PIECES[name], { color: "#3060c0", neutral: "#7a8798" }) as THREE.MeshStandardMaterial[];
-      expect(mats).toHaveLength(5);
-      expect(mats[ZONE_ROOF]!.color.getHexString()).toBe("7a8798");
-      expect(mats[ZONE_CAP]!.color.getHexString()).toBe("7a8798");
     }
   });
 
@@ -317,46 +293,6 @@ describe("GLB files in public/models", () => {
     expect(Math.abs(box.min.y + box.max.y)).toBeLessThan(0.1);
   });
 
-  it.each(ZONED)("%s is split into base / middle / top (and roof / cap) draw groups that honour the thresholds", async (name) => {
-    const g = await parsePiece(name, glb(name));
-    const zones = PIECES[name].zones!;
-    const pos = g.getAttribute("position");
-    const normal = g.getAttribute("normal");
-    expect(g.groups.map((gr) => gr.materialIndex)).toEqual(zones.detail ? [ZONE_BASE, ZONE_MIDDLE, ZONE_TOP, ZONE_ROOF, ZONE_CAP] : [ZONE_BASE, ZONE_MIDDLE, ZONE_TOP]);
-    expect(g.groups.reduce((sum, gr) => sum + gr.count, 0)).toBe(pos.count);
-    for (const gr of g.groups) {
-      for (let v = gr.start; v < gr.start + gr.count; v += 3) {
-        const y = (pos.getY(v) + pos.getY(v + 1) + pos.getY(v + 2)) / 3;
-        // The flat normal of the corner is the triangle's; the split used the same facing.
-        expect(zoneOf(y, zones, normal.getY(v))).toBe(gr.materialIndex);
-      }
-    }
-  });
-
-  it.each(["city_walled", "metropolis", "metropolis_walled"] as const)("%s has roofs and caps to colour", async (name) => {
-    const g = await parsePiece(name, glb(name));
-    const count = (zone: number) => g.groups.find((gr) => gr.materialIndex === zone)!.count;
-    expect(count(ZONE_ROOF)).toBeGreaterThan(0);
-    expect(count(ZONE_CAP)).toBeGreaterThan(0);
-    expect(count(ZONE_MIDDLE)).toBeGreaterThan(0);
-  });
-
-  it.each(ZONED)("%s puts real geometry in every zone it declares", async (name) => {
-    const g = await parsePiece(name, glb(name));
-    const zones = PIECES[name].zones!;
-    const count = (zone: number) => g.groups.find((gr) => gr.materialIndex === zone)!.count;
-    // A threshold that misses the model would leave a zone empty and drop the colour it carries.
-    expect(count(ZONE_MIDDLE)).toBeGreaterThan(0);
-    if (zones.baseMaxY !== undefined) expect(count(ZONE_BASE)).toBeGreaterThan(0);
-    else expect(count(ZONE_BASE)).toBe(0);
-    if (zones.topMinY !== undefined) expect(count(ZONE_TOP)).toBeGreaterThan(0);
-    else expect(count(ZONE_TOP)).toBe(0);
-    // Nor should a threshold swallow the whole piece. The share can be small and still be right:
-    // the cottage's walls are a thin band between a wide base disc and a big thatched roof (~14%).
-    const total = g.getAttribute("position").count;
-    expect(count(ZONE_MIDDLE) / total).toBeGreaterThan(0.05);
-  });
-
   it.each(ON_DISK)("%s assembles with its foot at y = 0 and the configured world size", async (name) => {
     const g = await parsePiece(name, glb(name));
     const group = assemblePiece(name, g, { color: "#1a1a1a", neutral: "#888888", castShadow: true });
@@ -387,11 +323,12 @@ describe("GLB files in public/models", () => {
     expect(pieceFit(PIECES.road, g).lift).toBeCloseTo((box.max.y - box.min.y) / 2, 2);
   });
 
-  it.each(["settlement", "city", "road"] as const)("%s carries named parts: the player's colour on its player parts, baked colours on the rest", async (name) => {
+  it.each(ON_DISK)("%s carries named parts: the player's colour on its player parts, baked colours on the rest", async (name) => {
     expect(PIECES[name].parts).toBe(true);
     const g = await parsePiece(name, glb(name));
     const parts = g.userData.parts as PiecePart[];
-    expect(parts.some((p) => isPlayerPart(p.name))).toBe(true);
+    // The robber, pirate, longship and harbour sign are nobody's: no part takes a player colour.
+    if (!["robber", "pirate", "barbarian_ship", "port_sign"].includes(name)) expect(parts.some((p) => isPlayerPart(p.name))).toBe(true);
     expect(parts.some((p) => !isPlayerPart(p.name) && !isGlowPart(p.name))).toBe(true);
     expect(g.groups).toHaveLength(parts.length);
     expect(g.groups.reduce((n, gr) => n + gr.count, 0)).toBe(g.getAttribute("position").count);

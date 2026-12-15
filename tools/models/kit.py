@@ -73,6 +73,72 @@ def cyl(r, d, loc, m, verts=8, bevel=0.01, r2=None, rot=(0, 0, 0)):
     return _add(bpy.context.object, m, bevel)
 
 
+def sphere(r, loc, m, seg=8, rings=6, scale=(1, 1, 1), bevel=0.0):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings, radius=r, location=loc)
+    o = bpy.context.object
+    o.scale = scale
+    bpy.ops.object.transform_apply(scale=True)
+    return _add(o, m, bevel)
+
+
+def ico(r, loc, m, sub=1, scale=(1, 1, 1)):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=sub, radius=r, location=loc)
+    o = bpy.context.object
+    o.scale = scale
+    bpy.ops.object.transform_apply(scale=True)
+    return _add(o, m, 0.0)
+
+
+def poly(points, height, loc, m, bevel=0.0, rot=(0, 0, 0)):
+    """Extrude a 2D outline (XY points) by `height` along Z."""
+    mesh = bpy.data.meshes.new("poly")
+    bm = bmesh.new()
+    bottom = [bm.verts.new((x, y, 0)) for x, y in points]
+    top = [bm.verts.new((x, y, height)) for x, y in points]
+    bm.faces.new(list(reversed(bottom)))
+    bm.faces.new(top)
+    n = len(points)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([bottom[i], bottom[j], top[j], top[i]])
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new("poly", mesh)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    o.rotation_euler = rot
+    return _add(o, m, bevel)
+
+
+def hull(length, width, depth, loc, m, sections=7, sheer=0.12):
+    """A boat hull along Y: pointed bow (+Y) and stern (-Y), a raised sheer line at both ends, an open deck closed by a flat top."""
+    mesh = bpy.data.meshes.new("hull")
+    bm = bmesh.new()
+    rings = []
+    for i in range(sections):
+        t = i / (sections - 1)
+        y = (t - 0.5) * length
+        k = math.sin(math.pi * t) ** 0.6
+        w = max(width / 2 * k, 0.004)
+        lift = sheer * (2 * t - 1) ** 2
+        top = depth + lift
+        rings.append([bm.verts.new(v) for v in [(-w, y, top), (-w * 0.75, y, depth * 0.35), (0, y, 0.02 * (1 - k)), (w * 0.75, y, depth * 0.35), (w, y, top)]])
+    for a, b in zip(rings, rings[1:]):
+        for j in range(4):
+            bm.faces.new([a[j], b[j], b[j + 1], a[j + 1]])
+        bm.faces.new([a[4], b[4], b[0], a[0]])
+    bm.faces.new(rings[0])
+    bm.faces.new(list(reversed(rings[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new("hull", mesh)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    return _add(o, m, 0.0)
+
+
 def prism(width, depth, height, loc, m, bevel=0.0, rot=(0, 0, 0)):
     """A gable: triangle of `width` x `height` in XZ, extruded `depth` along Y."""
     mesh = bpy.data.meshes.new("prism")
@@ -112,7 +178,8 @@ def gable_house(cx, cy, z0, W, D, H, RH, wall, roof, timber, glow=None, door=Non
         box(0.09, 0.02, 0.08, (cx + W * 0.22, cy - D / 2 - 0.012, z0 + H * 0.58), glow, 0.004)
 
 
-def export(name):
+def export(name, pivot="centre"):
+    """Join, centre the footprint and export. pivot="centre" matches the Meshy pieces; "foot" (props) keeps z = 0 at the base."""
     for o in PARTS:
         bpy.context.view_layer.objects.active = o
         for m in list(o.modifiers):
@@ -124,13 +191,15 @@ def export(name):
     bpy.ops.object.join()
     piece = bpy.context.object
     piece.name = name
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     for p in piece.data.polygons:
         p.use_smooth = False
     # Centre-pivoted like the Meshy exports; the game lifts every piece by its own min Y.
     xs = [v.co.x for v in piece.data.vertices]
     ys = [v.co.y for v in piece.data.vertices]
     zs = [v.co.z for v in piece.data.vertices]
-    dx, dy, dz = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (min(zs) + max(zs)) / 2
+    dx, dy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    dz = (min(zs) + max(zs)) / 2 if pivot == "centre" else min(zs)
     for v in piece.data.vertices:
         v.co.x -= dx
         v.co.y -= dy
@@ -153,4 +222,10 @@ def palette():
         "door": mat("door", "#4a2f1c"),
         "glow": mat("glow", "#ffc96b", 0.5, 3.0),
         "pole": mat("pole", "#3b2a1e"),
+        "steel": mat("steel", "#b9bec6", 0.45),
+        "cloth": mat("cloth", "#e8e0cc", 0.9),
+        "rope": mat("rope", "#c8a46a"),
+        "skin": mat("skin", "#d9a77c"),
+        "black": mat("black", "#1d1b1a", 0.8),
+        "gold": mat("gold", "#e0b43a", 0.4),
     }

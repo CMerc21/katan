@@ -86,6 +86,7 @@ export function KnightFigure({ vertex, color, level, active, ghost = false, shad
     color: active ? PLAYER_FILL[color] : dimColor(PLAYER_FILL[color]),
     neutral: active ? PIECE_COLORS.grey : dimColor(PIECE_COLORS.grey),
     roughness: active ? 0.8 : 1,
+    dim: !active,
     ghost,
     castShadow: cast,
     receiveShadow: shadows,

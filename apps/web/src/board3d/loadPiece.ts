@@ -93,41 +93,36 @@ const DARK_RED = "#7a2a2a";
 export const PIECE_COLORS = { grey: GREY, wood: WOOD, nearBlack: NEAR_BLACK, darkRed: DARK_RED, merchant: "#c9b58a" } as const;
 
 export const PIECES: Record<PieceName, PieceConfig> = {
-  // Base disc, cone body and the tip of the tilted hood cone: (0.27 + 0.05·cos(0.25)) × 2.
-  robber: { zones: null, fit: { height: 0.28 * FIGURE_SCALE } },
-  // Base ring to the crown of the thatched roof: (0.12 + 0.8·0.08) × 2.
-  // Blender-built (tools/models/settlement.py): roof and plinth in the player's colour.
+  // Every piece is Blender-built from a script in tools/models/ and carries named parts (see the header).
+  // Hooded and cloaked, pale eyes in the shadow of the hood (tools/models/robber.py).
+  robber: { zones: null, parts: true, fit: { height: 0.28 * FIGURE_SCALE } },
+  // Timber-framed cottage: roof and plinth in the player's colour.
   settlement: { zones: null, parts: true, fit: { height: 0.2 * FIGURE_SCALE } },
-  // Base ring to the top of the keep's flag pole. Roofs and caps split out (`detail`).
-  // Blender-built (tools/models/city.py): roofs, banner and plinth in the player's colour.
+  // Keep, turret, hall and banner: roofs, banner and plinth in the player's colour.
   city: { zones: null, parts: true, fit: { height: CITY_HEIGHT } },
-  // 0.78 long on local Z, 0.15 wide, 0.075 thick: a slim timber road rather than a slab (it was 0.22 × 0.1 and read as a brick wall). Stops short of the vertices where settlements sit.
-  // Blender-built (tools/models/road.py): boards in the player's colour on timber runners.
+  // A plank causeway: boards in the player's colour on timber runners. 0.78 long, 0.15 wide, 0.075 thick, stopping short of the vertices.
   road: { zones: null, parts: true, fit: { width: 0.15 * EDGE_LENGTH, height: 0.075 * EDGE_LENGTH, length: 0.78 * EDGE_LENGTH } },
-  // Replaces the city at a metropolis vertex: taller than the plain city (CITY_HEIGHT), the crown is the top zone.
-  metropolis: { zones: { baseMaxY: -0.42, topMinY: 0.38, detail: true }, fit: { width: 0.62, height: 0.78, length: 0.62 } },
+  // Replaces the city at a metropolis vertex: taller than the plain city (CITY_HEIGHT), with a gilt crown round its spire.
+  metropolis: { zones: null, parts: true, fit: { width: 0.62, height: 0.78, length: 0.62 } },
   // Replaces the city when the vertex has a wall: the wall ring makes it wider (WALL_FOOTPRINT) and it stands taller than the plain city.
-  city_walled: { zones: { baseMaxY: -0.32, topMinY: 0.2, detail: true }, fit: { width: WALL_FOOTPRINT, height: 0.68, length: WALL_FOOTPRINT } },
-  // A metropolis that also has a wall: one model, the same wall footprint as `city_walled`, the tallest piece on the board.
-  // Thresholds read off the model's own profile: the base disc sits below -0.42 (radius 0.45 against the wall's 0.39) and
-  // the crown above 0.42, with no geometry at all between 0.34 and 0.42.
-  metropolis_walled: { zones: { baseMaxY: -0.42, topMinY: 0.4, detail: true }, fit: { width: WALL_FOOTPRINT, height: 0.84, length: WALL_FOOTPRINT } },
-  // Sea-edge piece, length on local X; only the sail takes the player colour, the hull bottom (raw Y -0.455) sits on the water.
-  ship: { zones: { topMinY: 0.2 }, axis: "x", fit: { width: 0.26, height: 0.32, length: 0.76 } },
-  // The fleet's longboat on the table track, length on local X: dark red sail over a near-black hull.
-  barbarian_ship: { zones: { topMinY: 0.24 }, axis: "x", fit: { width: 0.3, height: 0.28, length: 0.65 } },
-  // Sea hex centre, length on local X, laid along the hex's flat sides.
-  pirate: { zones: { topMinY: 0.18 }, axis: "x", fit: { width: 0.42, height: 0.38, length: 0.38 } },
-  // Hex centre like the robber, lifted by its own min Y (-0.436). Green base disc and hat over a warm tan coat,
-  // so the figure reads as the merchant (docs/props.md §5) rather than a lump of the tile's colour.
-  merchant: { zones: { baseMaxY: -0.39, topMinY: 0.3 }, fit: { width: 0.36, height: 0.36, length: 0.36 } },
-  // Vertex pieces; the level is which model loads. Base and top in the player colour, body grey.
-  // A knight stands with the settlement (0.36): at the old 0.26 it was the smallest thing on the land.
-  knight_1: { zones: { baseMaxY: -0.42, topMinY: 0.1 }, fit: { width: 0.28, height: 0.4, length: 0.28 } },
-  knight_2: { zones: { baseMaxY: -0.33, topMinY: 0.22 }, fit: { width: 0.31, height: 0.44, length: 0.31 } },
-  knight_3: { zones: { baseMaxY: -0.38, topMinY: 0.19 }, fit: { width: 0.35, height: 0.48, length: 0.35 } },
-  // At each port's edge midpoint on the sea side, facing the land hex.
-  port_sign: { zones: null, fit: { width: 0.3, height: 0.36, length: 0.28 } },
+  city_walled: { zones: null, parts: true, fit: { width: WALL_FOOTPRINT, height: 0.68, length: WALL_FOOTPRINT } },
+  // A metropolis that also has a wall: the same wall footprint as `city_walled`, the tallest piece on the board.
+  metropolis_walled: { zones: null, parts: true, fit: { width: WALL_FOOTPRINT, height: 0.84, length: WALL_FOOTPRINT } },
+  // A cog on a sea edge, length on Z: the sail and pennant take the player's colour, the hull is `neutral` (wood, or black for a pirate ship).
+  ship: { zones: null, parts: true, fit: { width: 0.26, height: 0.6, length: 0.76 } },
+  // The fleet's longship on the table track, length on Z: striped dark red sail, shields along the rails.
+  barbarian_ship: { zones: null, parts: true, fit: { width: 0.3, height: 0.5, length: 0.65 } },
+  // A black-hulled ship with a dark red sail at the sea hex centre, length on Z along the hex's flat sides.
+  pirate: { zones: null, parts: true, fit: { width: 0.3, height: 0.6, length: 0.62 } },
+  // Hex centre like the robber: tan coat, green hat and plinth (the `player` parts take the caller's colour).
+  merchant: { zones: null, parts: true, fit: { height: 0.4 } },
+  // Vertex pieces; the level is which model loads. Shield, tabard and plinth in the player's colour, steel armour;
+  // level 2 adds a plume and cape, level 3 a gilt crown and a pennant. A knight stands at least as tall as a settlement.
+  knight_1: { zones: null, parts: true, fit: { height: 0.42 } },
+  knight_2: { zones: null, parts: true, fit: { height: 0.46 } },
+  knight_3: { zones: null, parts: true, fit: { height: 0.5 } },
+  // At each port's edge midpoint on the sea side, its board (the model's +Z) facing the land hex.
+  port_sign: { zones: null, parts: true, fit: { height: 0.4 } },
 };
 
 /** Material slot order for a zoned piece; a `detail` piece adds the roof and cap slots. */
@@ -159,6 +154,8 @@ export interface PieceMaterialOptions {
   metalness?: number;
   /** Translucent placement preview, as `Mat`'s `ghost`. */
   ghost?: boolean;
+  /** `parts` pieces: darken the baked parts too (an inactive knight); the caller dims `color` itself. */
+  dim?: boolean;
 }
 
 export interface PieceOptions extends PieceMaterialOptions {
@@ -264,6 +261,8 @@ export interface PiecePart {
 /** Whether a part takes the owner's colour / is a lit window. */
 export const isPlayerPart = (name: string) => name.startsWith("player");
 export const isGlowPart = (name: string) => name.startsWith("glow");
+/** A part the caller may recolour through `neutral` (the ship's hull: wood, or black for a pirate). */
+export const isNeutralPart = (name: string) => name.startsWith("neutral");
 
 /**
  * Merge every primitive of a `parts` GLB into one non-indexed geometry with a
@@ -373,7 +372,8 @@ export function partMaterials(parts: readonly PiecePart[], options: PieceMateria
       const ghost = options.ghost ?? false;
       return new THREE.MeshBasicMaterial({ color: new THREE.Color(part.color).multiplyScalar(PIECE_GLOW_GAIN), toneMapped: false, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost });
     }
-    return pieceMaterial({ ...options, color: part.color });
+    const baked = isNeutralPart(part.name) && options.neutral ? options.neutral : part.color;
+    return pieceMaterial({ ...options, color: options.dim ? dimColor(baked) : baked });
   });
 }
 
@@ -462,11 +462,11 @@ export function disposePiece(group: THREE.Group): void {
  */
 export function usePiece(name: PieceName, options: PieceOptions): THREE.Group | null {
   const [group, setGroup] = useState<THREE.Group | null>(null);
-  const { color, neutral = color, roof = neutral, cap = neutral, roughness = 0.8, metalness = 0, ghost = false, castShadow = false, receiveShadow = false } = options;
+  const { color, neutral = color, roof = neutral, cap = neutral, roughness = 0.8, metalness = 0, ghost = false, dim = false, castShadow = false, receiveShadow = false } = options;
   useEffect(() => {
     let live = true;
     let built: THREE.Group | null = null;
-    loadPiece(name, { color, neutral, roof, cap, roughness, metalness, ghost, castShadow, receiveShadow })
+    loadPiece(name, { color, neutral, roof, cap, roughness, metalness, ghost, dim, castShadow, receiveShadow })
       .then((g) => {
         if (!live) return disposePiece(g);
         built = g;
@@ -480,6 +480,6 @@ export function usePiece(name: PieceName, options: PieceOptions): THREE.Group | 
       setGroup((cur) => (cur === built ? null : cur));
       if (built) disposePiece(built);
     };
-  }, [name, color, neutral, roof, cap, roughness, metalness, ghost, castShadow, receiveShadow]);
+  }, [name, color, neutral, roof, cap, roughness, metalness, ghost, dim, castShadow, receiveShadow]);
   return group;
 }
