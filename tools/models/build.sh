@@ -11,3 +11,4 @@ done
 for level in 1 2 3; do
   "$py" "$here/knights.py" -- "$out/knight_$level.glb" "$level" | grep '^\[models\]'
 done
+"$py" "$here/props.py" -- "$out/props" | grep '^\[models\]'

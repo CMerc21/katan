@@ -12,6 +12,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { withAmbient } from "./ambient";
+import { usePropModel } from "./propModels";
 import type { HexId } from "@katan/engine";
 import { box, cone, cyl, dodeca, facetedCone, halfSphere, ico, merge, octa, part, prism, sphere, torus } from "./geo";
 import { SEA_HEIGHT, SLAB_HEIGHT, hexWorld } from "./layout3d";
@@ -215,7 +216,10 @@ const SWAY: Partial<Record<PropKind, number>> = { pine: 0.09, oak: 0.07, reed: 0
 
 function PropKindMesh({ kind, items, idle, shadows }: { kind: PropKind; items: Placed[]; idle: boolean; shadows: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const geometry = useMemo(() => buildPropGeometry(kind), [kind]);
+  const procedural = useMemo(() => buildPropGeometry(kind), [kind]);
+  // The Blender-built model (propModels.ts) once it has loaded; the procedural geometry until then.
+  const model = usePropModel(kind);
+  const geometry = model?.lit ?? procedural;
   const material = useMemo(
     () =>
       withAmbient(new THREE.MeshStandardMaterial({
@@ -242,7 +246,7 @@ function PropKindMesh({ kind, items, idle, shadows }: { kind: PropKind; items: P
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [items, dummy]);
+  }, [items, dummy, geometry]);
 
   const animated = idle && (SWAYING.has(kind) || BOBBING.has(kind));
   useFrame(({ clock }) => {
@@ -270,7 +274,38 @@ function PropKindMesh({ kind, items, idle, shadows }: { kind: PropKind; items: P
     mesh.instanceMatrix.needsUpdate = true;
   });
 
-  return <instancedMesh ref={ref} args={[geometry, material, Math.max(1, items.length)]} castShadow={shadows} receiveShadow={shadows} frustumCulled={false} />;
+  return (
+    <>
+      <instancedMesh key={model ? "model" : "procedural"} ref={ref} args={[geometry, material, Math.max(1, items.length)]} castShadow={shadows} receiveShadow={shadows} frustumCulled={false} />
+      {model ? model.glow && <ModelGlow geometry={model.glow} items={items} /> : PROP_GLOW[kind] && <PropGlow kind={kind} items={items} />}
+    </>
+  );
+}
+
+/** A model's `glow*` parts (lit windows, the kiln's fire, the mine's lantern), drawn unlit past 1.0 so the bloom catches them. */
+function ModelGlow({ geometry, items }: { geometry: THREE.BufferGeometry; items: Placed[] }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const material = useMemo(() => {
+    const m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+    m.color.setScalar(GLOW_GAIN);
+    return m;
+  }, []);
+  useEffect(() => () => material.dispose(), [material]);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    items.forEach((p, i) => {
+      dummy.position.set(p.wx, p.wy, p.wz);
+      dummy.rotation.set(0, p.rot, 0);
+      dummy.scale.setScalar(p.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [items, dummy, geometry]);
+  return <instancedMesh ref={ref} args={[geometry, material, Math.max(1, items.length)]} frustumCulled={false} />;
 }
 
 /** A stone-based windmill with four lattice sails turning at 0.15 rad/s (docs/props.md §3). */
@@ -410,7 +445,6 @@ const PROP_GLOW: Partial<Record<PropKind, { x: number; y: number; z: number; w: 
   mine: { x: 0.055, y: 0.13, z: 0.19, w: 0.022, h: 0.03, color: P.HEARTH_LANTERN },
 };
 
-const GLOW_KINDS = Object.keys(PROP_GLOW) as PropKind[];
 
 /**
  * Pushes the glow colours past 1.0 in linear space. An ordinary colour cannot
@@ -467,10 +501,6 @@ export function Props({ hexes, density, idle, shadows }: { hexes: readonly PropH
       {gulls.map((g) => (
         <Gull key={g.hex} x={g.wx} y={g.wy} z={g.wz} seed={g.seed} idle={idle} />
       ))}
-      {GLOW_KINDS.map((kind) => {
-        const items = groups.get(kind);
-        return items && items.length > 0 ? <PropGlow key={`glow:${kind}`} kind={kind} items={items} /> : null;
-      })}
     </group>
   );
 }

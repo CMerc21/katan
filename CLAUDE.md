@@ -98,7 +98,7 @@ Work one phase per session. Do not start the next phase's files early. Stop when
 
 ### Phase 15 — Feel and atmosphere (in progress)
 
-* Make the board feel alive: open water ringed round every coast, denser and larger scenery, slimmer roads, warmer key light, cloud shadows and tree sway (`apps/web/src/board3d/ambient.ts`). Pieces are being rebuilt in Blender from scripts in `tools/models/` (`kit.py` helpers, one script per piece, `build.sh` writes `apps/web/public/models/`; run with `pip install bpy` on Python 3.13 and `BPY_PYTHON=<that python>`). They export named materials that `loadPiece` reads as parts (`player*` takes the owner's colour). The settlement, city and road are done. Details in `docs/props.md` §7.
+* Make the board feel alive: open water ringed round every coast, denser and larger scenery, slimmer roads, warmer key light, cloud shadows and tree sway (`apps/web/src/board3d/ambient.ts`). Pieces are being rebuilt in Blender from scripts in `tools/models/` (`kit.py` helpers, one script per piece, `build.sh` writes `apps/web/public/models/`; run with `pip install bpy` on Python 3.13 and `BPY_PYTHON=<that python>`). They export named materials that `loadPiece` reads as parts (`player*` takes the owner's colour, `glow*` is unlit, `neutral*` takes the caller's `neutral`). Every piece is now Blender-built: settlement, city, road, ship, harbour sign, the city upgrades, knights, robber, merchant, pirate and longship. So is the terrain scenery: `tools/models/props.py` writes `public/models/props/<kind>.glb`, and `board3d/propModels.ts` bakes each one into the instanced prop pipeline, with the procedural geometry as a fallback. The windmill, gull, crest and sluice stay procedural. Details in `docs/props.md` §7.
 
 ## Conventions
 

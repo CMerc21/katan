@@ -139,6 +139,22 @@ def hull(length, width, depth, loc, m, sections=7, sheer=0.12):
     return _add(o, m, 0.0)
 
 
+def clip_below(o, z=0.0):
+    """Cut a mesh flat at height z (world), dropping everything under it and capping the hole."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.transform(bm, matrix=o.matrix_world, verts=bm.verts)
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, z), plane_no=(0, 0, 1), clear_inner=True)
+    edges = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+    if edges:
+        bmesh.ops.holes_fill(bm, edges=edges)
+    bmesh.ops.transform(bm, matrix=o.matrix_world.inverted(), verts=bm.verts)
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
 def prism(width, depth, height, loc, m, bevel=0.0, rot=(0, 0, 0)):
     """A gable: triangle of `width` x `height` in XZ, extruded `depth` along Y."""
     mesh = bpy.data.meshes.new("prism")
@@ -178,7 +194,7 @@ def gable_house(cx, cy, z0, W, D, H, RH, wall, roof, timber, glow=None, door=Non
         box(0.09, 0.02, 0.08, (cx + W * 0.22, cy - D / 2 - 0.012, z0 + H * 0.58), glow, 0.004)
 
 
-def export(name, pivot="centre"):
+def export(name, pivot="centre", out=None):
     """Join, centre the footprint and export. pivot="centre" matches the Meshy pieces; "foot" (props) keeps z = 0 at the base."""
     for o in PARTS:
         bpy.context.view_layer.objects.active = o
@@ -204,7 +220,7 @@ def export(name, pivot="centre"):
         v.co.x -= dx
         v.co.y -= dy
         v.co.z -= dz
-    out = sys.argv[sys.argv.index("--") + 1]
+    out = out or sys.argv[sys.argv.index("--") + 1]
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_apply=True, export_normals=False, export_texcoords=False)
     tris = sum(len(p.vertices) - 2 for p in piece.data.polygons)
     print(f"[models] {name}: {tris} triangles -> {out}")

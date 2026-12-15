@@ -1,5 +1,7 @@
 # Source models
 
+> **Superseded (Phase 15).** Every served model is now built by the scripts in `tools/models/` (Blender's Python module). These Meshy exports are kept only as a record of where the pieces started.
+
 The original Meshy exports for the diorama's figurines, kept under their
 generated names as a provenance record. **Nothing loads these.** The copies
 the game actually serves live in `apps/web/public/models/` under the names
