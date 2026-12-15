@@ -323,8 +323,8 @@ export function applySiege(state: GameState, action: SiegeAction): void {
     round: 0,
   };
   emit(state, { kind: "siegeDeclared", playerId: player.id, defender: building.owner, id: prompt.id, target, knights: [...prompt.knights], attack: attackOf(state, prompt), defence: defenceOf(state, prompt), card });
-  const next = round(state, prompt);
-  if (next) parkPrompt(state, next);
+  // §18.6: no dice yet. The attacker rolls each round by hand (SIEGE_PRESS), the first included, or thinks better of it.
+  parkPrompt(state, prompt);
 }
 
 export function applySiegePress(state: GameState, action: SiegePressAction): void {

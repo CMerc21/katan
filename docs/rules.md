@@ -437,14 +437,14 @@ Only knights standing next to the target ever count, on either side: a knight el
 
 ### §18.6 Battle rounds
 
-The first round is fought at once. In a round the attacker rolls one die per point of attack strength up to three, the defender one die per point of defence strength up to two (dice from the seed, §12). Both sets are sorted high to low and compared in pairs; the higher die wins its pair and a tie goes to the defender. Each lost pair costs its side one point of strength:
+No dice fall when the siege is declared: the attacker starts every round, the first included, by rolling (`SIEGE_PRESS`), and before any roll may instead retreat. In a round the attacker rolls one die per point of attack strength up to three, the defender one die per point of defence strength up to two (dice from the seed, §12). Both sets are sorted high to low and compared in pairs; the higher die wins its pair and a tie goes to the defender. Each lost pair costs its side one point of strength:
 
 - the attacker's losses fall on Mercenaries first, then on the strongest named knight still standing (ties: the lowest vertex id);
 - the defender's losses fall on the strongest defending knight first, then on the wall (two points; a wall that has lost both is destroyed), then on the building's own points.
 
 A knight that takes a loss drops to the next lower level that has a piece in its owner's supply; if there is none, or it was a basic knight, it leaves the board.
 
-The siege ends when the attack strength reaches 0 (**repelled**), when the defence strength reaches 0 (the building **falls**), or when the attacker, asked after each round, chooses to **retreat** rather than press on. Knights keep the levels they were reduced to; a wall that lost only one point is whole again.
+The siege ends when the attack strength reaches 0 (**repelled**), when the defence strength reaches 0 (the building **falls**), or when the attacker, asked after each round, chooses to **retreat** rather than roll again. A retreat before the first roll costs the named knights their action and earns nobody an honour (§18.8). Knights keep the levels they were reduced to; a wall that lost only one point is whole again.
 
 ### §18.7 When a building falls
 
@@ -471,3 +471,7 @@ Five cards join the politics deck (which then holds 23): two **Mercenaries**, on
 ### §18.10 Victory
 
 Each battle honour is 1 victory point, added to §16.8. Points for buildings move with the buildings.
+
+### §18.11 Duels
+
+While war is open, the **displace** action of §16.5 may also be aimed at an opposing knight of the **same** level (a knight of a higher level is still out of reach). The two fight a duel: each side rolls one die (dice from the seed, §12), the higher die wins and a tie goes to the defender. If the challenger wins, the other knight is displaced exactly as in §16.5 (its owner moves it along their own roads or loses it). If the challenger loses, it stays on the vertex it came from. Either way the challenger has acted and becomes inactive. Nobody loses a level in a duel and no battle honour is earned.

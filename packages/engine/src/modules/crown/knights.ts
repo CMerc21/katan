@@ -10,6 +10,7 @@ import { RuleError } from "../../errors";
 import { isBoardVertex, type VertexId } from "../../geometry";
 import { pay, requireCurrent, requirePhase, requirePrompted } from "../../guards";
 import { buildingAt, buildingsMap, currentPlayerId, emit, getPlayer, hasResources } from "../../state";
+import { rng } from "../../rng";
 import { updateLongestRoad } from "../../specialCards";
 import type { Action, ActivateKnightAction, BuildKnightAction, GameState, KnightChaseRobberAction, KnightDisplaceAction, KnightMoveAction, Player, PlayerId, PromoteKnightAction, RetreatKnightAction } from "../../types";
 import { finishPrompt, parkPrompt } from "../prompt";
@@ -117,15 +118,16 @@ export function knightPlacements(state: GameState, playerId: PlayerId): VertexId
   return [...ownRoadVertices(state, playerId)].filter((v) => vertexFree(state, v)).sort();
 }
 
-/** Opposing knights of strictly lower level the knight at `from` could drive off. */
+/** Opposing knights the knight at `from` could drive off: strictly weaker ones, and once war is open (§18.11) its equals, by a duel. */
 export function displaceTargets(state: GameState, playerId: PlayerId, from: VertexId): VertexId[] {
   const mover = knightAt(state, from);
   if (!mover) return [];
   const touched = marchVertices(state, playerId);
+  const duels = warOpen(state);
   return [...reachableVertices(state, playerId, from)]
     .filter((v) => {
       const k = knightAt(state, v);
-      return touched.has(v) && k !== null && k.owner !== playerId && k.level < mover.level && buildingAt(state, v) === null;
+      return touched.has(v) && k !== null && k.owner !== playerId && (k.level < mover.level || (duels && k.level === mover.level)) && buildingAt(state, v) === null;
     })
     .sort();
 }
@@ -239,8 +241,22 @@ export function applyKnightDisplace(state: GameState, action: KnightDisplaceActi
   const victim = knightAt(state, to);
   if (!victim) throw new RuleError("NO_KNIGHT", `no knight to displace at ${to}`);
   if (victim.owner === player.id) throw new RuleError("VERTEX_HAS_KNIGHT", "you cannot displace your own knight");
-  if (victim.level >= knight.level) throw new RuleError("NOT_STRONGER", "only a stronger knight can drive another off");
+  const duel = victim.level === knight.level && warOpen(state);
+  if (victim.level >= knight.level && !duel) throw new RuleError("NOT_STRONGER", "only a stronger knight can drive another off");
   if (!displaceTargets(state, player.id, action.from).includes(to)) throw new RuleError("KNIGHT_NOT_CONNECTED", `${to} is not reachable along your roads`);
+  if (duel) {
+    // §18.11: one die each, the higher wins and a tie goes to the defender; a beaten challenger stays where it stood, spent.
+    const draw = rng(state.seed, state.actionIndex);
+    const attackDie = draw.int(6) + 1;
+    const defenceDie = draw.int(6) + 1;
+    const won = attackDie > defenceDie;
+    emit(state, { kind: "knightDuel", playerId: player.id, defender: victim.owner, from: action.from, to, level: knight.level, attackDie, defenceDie, won });
+    if (!won) {
+      knight.active = false;
+      knight.actedThisTurn = true;
+      return;
+    }
+  }
   removeKnight(state, to);
   knight.at = to;
   knight.active = false;

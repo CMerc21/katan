@@ -54,12 +54,24 @@ describe("docs/phase11.md §6 barbarian fleet", () => {
     expect(defenseOf(s, C)).toBe(0);
   });
 
+  it("docs/rules.md §16.6 a defence equal to the strength holds, and only active knights count: the same knights asleep lose a city", () => {
+    let s = place(place(nearAttack(), A, { cities: [V1] }), B, { cities: [V4] });
+    const level = addKnight(addKnight(s, A, K1, 1, true), B, K3, 1, true);
+    const held = rollFleet(level);
+    expect(held.events.find((e) => e.kind === "fleetAttacked")).toMatchObject({ strength: 2, defense: 2, idle: 0, result: "defended", losers: [] });
+    expect(held.events.some((e) => e.kind === "cityDowngraded")).toBe(false);
+    s = addKnight(addKnight(s, A, K1, 1, true), B, K3, 1, false);
+    const fell = rollFleet(s);
+    expect(fell.events.find((e) => e.kind === "fleetAttacked")).toMatchObject({ strength: 2, defense: 1, idle: 1, result: "raided", losers: [B] });
+    expect(fell.events.some((e) => e.kind === "cityDowngraded" && e.playerId === B)).toBe(true);
+  });
+
   it("docs/phase11.md §6 defended with a single top defender: a Defender of the Realm chip (+1 VP) while the supply of six lasts", () => {
     let s = place(nearAttack(), A, { cities: [V1] });
     s = addKnight(addKnight(s, A, K1, 1, true), B, K3, 1, false);
     const before = victoryPoints(s, getPlayer(s, A)).total;
     const { state: after, events } = rollFleet(s);
-    expect(events.find((e) => e.kind === "fleetAttacked")).toMatchObject({ strength: 1, defense: 1, result: "defended", defenders: [A], losers: [] });
+    expect(events.find((e) => e.kind === "fleetAttacked")).toMatchObject({ strength: 1, defense: 1, idle: 1, result: "defended", defenders: [A], losers: [] });
     expect(events.some((e) => e.kind === "defenderAwarded" && e.playerId === A && e.chip === true)).toBe(true);
     expect(crownOf(after).players[A]!.defenderChips).toBe(1);
     expect(crownOf(after).defenderSupply).toBe(5);

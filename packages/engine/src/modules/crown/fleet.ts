@@ -93,7 +93,8 @@ function attack(state: GameState): void {
       losers = holders.filter((p) => defenses.get(p.id) === min).map((p) => p.id);
     }
   }
-  emit(state, { kind: "fleetAttacked", strength, defense, result, defenders, losers });
+  const idle = crown.knights.filter((k) => !k.active).reduce((n, k) => n + k.level, 0);
+  emit(state, { kind: "fleetAttacked", strength, defense, idle, result, defenders, losers });
 
   const pendingChoices: PlayerId[] = [];
   if (result === "defended") {
