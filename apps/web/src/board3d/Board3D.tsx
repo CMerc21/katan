@@ -124,6 +124,21 @@ export const SHADOW_MARGIN = 1.5;
 export const CONTACT_LIFT = 0.03;
 
 /**
+ * The post-processing composer switches the renderer's `autoClear` off for
+ * good, and the contact-shadow pass renders into its own target without
+ * clearing it. Together that left every moving thing's shadow painted on for
+ * ever: a gull circling a sea tile drew a dark ring on it. One of these on
+ * either side of `ContactShadows` (frame callbacks run in mount order) turns
+ * clearing on for that pass and back off for the composer.
+ */
+function AutoClear({ on }: { on: boolean }) {
+  useFrame(({ gl }) => {
+    gl.autoClear = on;
+  });
+  return null;
+}
+
+/**
  * Atmospheric depth. Without fog the table (or the sea) runs to a hard
  * horizon, which flattens the scene into a single plane; the fog colour is
  * the scene's backdrop, so the table dissolves into the dark and the sea into
@@ -503,15 +518,19 @@ export function Board3D(props: Board3DProps) {
           {preset.contactShadows && (
             /* Grounding for the pieces and props: the plane sits just clear of the
                tops' relief, so the slabs themselves never darken it. */
-            <ContactShadows
-              position={[landBounds.cx, SLAB_HEIGHT + CONTACT_LIFT, landBounds.cz]}
-              scale={(landBounds.radius + SHADOW_MARGIN) * 2}
-              resolution={1024}
-              far={0.9}
-              blur={2.4}
-              opacity={0.5}
-              frames={Infinity}
-            />
+            <>
+              <AutoClear on />
+              <ContactShadows
+                position={[landBounds.cx, SLAB_HEIGHT + CONTACT_LIFT, landBounds.cz]}
+                scale={(landBounds.radius + SHADOW_MARGIN) * 2}
+                resolution={1024}
+                far={0.9}
+                blur={2.4}
+                opacity={0.5}
+                frames={Infinity}
+              />
+              <AutoClear on={false} />
+            </>
           )}
           <Props hexes={propHexes} density={preset.propDensity} idle={preset.idleMotion} shadows={preset.shadows} />
           <Foam land={landSet} sea={seaSet} centre={centre} />
