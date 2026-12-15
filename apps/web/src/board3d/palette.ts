@@ -106,18 +106,20 @@ export const EVENT_TRADE = "#4aa64a";
 export const EVENT_SCIENCE = "#e8c33a";
 
 // §6 Lighting and table
-export const KEY_LIGHT = "#FFDDAE";
+/** Late-afternoon sun: a warm amber key that throws long shadows. */
+export const KEY_LIGHT = "#FFD299";
 /** The cool rim opposite the key: it only draws the lit edge, it never fills. */
 export const RIM_LIGHT = "#A8C8E4";
-export const FILL_SKY = "#CFE3F0";
+/** Cool sky fill, so the shadows read blue against the warm sunlit faces. */
+export const FILL_SKY = "#9FC0E6";
 export const FILL_GROUND = "#4A5060";
 export const TABLE_WALNUT = "#5B3A24";
 /** The canvas backdrop, and the fog colour: the table fades into it rather than running to a hard horizon. */
-export const BACKDROP = "#2a1c13";
+export const BACKDROP = "#120b07";
 
 // §6 Image-based light (`environment.ts`): the equirect sky's ramp and blobs.
-export const ENV_ZENITH = "#6E96B8";
-export const ENV_HORIZON = "#EFDCBC";
+export const ENV_ZENITH = "#5F8DC0";
+export const ENV_HORIZON = "#F3D3A6";
 export const ENV_GROUND = "#5A5358";
 export const ENV_NADIR = "#2B2A2E";
 export const ENV_KEY_GLOW = "#FFF1D6";

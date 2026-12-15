@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { DEFAULT_SCENE, isSceneId, type SceneId } from "@/board3d/scene";
 
 export type AnimationSpeed = "normal" | "fast" | "off";
 export type Quality = "high" | "medium" | "low";
@@ -17,9 +18,11 @@ export interface Settings {
   readonly sound: boolean;
   readonly quality: Quality | "auto";
   readonly followTurns: boolean;
+  /** Where the board stands: the table, the open sea or the mountain bay (docs/phase15.md §5). */
+  readonly scene: SceneId;
 }
 
-export const DEFAULT_SETTINGS: Settings = { animation: "normal", sound: false, quality: "auto", followTurns: false };
+export const DEFAULT_SETTINGS: Settings = { animation: "normal", sound: false, quality: "auto", followTurns: false, scene: DEFAULT_SCENE };
 
 const KEY = "katan.settings";
 const listeners = new Set<(s: Settings) => void>();
@@ -39,6 +42,7 @@ export function parseSettings(raw: unknown): Settings {
     sound: typeof obj.sound === "boolean" ? obj.sound : DEFAULT_SETTINGS.sound,
     quality: isQuality(obj.quality) ? obj.quality : DEFAULT_SETTINGS.quality,
     followTurns: typeof obj.followTurns === "boolean" ? obj.followTurns : DEFAULT_SETTINGS.followTurns,
+    scene: isSceneId(obj.scene) ? obj.scene : DEFAULT_SETTINGS.scene,
   };
 }
 
