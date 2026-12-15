@@ -32,9 +32,13 @@ import { NeighborlyDialog } from "./wayfarers/NeighborlyDialog";
 import { CommercialSwapDialog, DeserterDialog, DiscardProgressDialog, DowngradeDialog, FreeKnightDialog, GiveCardsDialog, MetropolisDialog, RetreatDialog, SpyDialog } from "./crown/CrownDialogs";
 import { ImprovementSheet } from "./crown/ImprovementSheet";
 import { KnightMenu } from "./crown/KnightMenu";
+// Banner & Blade (docs/phase16.md §7)
+import { SiegePanel, SpoilsDialog, battleFromPrompt } from "./banner/SiegePanel";
+import { WarSheet } from "./banner/WarSheet";
+import { battleReduce, type Battle } from "@/game/battle";
 import { ProgressSheet } from "./crown/ProgressSheet";
 
-type Dialog = { kind: "trade" } | { kind: "picker"; card: "invention" | "monopoly" } | { kind: "fish" } | { kind: "improve" } | { kind: "progress"; card: ProgressCard | null } | null;
+type Dialog = { kind: "trade" } | { kind: "picker"; card: "invention" | "monopoly" } | { kind: "fish" } | { kind: "improve" } | { kind: "progress"; card: ProgressCard | null } | { kind: "war" } | null;
 
 /** The absent-player threshold when the driver does not carry the lobby's own (docs/phase5.md §4). */
 const ABSENT_MS = 10 * 60 * 1000;
@@ -115,7 +119,12 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
         case "wallBuilt":
         case "roadRemoved":
         case "tokensSwapped":
+        case "palisadeBuilt":
           playSound("piece");
+          break;
+        // Banner & Blade (docs/phase16.md §7)
+        case "siegeRound":
+          playSound("dice");
           break;
         case "robberMoved":
         case "pirateMoved":
@@ -125,6 +134,12 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
         case "fleetAttacked":
         case "robberChased":
         case "cityDowngraded":
+        case "siegeDeclared":
+        case "palisadeBroken":
+        case "wallDestroyed":
+        case "knightDemoted":
+        case "buildingRazed":
+        case "citySacked":
           playSound("robber");
           break;
         case "chipMoved":
@@ -134,6 +149,10 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
         case "metropolisPlaced":
         case "defenderAwarded":
         case "merchantPlaced":
+        case "buildingCaptured":
+        case "honourAwarded":
+        case "ceasefireDeclared":
+        case "settlementRansomed":
           playSound("turn");
           break;
         case "gameEnded":
@@ -202,6 +221,21 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
   const undoStep = useCallback(() => setWagonPath((path) => path.slice(0, -1)), []);
   const wagon = useMemo(() => ({ path: wagonPath, onUndo: undoStep }), [wagonPath, undoStep]);
   const [dialog, setDialog] = useState<Dialog>(null);
+  // Banner & Blade (docs/phase16.md §7): the siege on screen, folded from the event stream so every seat sees it.
+  const [battle, setBattle] = useState<Battle | null>(null);
+  // With animations on the battle follows the queue, one event at a time; with them off the queue snaps, so it folds each view's batch.
+  const animationsOff = effectiveSpeed(settings) === "off";
+  useEffect(() => {
+    if (!animationsOff && current?.kind === "event") setBattle((b) => battleReduce(b, current.event));
+  }, [current, animationsOff]);
+  useEffect(() => {
+    if (animationsOff) setBattle((b) => latest.events.reduce(battleReduce, b));
+  }, [latest, animationsOff]);
+  useEffect(() => {
+    if (!battle || battle.result === null) return;
+    const t = setTimeout(() => setBattle((b) => (b === battle ? null : b)), 6000);
+    return () => clearTimeout(t);
+  }, [battle]);
   // A hovered banner outlines that player's pieces on the board.
   const [highlight, setHighlight] = useState<string | null>(null);
   const [tradeGive, setTradeGive] = useState<Hand>(EMPTY_HAND);
@@ -279,8 +313,10 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (dialog) setDialog(null);
-        else if (mode !== null) setMode(null);
+        if (dialog) {
+          setDialog(null);
+          if (dialog.kind === "war") setMode(null);
+        } else if (mode !== null) setMode(null);
       }
       if (e.key === " " && draining && !(e.target instanceof HTMLInputElement)) {
         e.preventDefault();
@@ -303,6 +339,19 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
   const prompt = view.phase.kind === "modulePrompt" && view.phase.prompt.playerId === me ? view.phase.prompt.kind : null;
   const myCommodities = crownOn ? view.crown?.players[me]?.commodities : undefined;
   const crownHand = crownOn && myCommodities && myHand ? { hand: myHand, commodities: myCommodities } : null;
+  // Banner & Blade (docs/phase16.md §7): the battle to show; a siege prompt seen without its events (a reload) still gets its panel.
+  const bannerOn = crownOn && view.scenario?.banner !== undefined;
+  const siegePrompt = view.phase.kind === "modulePrompt" && view.phase.prompt.kind === "siege" ? view.phase.prompt : null;
+  const shownBattle = !bannerOn ? null : siegePrompt ? (battle && battle.id === siegePrompt.id ? battle : battleFromPrompt(view)) : battle;
+  // A battle whose end never reached us (the queue snapped past it) must not linger.
+  useEffect(() => {
+    if (!draining && battle && battle.result === null && !siegePrompt) setBattle(null);
+  }, [draining, battle, siegePrompt]);
+  const siegeMark = useMemo(() => (shownBattle && shownBattle.result === null ? { target: shownBattle.target, attacker: shownBattle.attacker } : null), [shownBattle]);
+  const closeWar = () => {
+    setDialog(null);
+    setMode(null);
+  };
   // Input is disabled while the queue drains (docs/phase7.md §2.1); legal actions come from the latest server view.
   const interactive = !handoff && !seatIsBot && !draining;
   const activeLegal = interactive ? legal : [];
@@ -345,6 +394,7 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
           wagonPath={wagonPath}
           onPickStep={pickStep}
           crownPick={crownPick}
+          siege={siegeMark}
           onPickKnight={(v) => setKnightMenu((open) => (open === v ? null : v))}
           onPick={pickFirst}
           meColor={meView.color}
@@ -384,6 +434,12 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
         {interactive && crownOn && prompt === "deserter" && <DeserterDialog view={view} legal={legal} onDispatch={run} />}
         {interactive && crownOn && prompt === "placeFreeKnight" && <FreeKnightDialog legal={legal} onDispatch={run} />}
         {interactive && crownOn && prompt === "knightRetreat" && <RetreatDialog legal={legal} onDispatch={run} />}
+        {/* Banner & Blade (docs/phase16.md §7): the war sheet, the siege everyone watches, and the captor's choice. */}
+        {interactive && bannerOn && dialog?.kind === "war" && view.phase.kind === "action" && (
+          <WarSheet view={view} me={me} legal={legal} mode={mode} target={crownPick.first as VertexId | null} onMode={setMode} onTarget={pickFirst} onDispatch={run} onClose={closeWar} />
+        )}
+        {shownBattle && !handoff && !ended && dialog?.kind !== "war" && (prompt === null || prompt === "siege") && <SiegePanel view={view} me={me} battle={shownBattle} legal={interactive && prompt === "siege" ? legal : []} onDispatch={run} />}
+        {interactive && bannerOn && prompt === "siegeSpoils" && <SpoilsDialog view={view} legal={legal} onDispatch={run} />}
       </main>
 
       <HudLayer
@@ -420,6 +476,7 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
         onFish={() => setDialog({ kind: "fish" })}
         onImprove={() => setDialog({ kind: "improve" })}
         onProgress={(card?: ProgressCard) => setDialog({ kind: "progress", card: card ?? null })}
+        onWar={() => (dialog?.kind === "war" ? closeWar() : setDialog({ kind: "war" }))}
         onExit={exit}
         onCapability={(fn) => void capability(fn)}
         onHighlight={setHighlight}

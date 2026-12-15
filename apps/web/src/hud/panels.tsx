@@ -149,7 +149,7 @@ export function InfoPanel({ view }: { view: RedactedState }) {
       <h3>This game</h3>
       <p>
         {s ? `${s.name} · ` : ""}
-        {[crown ? "Crown & Castle" : null, s?.tides ? "Tides" : null].filter(Boolean).join(" · ")}
+        {[crown ? "Crown & Castle" : null, crown && s?.banner ? `Banner & Blade (${s.banner})` : null, s?.tides ? "Tides" : null].filter(Boolean).join(" · ")}
         {crown || s?.tides ? " · " : ""}
         {s?.victoryPoints ?? DEFAULT_VICTORY_POINTS} points to win
       </p>
@@ -172,6 +172,7 @@ export function InfoPanel({ view }: { view: RedactedState }) {
             <li>Knight: wool + ore (activate: grain; promote: wool + ore)</li>
             <li>City wall: 2 clay</li>
             <li>Improvement: the track&apos;s commodity, one per level</li>
+            {s?.banner && <li>Palisade: 1 wood, 1 clay</li>}
           </>
         )}
       </ul>
@@ -181,7 +182,19 @@ export function InfoPanel({ view }: { view: RedactedState }) {
         {!crown && <li>{HUD_COPY.titles.largestArmy}</li>}
         {crown && <li>{HUD_COPY.titles.defender}</li>}
         {crown && <li>{HUD_COPY.titles.metropolis}</li>}
+        {crown && s?.banner && <li>{HUD_COPY.titles.honour}</li>}
       </ul>
+      {crown && s?.banner && (
+        <>
+          <h3>War (Banner &amp; Blade)</h3>
+          <ul data-testid="info-war">
+            <li>{HUD_COPY.war[s.banner]}</li>
+            <li>{HUD_COPY.war.siege}</li>
+            <li>{HUD_COPY.war.march}</li>
+            <li>{HUD_COPY.war.safe}</li>
+          </ul>
+        </>
+      )}
       {crown && (
         <>
           <h3>Improvement tracks</h3>

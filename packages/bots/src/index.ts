@@ -31,3 +31,4 @@ export function createBot(level: BotLevel): BotPolicy {
 export function isBotLevel(value: unknown): value is BotLevel {
   return value === "easy" || value === "medium" || value === "hard";
 }
+export { siegeOdds } from "./banner";

@@ -90,6 +90,11 @@ function defenceOf(state: GameState, prompt: SiegePrompt): number {
   return prompt.base + prompt.wall + defendingKnights(state, prompt.defender, prompt.target).reduce((n, k) => n + k.level, 0);
 }
 
+/** Where a siege in progress stands: what is left of each side (for the HUD's strength bars). */
+export function siegeStrengths(state: GameState, prompt: SiegePrompt): { attack: number; defence: number } {
+  return { attack: attackOf(state, prompt), defence: defenceOf(state, prompt) };
+}
+
 // ---------------------------------------------------------------------------
 // Losses
 

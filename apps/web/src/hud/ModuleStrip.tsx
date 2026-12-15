@@ -27,9 +27,11 @@ export interface ModuleStripProps {
   /** My turn, action phase. */
   acting: boolean;
   specialBuild: boolean;
+  /** Banner & Blade (docs/phase16.md §7): open the war sheet. */
+  onWar?: (() => void) | undefined;
 }
 
-export function ModuleStrip({ view, me, hand, legal, mode, onMode, onDispatch, wayfarers, crownPick, acting, specialBuild }: ModuleStripProps) {
+export function ModuleStrip({ view, me, hand, legal, mode, onMode, onDispatch, wayfarers, crownPick, acting, specialBuild, onWar }: ModuleStripProps) {
   const player = view.players.find((p) => p.id === me);
   if (!player || !hand) return null;
   const has = (type: Action["type"]) => legal.some((a) => a.type === type);
@@ -45,6 +47,15 @@ export function ModuleStrip({ view, me, hand, legal, mode, onMode, onDispatch, w
   }
   if ((acting || specialBuild) && wayfarers && view.wayfarers) {
     items.push(<WayfarersActions key="wayfarers" view={view} me={me} hand={hand} legal={legal} mode={mode} onMode={onMode} onDispatch={onDispatch} onFish={wayfarers.onFish} wagon={wayfarers.wagon} specialBuild={specialBuild} />);
+  }
+  if (acting && view.scenario?.banner && onWar) {
+    const war = mode === "siege" || mode === "palisade" || mode === "breakPalisade";
+    const can = has("SIEGE") || has("BUILD_PALISADE") || has("BREAK_PALISADE");
+    items.push(
+      <Button key="war" size="sm" variant={war || can ? "primary" : "secondary"} aria-pressed={war} title="Sieges and palisades (Banner & Blade)" onClick={onWar} data-testid="war">
+        War
+      </Button>,
+    );
   }
   if (solo && mode === "progress:diplomat") {
     items.push(

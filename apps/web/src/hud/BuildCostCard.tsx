@@ -27,6 +27,7 @@ const TEST_ID: Record<CostRow["key"], string> = {
   knight: "knight",
   promote: "knight-promote",
   improvement: "improve",
+  palisade: "palisade",
 };
 
 function Row({ row, mode, onMode, onDispatch, onImprove }: { row: CostRow; mode: TargetMode; onMode: (m: TargetMode) => void; onDispatch: (a: Action) => void; onImprove: () => void }) {
