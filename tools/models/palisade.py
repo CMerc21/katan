@@ -35,5 +35,15 @@ for s in (-1, 1):
     limb((s * width / 2, 0.02, 0.36), (s * (width / 2 - 0.03), 0.22, 0.03), 0.02, 0.022, LOG, 10)
 top = 0.02 + 0.62
 limb((width / 2, 0, top - 0.1), (width / 2, 0, top + 0.2), 0.01, 0.008, P["pole"], 8)
-flag(-0.2, 0.1, (width / 2 - 0.008, 0, top + 0.19), P["player"], amp=0.02)
+flag(-0.2, 0.1, (width / 2 - 0.008, 0, top + 0.19), P["player_cloth"], amp=0.02)
+# Iron bands on the end posts, a shield nailed to the middle and stones heaped at the foot
+for s in (-1, 1):
+    for z in (0.2, 0.42):
+        torus(0.051, 0.007, (s * width / 2, 0, z), P["iron"], seg=12, ring=4)
+cyl(0.075, 0.016, (0, -0.05, 0.26), P["iron"], 10, 0.0, rot=(math.pi / 2, 0, 0))
+cyl(0.064, 0.02, (0, -0.054, 0.26), P["player"], 10, 0.0, rot=(math.pi / 2, 0, 0))
+sphere(0.02, (0, -0.066, 0.26), P["gold"], 8, 5)
+for i in range(7):
+    x = -0.32 + i * 0.105 + rnd.uniform(-0.02, 0.02)
+    sphere(rnd.uniform(0.03, 0.045), (x, -0.07 + rnd.uniform(-0.02, 0.02), 0.03), P["pebble"], 8, 5, (1.1, 0.9, 0.7))
 export("palisade")

@@ -13,6 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { withAmbient } from "./ambient";
 import { usePropModel } from "./propModels";
+import { DETAIL_GAIN } from "./loadPiece";
 import type { HexId } from "@katan/engine";
 import { box, cone, cyl, dodeca, facetedCone, halfSphere, ico, merge, octa, part, prism, sphere, torus } from "./geo";
 import { SEA_HEIGHT, SLAB_HEIGHT, hexWorld } from "./layout3d";
@@ -221,10 +222,15 @@ function PropKindMesh({ kind, items, idle, shadows }: { kind: PropKind; items: P
   const model = usePropModel(kind);
   const geometry = model?.lit ?? procedural;
   const smooth = model !== null;
+  const textures = model?.textures ?? null;
   const material = useMemo(
     () =>
       withAmbient(new THREE.MeshStandardMaterial({
         vertexColors: true,
+        // A textured build's detail map multiplies over the vertex colours, stored a little under white (loadPiece `DETAIL_GAIN`).
+        color: new THREE.Color(1, 1, 1).multiplyScalar(textures?.map ? DETAIL_GAIN : 1),
+        map: textures?.map ?? null,
+        normalMap: textures?.normalMap ?? null,
         // A Blender-built prop shades with its exported normals; the procedural stand-in is faceted.
         flatShading: !smooth,
         roughness: kind === "goldNugget" || kind === "silverNugget" || kind === "coin" ? 0.45 : 0.9,
@@ -232,7 +238,7 @@ function PropKindMesh({ kind, items, idle, shadows }: { kind: PropKind; items: P
         emissive: new THREE.Color(kind === "goldNugget" ? P.GOLD : "#000000"),
         emissiveIntensity: kind === "goldNugget" ? 0.2 : 0,
       }), { sway: SWAY[kind] ?? 0 }),
-    [kind, smooth],
+    [kind, smooth, textures],
   );
   const dummy = useMemo(() => new THREE.Object3D(), []);
 

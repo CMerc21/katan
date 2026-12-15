@@ -4,7 +4,9 @@
  * y = 0. Each is turned into the same shape of geometry the procedural props
  * produce (non-indexed, a per-vertex `color`; the normals are the ones the
  * build exported, smooth with its sharp edges split) so the instanced
- * pipeline in `Props.tsx` draws it unchanged; the parts named `glow*` (lit
+ * pipeline in `Props.tsx` draws it unchanged, plus the `uv`s and the baked
+ * detail and normal maps of a textured build (as the pieces, `loadPiece.ts`),
+ * which multiply over those colours; the parts named `glow*` (lit
  * windows, the kiln's fire, the mine's lantern) come out as a second geometry
  * drawn unlit. Until a model loads, or if it cannot, the procedural geometry
  * stands in.
@@ -13,7 +15,7 @@
 import { useEffect, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MODEL_PATH, isGlowPart } from "./loadPiece";
+import { MODEL_PATH, isGlowPart, type PieceTextures } from "./loadPiece";
 import type { PropKind } from "./props";
 
 export interface PropModel {
@@ -21,6 +23,8 @@ export interface PropModel {
   readonly lit: THREE.BufferGeometry;
   /** `glow*` parts with their colour baked in, or null when the prop has none. */
   readonly glow: THREE.BufferGeometry | null;
+  /** The baked detail and normal maps the lit parts share, or null on an untextured build. */
+  readonly textures: PieceTextures | null;
 }
 
 /** The kinds with a model on disk. The windmill and the gull animate and stay procedural; the sea crest and the sluice too. */
@@ -55,6 +59,7 @@ export const MODELLED_PROPS: readonly PropKind[] = [
 interface Chunk {
   positions: Float32Array;
   normals: Float32Array;
+  uvs: Float32Array | null;
   color: THREE.Color;
 }
 
@@ -79,6 +84,15 @@ function bake(chunks: Chunk[]): THREE.BufferGeometry | null {
   g.setAttribute("position", new THREE.BufferAttribute(position, 3));
   g.setAttribute("color", new THREE.BufferAttribute(color, 3));
   g.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  if (chunks.every((c) => c.uvs !== null)) {
+    const uv = new Float32Array((count / 3) * 2);
+    let to = 0;
+    for (const c of chunks) {
+      uv.set(c.uvs as Float32Array, to);
+      to += (c.uvs as Float32Array).length;
+    }
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  }
   g.normalizeNormals();
   g.computeBoundingSphere();
   return g;
@@ -89,6 +103,7 @@ export function preparePropModel(gltf: GLTF): PropModel {
   gltf.scene.updateMatrixWorld(true);
   const lit: Chunk[] = [];
   const glow: Chunk[] = [];
+  const textures: PieceTextures = { map: null, normalMap: null };
   gltf.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -97,13 +112,25 @@ export function preparePropModel(gltf: GLTF): PropModel {
     g.applyMatrix4(mesh.matrixWorld);
     if (g.index) g = g.toNonIndexed();
     if (!g.getAttribute("normal")) g.computeVertexNormals();
-    const chunk = { positions: Float32Array.from(g.getAttribute("position").array as ArrayLike<number>), normals: Float32Array.from(g.getAttribute("normal").array as ArrayLike<number>), color: material?.color?.clone() ?? new THREE.Color(0.5, 0.5, 0.5) };
-    (isGlowPart(material?.name ?? "") ? glow : lit).push(chunk);
+    const uv = g.getAttribute("uv");
+    const chunk: Chunk = {
+      positions: Float32Array.from(g.getAttribute("position").array as ArrayLike<number>),
+      normals: Float32Array.from(g.getAttribute("normal").array as ArrayLike<number>),
+      uvs: uv ? Float32Array.from(uv.array as ArrayLike<number>) : null,
+      color: material?.color?.clone() ?? new THREE.Color(0.5, 0.5, 0.5),
+    };
+    const glowing = isGlowPart(material?.name ?? "");
+    if (!glowing) {
+      textures.map ??= material?.map ?? null;
+      textures.normalMap ??= material?.normalMap ?? null;
+    }
+    (glowing ? glow : lit).push(chunk);
     g.dispose();
   });
   const litGeometry = bake(lit);
   if (!litGeometry) throw new Error("prop GLB has no lit mesh");
-  return { lit: litGeometry, glow: bake(glow) };
+  const textured = litGeometry.getAttribute("uv") !== undefined && (textures.map !== null || textures.normalMap !== null);
+  return { lit: litGeometry, glow: bake(glow), textures: textured ? textures : null };
 }
 
 const loader = new GLTFLoader();

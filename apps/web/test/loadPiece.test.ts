@@ -1,9 +1,10 @@
+import "./glbImages";
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { GEOMETRY } from "@katan/engine";
-import { CAP_NY, CITY_HEIGHT, PIECES, PIECE_COLORS, ROOF_NY, WALL_FOOTPRINT, ZONE_BASE, ZONE_CAP, ZONE_MIDDLE, ZONE_ROOF, ZONE_TOP, assemblePiece, axisRotationY, dimColor, disposePiece, parsePiece, pieceFit, pieceMaterial, pieceMaterials, prepareGeometry, zoneCount, zoneOf, isGlowPart, isPlayerPart, type PieceConfig, type PieceName, type PiecePart } from "@/board3d/loadPiece";
+import { CAP_NY, CITY_HEIGHT, PIECES, PIECE_COLORS, ROOF_NY, WALL_FOOTPRINT, ZONE_BASE, ZONE_CAP, ZONE_MIDDLE, ZONE_ROOF, ZONE_TOP, assemblePiece, axisRotationY, dimColor, disposePiece, parsePiece, pieceFit, pieceMaterial, pieceMaterials, prepareGeometry, DETAIL_GAIN, type PieceTextures, zoneCount, zoneOf, isGlowPart, isPlayerPart, type PieceConfig, type PieceName, type PiecePart } from "@/board3d/loadPiece";
 import { EDGE_LENGTH, HEX_RADIUS, edgeWorld } from "@/board3d/layout3d";
 
 const MODELS = path.resolve(__dirname, "../public/models");
@@ -354,10 +355,43 @@ describe("GLB files in public/models", () => {
     expect(g.groups).toHaveLength(parts.length);
     expect(g.groups.reduce((n, gr) => n + gr.count, 0)).toBe(g.getAttribute("position").count);
     const mats = pieceMaterials(PIECES[name], { color: "#3060c0" }, g) as THREE.Material[];
+    // A textured part's colour is lifted by DETAIL_GAIN, because its detail map is stored a little under white.
+    const textures = g.userData.textures as PieceTextures;
+    const gain = textures.map ? DETAIL_GAIN : 1;
+    const sameColour = (m: THREE.MeshStandardMaterial, hex: string) => {
+      const want = new THREE.Color(hex).multiplyScalar(gain);
+      expect(m.color.r).toBeCloseTo(want.r, 5);
+      expect(m.color.g).toBeCloseTo(want.g, 5);
+      expect(m.color.b).toBeCloseTo(want.b, 5);
+    };
     parts.forEach((p, i) => {
       const m = mats[i] as THREE.MeshStandardMaterial;
-      if (isPlayerPart(p.name)) expect(m.color.getHexString()).toBe("3060c0");
-      else if (!isGlowPart(p.name)) expect(m.color.getHexString()).toBe(p.color.slice(1));
+      if (isPlayerPart(p.name)) sameColour(m, "#3060c0");
+      else if (!isGlowPart(p.name)) sameColour(m, p.color);
+    });
+  });
+
+  it.each(ON_DISK)("%s is textured: UVs on every vertex, a detail map and a normal map on its lit parts and none on its lit windows", async (name) => {
+    const g = await parsePiece(name, glb(name));
+    const textures = g.userData.textures as PieceTextures;
+    expect(textures.map).not.toBeNull();
+    expect(textures.normalMap).not.toBeNull();
+    const uv = g.getAttribute("uv");
+    expect(uv.count).toBe(g.getAttribute("position").count);
+    for (let i = 0; i < uv.count; i += 97) {
+      expect(uv.getX(i)).toBeGreaterThanOrEqual(-1e-4);
+      expect(uv.getX(i)).toBeLessThanOrEqual(1 + 1e-4);
+      expect(uv.getY(i)).toBeGreaterThanOrEqual(-1e-4);
+      expect(uv.getY(i)).toBeLessThanOrEqual(1 + 1e-4);
+    }
+    const parts = g.userData.parts as PiecePart[];
+    const mats = pieceMaterials(PIECES[name], { color: "#3060c0" }, g) as THREE.Material[];
+    parts.forEach((p, i) => {
+      if (isGlowPart(p.name)) expect((mats[i] as THREE.MeshBasicMaterial).map ?? null).toBeNull();
+      else {
+        expect((mats[i] as THREE.MeshStandardMaterial).map).toBe(textures.map);
+        expect((mats[i] as THREE.MeshStandardMaterial).normalMap).toBe(textures.normalMap);
+      }
     });
   });
 });
