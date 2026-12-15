@@ -70,7 +70,7 @@ export function PiecePiles({ view, bounds, shadows }: { view: RedactedState; bou
         const color = p.color as PlayerColor;
         const fill = PLAYER_FILL[color];
         const onBoard = crown ? crown.knights.filter((k) => k.owner === p.id).length : 0;
-        const knightsLeft = crown ? KNIGHTS_PER_LEVEL * 3 - onBoard : 0;
+        const knightsLeft = crown ? KNIGHTS_PER_LEVEL * (view.scenario?.banner ? 4 : 3) - onBoard : 0;
         const shadow = { castShadow: shadows, receiveShadow: shadows };
         return (
           <group key={p.id} name={`pile:${p.id}`}>

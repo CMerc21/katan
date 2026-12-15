@@ -12,8 +12,14 @@ import "./wayfarers/raiders";
 import "./wayfarers/caravans";
 import "./wayfarers/wagons";
 import "./crown";
+import "./banner";
 import "./discovery";
 
 export * from "./hooks";
 export * from "./prompt";
 export * from "./types";
+
+// Banner & Blade queries the bots and the client read (docs/rules.md §18).
+export { bannerMode, warOpen, maxKnightLevel, politicsNeeded } from "./crown/common";
+export { defenceStrength, defendingKnights, siegeBar, siegeKnights, siegeStrengths, siegeTargets } from "./banner/siege";
+export { palisadeAt, palisadesOf } from "./banner/palisades";

@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
+import { GameSetupFields, useGameSetup } from "@/components/GameSetupFields";
 import { BoardPicker, choiceDefinition, choiceForLobby, type BoardChoice } from "@/components/BoardPicker";
 import { HotseatStart } from "@/components/HotseatStart";
 import { Button } from "@/components/ui";
@@ -38,6 +39,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 function OnlineForms({ session, wardrobe, games, party }: { session: Session; wardrobe: Wardrobe; games: readonly MyGame[]; party: Party | null }) {
   const router = useRouter();
   const [board, setBoard] = useState<BoardChoice>({ kind: "builtin", id: "beginner" });
+  const [setup, setSetup] = useGameSetup(board);
   const [maxPlayers, setMaxPlayers] = useState<number>(4);
   // How long a waited-on player may be away before the host can hand their seat to a bot (docs/phase5.md §4).
   const [absentMinutes, setAbsentMinutes] = useState<number>(10);
@@ -51,7 +53,7 @@ function OnlineForms({ session, wardrobe, games, party }: { session: Session; wa
     setBusy(true);
     setProblem(null);
     const reply = await callFunction<{ gameId: string; joinCode: string }>("create-lobby", {
-      board: choiceForLobby(board),
+      board: choiceForLobby(board, setup),
       maxPlayers: players,
       name: displayNameOf(session),
       absentMinutes,
@@ -103,6 +105,7 @@ function OnlineForms({ session, wardrobe, games, party }: { session: Session; wa
       >
         <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">Create a game</h3>
         <BoardPicker value={board} onChange={setBoard} signedIn />
+        <GameSetupFields board={board} value={setup} onChange={setSetup} />
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Player count">
           {Array.from({ length: seatCap - 2 }, (_, i) => i + 3).map((n) => (
             <Button key={n} role="radio" aria-checked={players === n} variant={players === n ? "primary" : "secondary"} onClick={() => setMaxPlayers(n)} size="sm" data-testid={`lobby-count-${n}`}>

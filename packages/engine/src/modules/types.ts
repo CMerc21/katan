@@ -161,11 +161,14 @@ export type EventDie = "fleet" | "trade" | "politics" | "science";
 
 export const TRADE_CARDS = ["merchant", "tradeMonopoly", "resourceMonopoly", "masterMerchant", "merchantFleet", "commercialHarbor"] as const;
 export const POLITICS_CARDS = ["bishop", "constitution", "deserter", "diplomat", "intrigue", "saboteur", "spy", "warlord", "wedding"] as const;
+/** Banner & Blade (docs/rules.md §18.9): politics cards that exist only when the war module is on. */
+export const WAR_CARDS = ["mercenaries", "ceasefire", "sappers", "ransom"] as const;
 export const SCIENCE_CARDS = ["alchemist", "crane", "engineer", "inventor", "irrigation", "medicine", "mining", "printer", "roadBuilding", "smith"] as const;
 export type TradeCard = (typeof TRADE_CARDS)[number];
 export type PoliticsCard = (typeof POLITICS_CARDS)[number];
+export type WarCard = (typeof WAR_CARDS)[number];
 export type ScienceCard = (typeof SCIENCE_CARDS)[number];
-export type ProgressCard = TradeCard | PoliticsCard | ScienceCard;
+export type ProgressCard = TradeCard | PoliticsCard | ScienceCard | WarCard;
 
 /** docs/phase11.md §4: 18 cards per track. */
 export const PROGRESS_DECKS: Readonly<Record<Track, readonly [ProgressCard, number][]>> = {
@@ -207,11 +210,13 @@ export const PROGRESS_HAND_LIMIT = 4;
 
 export function trackOfCard(card: ProgressCard): Track {
   if ((TRADE_CARDS as readonly string[]).includes(card)) return "trade";
-  if ((POLITICS_CARDS as readonly string[]).includes(card)) return "politics";
+  if ((POLITICS_CARDS as readonly string[]).includes(card) || (WAR_CARDS as readonly string[]).includes(card)) return "politics";
   return "science";
 }
 
-export type KnightLevel = 1 | 2 | 3;
+/** Level 4 (the Champion) exists only under Banner & Blade (docs/rules.md §18.2). */
+export type KnightLevel = 1 | 2 | 3 | 4;
+export const KNIGHT_LEVELS: readonly KnightLevel[] = [1, 2, 3, 4];
 export const KNIGHTS_PER_LEVEL = 2;
 export const MAX_WALLS = 3;
 export const FLEET_STEPS = 7;
@@ -286,7 +291,60 @@ export function isWagonGood(value: unknown): value is WagonGood {
 }
 
 export function isProgressCard(value: unknown): value is ProgressCard {
-  return (TRADE_CARDS as readonly unknown[]).includes(value) || (POLITICS_CARDS as readonly unknown[]).includes(value) || (SCIENCE_CARDS as readonly unknown[]).includes(value);
+  return (TRADE_CARDS as readonly unknown[]).includes(value) || (POLITICS_CARDS as readonly unknown[]).includes(value) || (SCIENCE_CARDS as readonly unknown[]).includes(value) || (WAR_CARDS as readonly unknown[]).includes(value);
+}
+
+export function isWarCard(value: unknown): value is WarCard {
+  return (WAR_CARDS as readonly unknown[]).includes(value);
+}
+
+// ---------------------------------------------------------------------------
+// Banner & Blade (docs/rules.md §18, docs/phase16.md)
+
+export const BANNER_MODES = ["calm", "cutthroat"] as const;
+export type BannerMode = (typeof BANNER_MODES)[number];
+
+export function isBannerMode(value: unknown): value is BannerMode {
+  return (BANNER_MODES as readonly unknown[]).includes(value);
+}
+
+/** §18.9: the war cards shuffled into the politics deck. */
+export const WAR_DECK: readonly [WarCard, number][] = [
+  ["mercenaries", 2],
+  ["ceasefire", 1],
+  ["sappers", 1],
+  ["ransom", 1],
+];
+export const MAX_PALISADES = 3;
+export const PALISADE_BREAK_STRENGTH = 2;
+export const MERCENARY_STRENGTH = 2;
+export const WALL_DEFENCE = 2;
+export const SIEGE_SPOILS = 2;
+export const RANSOM_PRICE = 2;
+/** §18.5: buildings a player always keeps, per mode. */
+export const BANNER_FLOOR: Readonly<Record<BannerMode, number>> = { calm: 2, cutthroat: 1 };
+
+export interface Palisade {
+  readonly edge: EdgeId;
+  readonly owner: PlayerId;
+}
+
+export interface RazedSite {
+  readonly vertex: VertexId;
+  readonly owner: PlayerId;
+  readonly by: PlayerId;
+}
+
+export interface BannerState {
+  /** §18.8: battle honours per player (1 VP each). */
+  honours: Record<PlayerId, number>;
+  palisades: Palisade[];
+  /** §18.9: players under a Ceasefire until their next turn begins. */
+  ceasefire: PlayerId[];
+  /** §18.9: settlements razed since their owner's last turn ended (Ransom). */
+  razed: RazedSite[];
+  /** Sieges declared so far (ids for the event stream). */
+  sieges: number;
 }
 
 export function isTrack(value: unknown): value is Track {
@@ -317,6 +375,14 @@ export type ModulePrompt =
   /** Commercial Harbor: each pending player hands over a commodity for `resource`. */
   | { kind: "commercialHarbor"; playerId: PlayerId; by: PlayerId; pending: PlayerId[]; resource: Resource }
   /** Wedding: each pending player gives `count` cards of their choice to `to`. */
-  | { kind: "giveCards"; playerId: PlayerId; pending: PlayerId[]; to: PlayerId; count: number };
+  | { kind: "giveCards"; playerId: PlayerId; pending: PlayerId[]; to: PlayerId; count: number }
+  /**
+   * Banner & Blade (docs/rules.md §18.6): a siege between rounds; the attacker presses on or retreats.
+   * `knights` are the attacker's committed knights still standing, `base` and `wall` the building's and the
+   * wall's remaining points, `attackLost` what the attack has lost so far (§18.8).
+   */
+  | { kind: "siege"; playerId: PlayerId; id: number; target: VertexId; defender: PlayerId; knights: VertexId[]; mercenaries: number; sappers: boolean; base: number; wall: number; attackLost: number; round: number }
+  /** §18.7: a settlement fell; the attacker captures or razes it. */
+  | { kind: "siegeSpoils"; playerId: PlayerId; id: number; target: VertexId; defender: PlayerId };
 
 export type ModulePromptKind = ModulePrompt["kind"];

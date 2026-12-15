@@ -7,7 +7,7 @@
  * such action for this knight (docs/rules.md §16.5).
  */
 
-import { KNIGHTS_PER_LEVEL, type Action, type Hand, type VertexId } from "@katan/engine";
+import { KNIGHTS_PER_LEVEL, type Action, type Hand, type KnightLevel, type VertexId } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
 import type { TargetMode } from "@/board3d/Interaction";
 import { ACTIVATE_COST_TEXT, KNIGHT_COST_TEXT, KNIGHT_LEVEL_LABEL } from "@/game/labels";
@@ -22,6 +22,9 @@ export function KnightMenu({ view, me, vertex, hand, legal, onDispatch, onMode, 
   const has = (pred: (a: Action) => boolean) => legal.some(pred);
   const activate = has((a) => a.type === "ACTIVATE_KNIGHT" && a.vertex === vertex);
   const promote = has((a) => a.type === "PROMOTE_KNIGHT" && a.vertex === vertex);
+  // Banner & Blade adds the Champion above the mighty knight (docs/rules.md §18.2).
+  const top: KnightLevel = view.scenario?.banner ? 4 : 3;
+  const next = Math.min(top, knight.level + 1) as KnightLevel;
   const move = has((a) => a.type === "KNIGHT_MOVE" && a.from === vertex);
   const displace = has((a) => a.type === "KNIGHT_DISPLACE" && a.from === vertex);
   const chase = has((a) => a.type === "KNIGHT_CHASE_ROBBER" && a.vertex === vertex);
@@ -30,15 +33,17 @@ export function KnightMenu({ view, me, vertex, hand, legal, onDispatch, onMode, 
   const activateReason = activate ? null : knight.active ? "Already active" : hand.grain < 1 ? `Needs ${ACTIVATE_COST_TEXT}` : "Not right now";
   const promoteReason = promote
     ? null
-    : knight.level >= 3
-      ? "A mighty knight cannot be promoted further"
-      : knight.level === 2 && (cp?.tracks.politics ?? 0) < 3
-        ? "A mighty knight needs politics level 3"
-        : mine.filter((k) => k.level === knight.level + 1).length >= KNIGHTS_PER_LEVEL
-          ? "No piece of the next level left"
-          : hand.wool < 1 || hand.ore < 1
-            ? `Needs ${KNIGHT_COST_TEXT}`
-            : "Not right now";
+    : knight.level >= top
+      ? `A ${KNIGHT_LEVEL_LABEL[top].toLowerCase()} knight cannot be promoted further`
+      : knight.level === 3 && (cp?.tracks.politics ?? 0) < 4
+        ? "A Champion needs politics level 4"
+        : knight.level === 2 && (cp?.tracks.politics ?? 0) < 3
+          ? "A mighty knight needs politics level 3"
+          : mine.filter((k) => k.level === knight.level + 1).length >= KNIGHTS_PER_LEVEL
+            ? "No piece of the next level left"
+            : hand.wool < 1 || hand.ore < 1
+              ? `Needs ${KNIGHT_COST_TEXT}`
+              : "Not right now";
   const moveReason = move ? null : (restReason ?? "No free vertex on your roads to move to");
   const displaceReason = displace ? null : (restReason ?? "No weaker opposing knight in reach");
   const chaseReason = chase ? null : (restReason ?? (c.attacks === 0 ? "The robber stays home until the barbarians have attacked once" : "The robber is not next to this knight"));
@@ -56,7 +61,7 @@ export function KnightMenu({ view, me, vertex, hand, legal, onDispatch, onMode, 
         <Button size="sm" disabled={!activate} reason={activateReason} title={activate ? `Activate for ${ACTIVATE_COST_TEXT}` : undefined} onClick={() => onDispatch({ type: "ACTIVATE_KNIGHT", playerId: me, vertex })} data-testid="knight-activate">
           Activate ({ACTIVATE_COST_TEXT})
         </Button>
-        <Button size="sm" disabled={!promote} reason={promoteReason} title={promote ? `Promote to ${KNIGHT_LEVEL_LABEL[(knight.level + 1) as 2 | 3].toLowerCase()} for ${KNIGHT_COST_TEXT}` : undefined} onClick={() => onDispatch({ type: "PROMOTE_KNIGHT", playerId: me, vertex })} data-testid="knight-promote">
+        <Button size="sm" disabled={!promote} reason={promoteReason} title={promote ? `Promote to ${KNIGHT_LEVEL_LABEL[next].toLowerCase()} for ${KNIGHT_COST_TEXT}` : undefined} onClick={() => onDispatch({ type: "PROMOTE_KNIGHT", playerId: me, vertex })} data-testid="knight-promote">
           Promote ({KNIGHT_COST_TEXT})
         </Button>
         <Button size="sm" disabled={!move} reason={moveReason} onClick={() => onMode("knightMove", vertex)} data-testid="knight-move">
