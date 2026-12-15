@@ -182,7 +182,10 @@ export interface PieceOptions extends PieceMaterialOptions {
 }
 
 /** `color` darkened for an inactive piece (inactive knights: zone colours × 0.55). */
-export function dimColor(color: string, factor = 0.55): string {
+/** How far `dim` darkens a colour (an inactive knight). */
+export const DIM_FACTOR = 0.55;
+
+export function dimColor(color: string, factor = DIM_FACTOR): string {
   return `#${new THREE.Color(color).multiplyScalar(factor).getHexString()}`;
 }
 
@@ -295,13 +298,33 @@ export const isGlowPart = (name: string) => name.startsWith("glow");
 export const isNeutralPart = (name: string) => name.startsWith("neutral");
 
 /**
- * Merge every primitive of a `parts` GLB into one non-indexed geometry with a
- * draw group per material name, in first-seen order, and record the parts on
- * `userData.parts` for `pieceMaterials`.
+ * The draw groups a `parts` piece is merged into. The GLB carries a material
+ * per part (up to twenty), but every part is one of four kinds, and within a
+ * kind the materials differ only in colour: so each kind is one draw group,
+ * and the baked and lit colours ride on a vertex colour attribute instead of
+ * a material each. A settlement went from 21 draw calls to 3, which is what a
+ * board of figurines and four players' piles of them cost per frame.
+ */
+export const PART_SLOTS = ["player", "neutral", "baked", "glow"] as const;
+export type PartSlot = (typeof PART_SLOTS)[number];
+
+export function partSlot(name: string): PartSlot {
+  if (isPlayerPart(name)) return "player";
+  if (isGlowPart(name)) return "glow";
+  if (isNeutralPart(name)) return "neutral";
+  return "baked";
+}
+
+/**
+ * Merge every primitive of a `parts` GLB into one non-indexed geometry with
+ * one draw group per part slot present (`PART_SLOTS` order), each vertex
+ * coloured with its part's baked colour (linear, as the material held it),
+ * and record the slots on `userData.parts` for `pieceMaterials`.
  */
 export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
   gltf.scene.updateMatrixWorld(true);
-  const chunks = new Map<string, { color: string; positions: Float32Array[]; normals: Float32Array[]; uvs: Float32Array[] }>();
+  type Chunk = { positions: Float32Array[]; normals: Float32Array[]; uvs: Float32Array[]; colors: Float32Array[]; color: string | null };
+  const chunks = new Map<PartSlot, Chunk>();
   const textures: PieceTextures = { map: null, normalMap: null };
   gltf.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
@@ -313,42 +336,54 @@ export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
     if (g.index) g = g.toNonIndexed();
     // The faceted build (tools/models, KATAN_STYLE=facet, the default) exports no normals, so each triangle gets its own flat one here; a smooth build's exported normals are kept.
     if (!g.getAttribute("normal")) g.computeVertexNormals();
-    const chunk = chunks.get(name) ?? { color: `#${material?.color?.getHexString() ?? "808080"}`, positions: [], normals: [], uvs: [] };
+    const slot = partSlot(name);
+    const chunk = chunks.get(slot) ?? { positions: [], normals: [], uvs: [], colors: [], color: null };
     const count = g.getAttribute("position").count;
     chunk.positions.push(Float32Array.from(g.getAttribute("position").array as ArrayLike<number>));
     chunk.normals.push(Float32Array.from(g.getAttribute("normal").array as ArrayLike<number>));
     const uv = g.getAttribute("uv");
     chunk.uvs.push(uv ? Float32Array.from(uv.array as ArrayLike<number>) : new Float32Array(count * 2));
+    const c = material?.color ?? new THREE.Color(0x808080);
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) colors.set([c.r, c.g, c.b], i * 3);
+    chunk.colors.push(colors);
+    chunk.color ??= `#${c.getHexString()}`;
     // Every textured part shares the piece's one atlas pair.
     textures.map ??= material?.map ?? null;
     textures.normalMap ??= material?.normalMap ?? null;
-    chunks.set(name, chunk);
+    chunks.set(slot, chunk);
     g.dispose();
   });
   if (chunks.size === 0) throw new Error("GLB has no mesh");
   const total = [...chunks.values()].reduce((n, c) => n + c.positions.reduce((m, a) => m + a.length, 0), 0);
   const position = new Float32Array(total);
   const normal = new Float32Array(total);
+  const color = new Float32Array(total);
   const uv = new Float32Array((total / 3) * 2);
   const result = new THREE.BufferGeometry();
   const parts: PiecePart[] = [];
   let cursor = 0;
-  for (const [name, chunk] of chunks) {
+  for (const slot of PART_SLOTS) {
+    const chunk = chunks.get(slot);
+    if (!chunk) continue;
     const start = cursor / 3;
     chunk.positions.forEach((a, i) => {
       position.set(a, cursor);
       normal.set(chunk.normals[i]!, cursor);
+      color.set(chunk.colors[i]!, cursor);
       uv.set(chunk.uvs[i]!, (cursor / 3) * 2);
       cursor += a.length;
     });
     result.addGroup(start, cursor / 3 - start, parts.length);
-    parts.push({ name, color: chunk.color });
+    parts.push({ name: slot, color: chunk.color ?? "#808080" });
   }
   result.setAttribute("position", new THREE.BufferAttribute(position, 3));
   result.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  result.setAttribute("color", new THREE.BufferAttribute(color, 3));
   result.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   result.normalizeNormals();
   result.computeBoundingBox();
+  result.computeBoundingSphere();
   result.userData.parts = parts;
   result.userData.textures = textures;
   return result;
@@ -417,17 +452,28 @@ export function pieceMaterial({ color, roughness = 0.8, metalness = 0, ghost = f
 /** Pushes lit windows past 1.0 in linear space so the bloom catches them and nothing else (as the props' `GLOW_GAIN`). */
 export const PIECE_GLOW_GAIN = 2.5;
 
-/** The materials for a `parts` piece, one per draw group: the owner's colour, a lit window, or the baked colour. */
+/**
+ * The materials for a `parts` piece, one per slot (`preparePartsGeometry`):
+ * the owner's colour; the neutral parts in the caller's `neutral` (their
+ * baked colours when it is unset); the baked parts and the lit windows in
+ * their vertex colours.
+ */
 export function partMaterials(parts: readonly PiecePart[], base: PieceMaterialOptions, textures?: PieceTextures | null): THREE.Material[] {
   const options = { ...base, smooth: true };
+  const dim = (m: THREE.Material) => {
+    if (options.dim) (m as THREE.MeshStandardMaterial).color.multiplyScalar(DIM_FACTOR);
+    return m;
+  };
   return parts.map((part) => {
     if (isPlayerPart(part.name)) return pieceMaterial(options, textures);
     if (isGlowPart(part.name)) {
       const ghost = options.ghost ?? false;
-      return new THREE.MeshBasicMaterial({ color: new THREE.Color(part.color).multiplyScalar(PIECE_GLOW_GAIN), toneMapped: false, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost });
+      return new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1).multiplyScalar(PIECE_GLOW_GAIN), vertexColors: true, toneMapped: false, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost });
     }
-    const baked = isNeutralPart(part.name) && options.neutral ? options.neutral : part.color;
-    return pieceMaterial({ ...options, color: options.dim ? dimColor(baked) : baked }, textures);
+    if (isNeutralPart(part.name) && options.neutral) return pieceMaterial({ ...options, color: options.dim ? dimColor(options.neutral) : options.neutral }, textures);
+    const material = pieceMaterial({ ...options, color: "#ffffff" }, textures);
+    material.vertexColors = true;
+    return dim(material);
   });
 }
 

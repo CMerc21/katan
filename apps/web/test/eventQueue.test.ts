@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyActionWithEvents, boardGeometry, builtInScenario, createGame, edgeVerticesOf, greatLakeBoard, hexEdge, isHiddenProgress, legalActions, nextActor, redact, type Action, type BoardDefinition, type EdgeDef, type GameEvent, type GameState, type HexDef, type Scenario } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
-import { EventQueue, applyEventToView, planSteps, scaleDuration, totalDuration, type QueueState, type Step } from "@/game/eventQueue";
+import { EventQueue, REPLY_MIN, REPLY_SPREAD, THINK_MIN, THINK_SPREAD, applyEventToView, planSteps, scaleDuration, totalDuration, type QueueState, type Step } from "@/game/eventQueue";
 import type { AnimationSpeed } from "@/game/settings";
 
 const PLAYERS = [
@@ -211,9 +211,14 @@ describe("docs/phase7.md §2 event queue", () => {
     const steps = planSteps(all, "a", (id) => id !== "a");
     const thinking = steps.filter((s) => s.kind === "thinking");
     expect(thinking.length).toBeGreaterThan(0);
-    for (const t of thinking) {
-      expect(t.duration).toBeGreaterThanOrEqual(600);
-      expect(t.duration).toBeLessThanOrEqual(1200);
+    // A bot on its own turn thinks THINK_MIN..+SPREAD; one answering on another's turn (a discard, a trade) less.
+    let current: string | null = null;
+    for (const s of steps) {
+      if (s.kind === "event" && s.event.kind === "turnStarted") current = s.event.playerId;
+      if (s.kind !== "thinking") continue;
+      const [min, spread] = current === null || current === s.playerId ? [THINK_MIN, THINK_SPREAD] : [REPLY_MIN, REPLY_SPREAD];
+      expect(s.duration).toBeGreaterThanOrEqual(min);
+      expect(s.duration).toBeLessThanOrEqual(min + spread);
     }
     // Deterministic: the same events plan the same pauses on every client.
     expect(planSteps(all, "a", (id) => id !== "a")).toEqual(steps);

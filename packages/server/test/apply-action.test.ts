@@ -49,7 +49,8 @@ describe("§3.1 apply-action", () => {
     const { state } = await stateOf(gameId);
     const action = legalActions(state, "seat-0")[0]!;
     const result = await applyActionForUser(sql, { gameId, userId: alice, action, expectedVersion: 0 });
-    expect(result).toEqual({ version: 1, applied: 1, botCapHit: false });
+    const { view: own, ...rest } = result;
+    expect(rest).toEqual({ version: 1, applied: 1, botCapHit: false });
     const after = await stateOf(gameId);
     expect(after.version).toBe(1);
     expect(after.state.actionIndex).toBe(1);
@@ -58,6 +59,9 @@ describe("§3.1 apply-action", () => {
     const views = await sql<{ player_id: string; version: number; view: { viewer: string; actionIndex: number } }[]>`select player_id, version, view from game_views where game_id = ${gameId} order by player_id`;
     expect(views.map((v) => v.version)).toEqual([1, 1, 1]);
     expect(views.map((v) => v.view.actionIndex)).toEqual([1, 1, 1]);
+    // The caller gets their own new view back in the reply, the same row the others receive over Realtime.
+    expect(own?.version).toBe(1);
+    expect(own?.view).toEqual(views.find((v) => v.player_id === "seat-0")!.view);
     // Through RLS, Bob sees exactly his own updated view.
     const bobs = await asUser(sql, bob, (tx) => tx<{ view: { viewer: string } }[]>`select view from game_views where game_id = ${gameId}`);
     expect(bobs[0]!.view.viewer).toBe("seat-1");

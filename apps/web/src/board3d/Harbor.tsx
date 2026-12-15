@@ -17,11 +17,12 @@
  * only markers before, and at the table view a pier is a sliver.
  */
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Port } from "@katan/engine";
 import { LABEL_TURN } from "./Camera";
 import { SEA_HEIGHT, SLAB_HEIGHT, edgeWorld, outwardWorld, vertexWorld, type World } from "./layout3d";
+import { box, cyl, merge, part } from "./geo";
 import { PIECE_COLORS, usePiece } from "./loadPiece";
 import * as P from "./palette";
 import { portTokenTexture, signTexture } from "./textures";
@@ -44,6 +45,22 @@ function PortDisc({ port, at, owned, shadows }: { port: Port; at: World; owned: 
     return [side, top, side];
   }, [texture]);
   const y = SEA_HEIGHT + 0.01;
+  // The plank dashes to the port's corners, merged into one draw.
+  const dashes = useMemo(() => {
+    const parts = port.vertices.flatMap((v) => {
+      const p = vertexWorld(v);
+      const dx = at.x - p.x;
+      const dz = at.z - p.z;
+      const heading = Math.atan2(dx, dz);
+      return Array.from({ length: DASHES }, (_, i) => {
+        const k = DASH_FROM + ((DASH_TO - DASH_FROM) * (i + 0.5)) / DASHES;
+        return part(box(0.06, 0.024, 0.13), P.TIMBER, { x: p.x + dx * k, y: y + 0.012, z: p.z + dz * k, ry: heading });
+      });
+    });
+    return merge(parts);
+    // Keyed on the corners' ids: the view (and so `port`) is a new object on every update.
+  }, [port.vertices.join(), at.x, at.z, y]);
+  useEffect(() => () => dashes.dispose(), [dashes]);
   return (
     <group name={`port-disc:${port.edge}`}>
       <group position={[at.x, y, at.z]} rotation={[0, LABEL_TURN, 0]}>
@@ -57,23 +74,41 @@ function PortDisc({ port, at, owned, shadows }: { port: Port; at: World; owned: 
           </mesh>
         )}
       </group>
-      {port.vertices.map((v) => {
-        const p = vertexWorld(v);
-        const dx = at.x - p.x;
-        const dz = at.z - p.z;
-        const heading = Math.atan2(dx, dz);
-        return Array.from({ length: DASHES }, (_, i) => {
-          const k = DASH_FROM + ((DASH_TO - DASH_FROM) * (i + 0.5)) / DASHES;
-          return (
-            <mesh key={`${v}:${i}`} position={[p.x + dx * k, y + 0.012, p.z + dz * k]} rotation={[0, heading, 0]}>
-              <boxGeometry args={[0.06, 0.024, 0.13]} />
-              <meshStandardMaterial color={P.TIMBER} roughness={0.9} flatShading />
-            </mesh>
-          );
-        });
-      })}
+      <mesh geometry={dashes} material={timberMaterial()} />
     </group>
   );
+}
+
+let pier: THREE.BufferGeometry | null = null;
+let timber: THREE.MeshStandardMaterial | null = null;
+
+/**
+ * Every harbour's timberwork in the harbour group's frame (+X out to sea):
+ * four planks running out 0.35 R over the water, two piles under the far
+ * end, a gallows post at the landward end with its crossbar and brace, the
+ * sign's two chains and its board. Twelve meshes were twelve draw calls a
+ * harbour; painted in vertex colours and merged they are one, shared by all.
+ */
+function pierGeometry(): THREE.BufferGeometry {
+  if (pier) return pier;
+  const deck = SLAB_HEIGHT - 0.01;
+  const sign = SLAB_HEIGHT + 0.36;
+  pier = merge([
+    ...[0.05, 0.13, 0.21, 0.29].map((x) => part(box(0.07, 0.025, 0.26), P.TIMBER, { x, y: deck })),
+    ...[-0.1, 0.1].map((z) => part(cyl(0.018, 0.018, deck - SEA_HEIGHT + 0.08, 6), P.TRUNK, { x: 0.31, y: (SEA_HEIGHT - 0.06 + deck) / 2, z })),
+    part(cyl(0.016, 0.018, 0.5, 6), P.TRUNK, { x: -0.02, y: SLAB_HEIGHT + 0.24, z: -0.11 }),
+    part(box(0.03, 0.025, 0.26), P.TRUNK, { x: -0.02, y: SLAB_HEIGHT + 0.48 }),
+    part(box(0.02, 0.02, 0.11), P.TRUNK, { x: -0.02, y: SLAB_HEIGHT + 0.43, z: -0.05, rx: Math.PI / 4 }),
+    ...[-0.03, 0.03].map((z) => part(cyl(0.003, 0.003, 0.06, 4), P.DARK, { x: -0.02, y: sign + 0.09, z: 0.09 + z })),
+    part(box(0.004, 0.115, 0.17), P.TIMBER, { x: -0.02, y: sign, z: 0.09 }),
+  ]);
+  return pier;
+}
+
+/** The flat-shaded vertex-coloured material the pier and the port dashes share. */
+function timberMaterial(): THREE.MeshStandardMaterial {
+  timber ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+  return timber;
 }
 
 export function Harbor({ port, centre, owned, shadows, land }: { port: Port; centre: World; owned: boolean; shadows: boolean; land: ReadonlySet<string> }) {
@@ -94,40 +129,10 @@ export function Harbor({ port, centre, owned, shadows, land }: { port: Port; cen
           <primitive object={sign} />
         </group>
       )}
-      {/* Planks running outward from the coast, 0.35 R over the water. */}
-      {[0.05, 0.13, 0.21, 0.29].map((x) => (
-        <mesh key={x} position={[x, deck, 0]} castShadow={shadows}>
-          <boxGeometry args={[0.07, 0.025, 0.26]} />
-          <meshStandardMaterial color={P.TIMBER} flatShading />
-        </mesh>
-      ))}
-      {[-0.1, 0.1].map((z) => (
-        <mesh key={z} position={[0.31, (SEA_HEIGHT - 0.06 + deck) / 2, z]}>
-          <cylinderGeometry args={[0.018, 0.018, deck - SEA_HEIGHT + 0.08, 6]} />
-          <meshStandardMaterial color={P.TRUNK} flatShading />
-        </mesh>
-      ))}
-      {/* Gallows post at the landward end with a crossbar reaching over the pier. */}
-      <mesh position={[-0.02, SLAB_HEIGHT + 0.24, -0.11]} castShadow={shadows}>
-        <cylinderGeometry args={[0.016, 0.018, 0.5, 6]} />
-        <meshStandardMaterial color={P.TRUNK} flatShading />
-      </mesh>
-      <mesh position={[-0.02, SLAB_HEIGHT + 0.48, 0]}>
-        <boxGeometry args={[0.03, 0.025, 0.26]} />
-        <meshStandardMaterial color={P.TRUNK} flatShading />
-      </mesh>
-      <mesh position={[-0.02, SLAB_HEIGHT + 0.43, -0.05]} rotation={[Math.PI / 4, 0, 0]}>
-        <boxGeometry args={[0.02, 0.02, 0.11]} />
-        <meshStandardMaterial color={P.TRUNK} flatShading />
-      </mesh>
+      {/* The pier, the gallows post and the sign's board, one merged draw (see `pierGeometry`). */}
+      <mesh geometry={pierGeometry()} material={timberMaterial()} castShadow={shadows} />
       {/* The sign hangs from the crossbar's far end, facing along the coast. */}
       <group position={[-0.02, SLAB_HEIGHT + 0.36, 0.09]}>
-        {[-0.03, 0.03].map((z) => (
-          <mesh key={z} position={[0, 0.09, z]}>
-            <cylinderGeometry args={[0.003, 0.003, 0.06, 4]} />
-            <meshStandardMaterial color={P.DARK} />
-          </mesh>
-        ))}
         <mesh position={[0.003, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
           <planeGeometry args={[0.17, 0.115]} />
           <meshBasicMaterial map={texture} side={THREE.FrontSide} />
@@ -135,10 +140,6 @@ export function Harbor({ port, centre, owned, shadows, land }: { port: Port; cen
         <mesh position={[-0.003, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
           <planeGeometry args={[0.17, 0.115]} />
           <meshBasicMaterial map={texture} side={THREE.FrontSide} />
-        </mesh>
-        <mesh>
-          <boxGeometry args={[0.004, 0.115, 0.17]} />
-          <meshStandardMaterial color={P.TIMBER} />
         </mesh>
         {owned && (
           <mesh position={[0, -0.075, 0]}>

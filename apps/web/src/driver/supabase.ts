@@ -102,7 +102,14 @@ export class SupabaseDriver implements GameDriver {
 
   private open(): void {
     this.unsubscribeRealtime = this.api.subscribeGame(this.gameId, this.playerId, {
-      onView: (row) => this.accept(row),
+      onView: (row) => {
+        // The echo of the row my own reply already delivered: skip it once, or the animation queue would see the batch twice and snap.
+        if (row.version === this.replied && row.version === this.version) {
+          this.replied = -1;
+          return;
+        }
+        this.accept(row);
+      },
       onSeats: () => void this.refreshSeats(),
       onStatus: (state) => {
         this.setConnection(state);
@@ -124,6 +131,9 @@ export class SupabaseDriver implements GameDriver {
       document.addEventListener("visibilitychange", this.wake);
     }
   }
+
+  /** The version my last dispatch's reply delivered; its Realtime echo is the same row. */
+  private replied = -1;
 
   private accept(raw: ViewRow): void {
     // Views only ever move forward; a late event for an older version is dropped.
@@ -188,7 +198,14 @@ export class SupabaseDriver implements GameDriver {
       if (reply.code === "VERSION_CONFLICT") await this.refetch(); // §5: refetch, do not retry automatically
       return { ok: false, error: { code: reply.code, message: reply.message } };
     }
-    // The Realtime event carries the new view; if it beats us here, `accept` already ran.
+    // The reply carries my new view (newer servers): show it now rather than
+    // wait for the Realtime echo, which then arrives as already seen. On an
+    // older server the Realtime event alone carries it, as before.
+    const own = reply.view as ViewRow | undefined;
+    if (own && typeof own === "object" && own.view && typeof own.version === "number" && own.version > this.version) {
+      this.replied = own.version;
+      this.accept(own);
+    }
     return { ok: true, value: undefined };
   }
 
