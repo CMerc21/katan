@@ -13,7 +13,10 @@ import { TRACK_COLOR } from "@/game/theme";
 import { DEV_SCENES } from "./cardArt/dev";
 import { CardBackArt, CardFrame, WALNUT_FRAME, type FrameStyle } from "./cardArt/frame";
 import { safeId } from "./cardArt/kit";
-import { progressScene } from "./cardArt/progress";
+import { bookArt, type BookProps } from "./cardArt/book";
+import { AWARD_LABEL, AWARD_SCENES, type Award } from "./cardArt/awards";
+import { crownWreath } from "./cardArt/emblems";
+import { isWarCard, progressScene, type WarCard } from "./cardArt/progress";
 import { COMMODITY_SCENES, RESOURCE_SCENES } from "./cardArt/resources";
 
 const RESOURCE_FRAME: FrameStyle = WALNUT_FRAME;
@@ -62,10 +65,56 @@ const TRACK_FRAME: Record<Track, readonly [string, string]> = {
   science: ["#2f6274", "#0e2028"],
 };
 
-export function ProgressCardFace({ card, size = 40 }: { card: ProgressCard; size?: number }) {
+const WAR_FRAME: FrameStyle = { frame: ["#5a5f6a", "#17181c"], gilt: "#d8dde6", plate: ["#f4e9cf", "#dcc89c"], plateText: "#2a0e0e" };
+const WAR_ACCENT = "#9b2226";
+const WAR_CARD_LABEL: Record<WarCard, string> = { mercenaries: "Mercenaries", ceasefire: "Ceasefire", sappers: "Sappers", ransom: "Ransom" };
+
+/**
+ * A progress card. The war cards of Banner & Blade sit in the politics deck
+ * but wear their own iron frame and camp backdrop, so they are told apart at
+ * a glance; they are recognised by id, before the engine's track lookup.
+ */
+export function ProgressCardFace({ card, size = 40 }: { card: ProgressCard | WarCard; size?: number }) {
   const u = safeId(useId());
+  if (isWarCard(card)) {
+    const label = (PROGRESS_CARD_LABEL as Record<string, string | undefined>)[card] ?? WAR_CARD_LABEL[card];
+    return <CardFrame u={u} width={size} style={WAR_FRAME} title={label} scene={progressScene(u, card, "war", WAR_ACCENT)} />;
+  }
   const track = trackOfCard(card);
   const vp = VP_PROGRESS_CARDS.includes(card);
-  const overlay = vp ? <path d="M86 10 l2.6 6 h6.4 l-5.2 3.8 l2 6.2 l-5.8 -3.8 l-5.8 3.8 l2 -6.2 l-5.2 -3.8 h6.4 Z" fill="#f2cc5a" stroke="#4a3010" strokeWidth={0.7} /> : undefined;
+  const overlay = vp ? (
+    <g>
+      <circle cx="82" cy="19" r="13.5" fill="#2a1408" stroke="#d4ad4a" strokeWidth={0.9} />
+      <g transform="translate(68.5 5.5) scale(0.45)">{crownWreath(`${u}v`)}</g>
+    </g>
+  ) : undefined;
   return <CardFrame u={u} width={size} style={{ ...WALNUT_FRAME, frame: TRACK_FRAME[track] }} title={PROGRESS_CARD_LABEL[card]} scene={progressScene(u, card, track, TRACK_COLOR[track])} overlay={overlay} />;
+}
+
+const AWARD_FRAME: FrameStyle = { frame: ["#2f5a3c", "#0e2014"], gilt: "#e6c260", plate: ["#f6ecd2", "#e0cc9e"], plateText: "#14301c" };
+
+/** A title card: Longest Road, Largest Army, Harbormaster or a battle honour. */
+export function AwardCardFace({ award, size = 40 }: { award: Award; size?: number }) {
+  const u = safeId(useId());
+  return <CardFrame u={u} width={size} style={AWARD_FRAME} title={AWARD_LABEL[award]} scene={AWARD_SCENES[award](u)} />;
+}
+
+/** The victory emblem on its own: the crown in a laurel wreath, or the wreath round a number. */
+export function VictoryEmblem({ size = 24, crown = "full" }: { size?: number; crown?: "full" | "top" }) {
+  const u = safeId(useId());
+  return (
+    <svg viewBox="0 0 60 62" width={size} height={size * (62 / 60)} aria-hidden focusable="false" className="shrink-0">
+      {crownWreath(u, crown)}
+    </svg>
+  );
+}
+
+/** A player's city improvement flip book (docs/card-art.md §11). */
+export function ImprovementBook({ width = 160, ...book }: BookProps & { width?: number }) {
+  const u = safeId(useId());
+  return (
+    <svg viewBox="0 0 200 254" width={width} height={width * 1.27} aria-hidden focusable="false" className="shrink-0" data-book={book.name}>
+      {bookArt(u, book)}
+    </svg>
+  );
 }

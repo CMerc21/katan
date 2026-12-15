@@ -80,9 +80,41 @@ const science: Backdrop = (u) => (
   </g>
 );
 
-export const TRACK_BACKDROP: Record<Track, Backdrop> = { trade, politics, science };
+// War cards (Banner & Blade): a camp at dusk, tents and a standard.
+const war: Backdrop = (u) => (
+  <g>
+    <defs>
+      <linearGradient id={`${u}-bd`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#2e2438" />
+        <stop offset="0.55" stopColor="#a8452e" />
+        <stop offset="1" stopColor="#e8a050" />
+      </linearGradient>
+    </defs>
+    <rect width="100" height="124" fill={`url(#${u}-bd)`} />
+    <path d={ridge(9, -2, 102, 96, 4, 124, 4)} fill="#2a1820" />
+    <g fill="#3a2430">
+      <path d="M2 100 L14 80 L26 100 Z M74 100 L86 78 L98 100 Z" />
+      <path d="M14 80 V72 l6 2 l-6 2 M86 78 V70 l-6 2 l6 2" stroke="#3a2430" strokeWidth={0.8} fill="#9b2226" />
+    </g>
+    <path d="M6 124 V96 M94 124 V92" stroke="#1a0e14" strokeWidth={1.6} />
+    <path d="M6 96 l3 -7 l-3 -1 Z M94 92 l-3 -7 l3 -1 Z" fill="#c9ced8" />
+  </g>
+);
 
-const G: Record<ProgressCard, Glyph> = {
+export const WAR_CARDS = ["mercenaries", "ceasefire", "sappers", "ransom"] as const;
+export type WarCard = (typeof WAR_CARDS)[number];
+export function isWarCard(card: string): card is WarCard {
+  return (WAR_CARDS as readonly string[]).includes(card);
+}
+
+export const TRACK_BACKDROP: Record<Track | "war", Backdrop> = { trade, politics, science, war };
+
+/**
+ * Keyed by card id. Looked up by string so that a card added to a deck (the
+ * war cards join the politics deck) draws as soon as its id reaches the
+ * client; `test/cardArt.test.ts` checks every progress card has a glyph.
+ */
+export const PROGRESS_GLYPHS: Record<ProgressCard | WarCard, Glyph> = {
   // --- Trade ---------------------------------------------------------------
   merchant: (m, a) => (
     <g>
@@ -327,13 +359,64 @@ const G: Record<ProgressCard, Glyph> = {
       <path d="M44 16 l4 -4 M48 22 l5 -1 M40 12 l1 -5" stroke={a} strokeWidth={1.4} strokeLinecap="round" />
     </g>
   ),
+  // --- War (Banner & Blade) ------------------------------------------------
+  mercenaries: (m, a) => (
+    <g>
+      <path d="M8 50 L44 6" stroke="#7a4a24" strokeWidth={3} strokeLinecap="round" />
+      <path d="M40 2 Q54 2 52 18 Q46 14 40 14 Q42 8 40 2 Z" fill="#c9ced8" stroke={D} strokeWidth={0.9} />
+      <path d="M22 58 q-10 -2 -8 -14 q2 -7 9 -9 l-2 -4 h14 l-2 4 q7 2 9 9 q2 12 -8 14 Z" fill="#8a5a2c" stroke={D} strokeWidth={0.9} />
+      <path d="M21 31 h14" stroke={m} strokeWidth={2.4} />
+      <circle cx="28" cy="46" r="5.4" fill={m} stroke={D} strokeWidth={0.7} />
+      <path d="M26 46 h4 M28 44 v4" stroke={a} strokeWidth={1.2} />
+      <circle cx="50" cy="48" r="4" fill={m} stroke={D} strokeWidth={0.7} />
+      <circle cx="46" cy="55" r="3.4" fill={m} stroke={D} strokeWidth={0.7} />
+    </g>
+  ),
+  ceasefire: (m, a) => (
+    <g>
+      <path d="M12 58 V4" stroke="#7a4a24" strokeWidth={3} strokeLinecap="round" />
+      <path d="M14 6 Q26 0 36 8 Q46 16 56 10 V34 Q46 40 36 32 Q26 24 14 30 Z" fill="#f6f2ea" stroke={D} strokeWidth={1} />
+      <path d="M14 14 Q26 8 36 16 Q46 24 56 18" stroke="#cfc6b4" strokeWidth={0.8} fill="none" />
+      <circle cx="12" cy="4" r="2.6" fill={m} stroke={D} strokeWidth={0.6} />
+      <path d="M26 56 Q38 46 52 44" stroke="#6b4a24" strokeWidth={1.6} fill="none" />
+      {[0, 1, 2].map((i) => (
+        <ellipse key={i} cx={32 + i * 7} cy={50 - i * 3} rx={2.2} ry={4.6} transform={`rotate(${-50 + i * 6} ${32 + i * 7} ${50 - i * 3})`} fill={a} stroke={D} strokeWidth={0.5} />
+      ))}
+    </g>
+  ),
+  sappers: (m, a) => (
+    <g>
+      <path d="M2 30 H58 V58 H2 Z" fill="#a8a094" stroke={D} strokeWidth={1} />
+      <path d="M2 40 H58 M2 50 H58 M14 30 V40 M34 30 V40 M50 30 V40 M24 40 V50 M44 40 V50 M12 50 V58 M34 50 V58 M52 50 V58" stroke={D} strokeWidth={0.7} />
+      <path d="M2 30 V22 h8 v8 M18 30 V22 h8 v8 M34 30 V22 h8 v8 M50 30 V22 h8 v8" fill="#a8a094" stroke={D} strokeWidth={1} />
+      <path d="M22 58 Q22 40 30 40 Q38 40 38 58 Z" fill="#1a110a" />
+      <path d="M26 26 L32 36 L28 38 L34 48 L30 50 L33 58" stroke="#1a110a" strokeWidth={1.6} fill="none" />
+      <path d="M40 4 L52 18" stroke="#7a4a24" strokeWidth={3} strokeLinecap="round" />
+      <path d="M34 4 Q44 -2 54 6 Q46 6 42 10 Q38 6 34 4 Z" fill={m} stroke={D} strokeWidth={0.8} />
+      <path d="M8 16 l-3 -4 M14 12 l-1 -5" stroke={a} strokeWidth={1.4} strokeLinecap="round" />
+    </g>
+  ),
+  ransom: (m, a) => (
+    <g>
+      <path d="M6 22 Q6 10 18 10 Q30 10 30 22" fill="none" stroke="#6d7480" strokeWidth={4} />
+      <rect x="2" y="22" width="32" height="24" rx="3" fill="#8d929f" stroke={D} strokeWidth={1} />
+      <circle cx="18" cy="32" r="3.4" fill={D} />
+      <path d="M18 34 V41" stroke={D} strokeWidth={2.4} />
+      <circle cx="46" cy="16" r="8" fill="none" stroke={m} strokeWidth={3.4} />
+      <path d="M46 24 V56 M46 46 H54 M46 54 H52" stroke={m} strokeWidth={3.4} strokeLinecap="round" />
+      <circle cx="46" cy="16" r="2.4" fill={a} />
+      <circle cx="12" cy="54" r="4" fill={m} stroke={D} strokeWidth={0.7} />
+      <circle cx="22" cy="55" r="4" fill={m} stroke={D} strokeWidth={0.7} />
+    </g>
+  ),
 };
 
 /** The medallion and glyph for one card, laid over its track's backdrop. */
-export function progressScene(u: string, card: ProgressCard, track: Track, accent: string): ReactElement {
+export function progressScene(u: string, card: ProgressCard | WarCard, backdrop: Track | "war", accent: string): ReactElement {
+  const glyph = (PROGRESS_GLYPHS as Record<string, Glyph | undefined>)[card];
   return (
     <g>
-      {TRACK_BACKDROP[track](u)}
+      {TRACK_BACKDROP[backdrop](u)}
       <defs>
         <radialGradient id={`${u}-medal`} cx="0.4" cy="0.35" r="0.75">
           <stop offset="0" stopColor="#fbf3dc" />
@@ -348,7 +431,7 @@ export function progressScene(u: string, card: ProgressCard, track: Track, accen
       <circle cx="50" cy="60" r="37" fill="#000" opacity={0.3} />
       <circle cx="50" cy="58" r="36" fill={`url(#${u}-m)`} stroke="#4a3010" strokeWidth={0.8} />
       <circle cx="50" cy="58" r="31" fill={`url(#${u}-medal)`} stroke={accent} strokeWidth={2.2} />
-      <g transform="translate(26 34) scale(0.8)">{G[card](`url(#${u}-m)`, accent)}</g>
+      {glyph && <g transform="translate(26 34) scale(0.8)">{glyph(`url(#${u}-m)`, accent)}</g>}
       <path d={glint(24, 30, 3)} fill="#fffbe6" />
     </g>
   );

@@ -5,6 +5,7 @@
 
 import type { ReactElement } from "react";
 import type { DevCardType } from "@katan/engine";
+import { crownWreath } from "./emblems";
 import { cos, glint, peaks, ridge, seq, sin } from "./kit";
 
 type Scene = (u: string) => ReactElement;
@@ -82,53 +83,21 @@ const knight: Scene = (u) => (
   </g>
 );
 
-const victoryPoint: Scene = (u) => {
-  const leaves = (side: 1 | -1): ReactElement[] =>
-    Array.from({ length: 10 }, (_, i) => {
-      const deg = 90 + side * (24 + i * 15);
-      const t = (deg * Math.PI) / 180;
-      const x = 50 + cos(t) * 30;
-      const y = 72 + sin(t) * 30;
-      const rot = deg + 90 + side * 35;
-      return <ellipse key={`${side}${i}`} cx={x} cy={y} rx={3.2} ry={7.5} transform={`rotate(${rot} ${x} ${y})`} fill={i % 2 ? "#6f9a3d" : "#557d2c"} stroke="#2e4a16" strokeWidth={0.5} />;
-    });
-  return (
-    <g>
-      <defs>
-        <radialGradient id={`${u}-bg`} cx="0.5" cy="0.5" r="0.7">
-          <stop offset="0" stopColor="#fbe3a0" />
-          <stop offset="0.6" stopColor="#d79a3a" />
-          <stop offset="1" stopColor="#7a3a14" />
-        </radialGradient>
-        {metal(u, "gold", "#fff2b0", "#e2b444", "#8a5d14")}
-        <linearGradient id={`${u}-cushion`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#c8372a" />
-          <stop offset="1" stopColor="#6e1410" />
-        </linearGradient>
-      </defs>
-      <rect width="100" height="124" fill={`url(#${u}-bg)`} />
-      <path d={rays(50, 66, 18, 110)} fill="#fff6d0" opacity={0.25} />
-      <path d="M50 102 m-30 -30 a30 30 0 0 0 60 0" stroke="#3e5a1e" strokeWidth={1.4} fill="none" opacity={0.8} transform="rotate(0)" />
-      {leaves(1)}
-      {leaves(-1)}
-      <path d="M44 100 q6 6 12 0 l-2 8 l-4 -3 l-4 3 Z" fill="#9b2226" stroke="#5a0c08" strokeWidth={0.5} />
-      <ellipse cx="50" cy="84" rx="22" ry="7" fill={`url(#${u}-cushion)`} stroke="#4a0a08" strokeWidth={0.7} />
-      <path d="M28 84 l-4 4 M72 84 l4 4" stroke="#e2b444" strokeWidth={1.4} />
-      <g>
-        <path d="M32 80 L30 56 L40 66 L50 48 L60 66 L70 56 L68 80 Z" fill={`url(#${u}-gold)`} stroke="#5a3a0c" strokeWidth={0.9} strokeLinejoin="round" />
-        <rect x="31" y="74" width="38" height="8" rx="1.5" fill={`url(#${u}-gold)`} stroke="#5a3a0c" strokeWidth={0.8} />
-        <circle cx="50" cy="78" r="2.6" fill="#9b2226" stroke="#4a0a08" strokeWidth={0.5} />
-        <circle cx="40" cy="78" r="2" fill="#2a5a9b" stroke="#0a1a3a" strokeWidth={0.5} />
-        <circle cx="60" cy="78" r="2" fill="#2a8a4a" stroke="#0a3a1a" strokeWidth={0.5} />
-        <circle cx="50" cy="47" r="2.6" fill={`url(#${u}-gold)`} stroke="#5a3a0c" strokeWidth={0.6} />
-        <circle cx="30" cy="55" r="2" fill={`url(#${u}-gold)`} stroke="#5a3a0c" strokeWidth={0.6} />
-        <circle cx="70" cy="55" r="2" fill={`url(#${u}-gold)`} stroke="#5a3a0c" strokeWidth={0.6} />
-        <path d="M35 72 L34 60" stroke="#fff8d8" strokeWidth={1.2} opacity={0.8} />
-      </g>
-      <path d={`${glint(28, 40, 4)} ${glint(74, 36, 3)} ${glint(80, 96, 2.6)} ${glint(22, 98, 2.4)}`} fill="#fffbe6" />
-    </g>
-  );
-};
+const victoryPoint: Scene = (u) => (
+  <g>
+    <defs>
+      <radialGradient id={`${u}-bg`} cx="0.5" cy="0.5" r="0.7">
+        <stop offset="0" stopColor="#fbe3a0" />
+        <stop offset="0.6" stopColor="#d79a3a" />
+        <stop offset="1" stopColor="#7a3a14" />
+      </radialGradient>
+    </defs>
+    <rect width="100" height="124" fill={`url(#${u}-bg)`} />
+    <path d={rays(50, 62, 18, 110)} fill="#fff6d0" opacity={0.25} />
+    <g transform="translate(5 14) scale(1.5)">{crownWreath(u)}</g>
+    <path d={`${glint(22, 30, 4)} ${glint(78, 28, 3)} ${glint(84, 98, 2.6)} ${glint(16, 100, 2.4)}`} fill="#fffbe6" />
+  </g>
+);
 
 const roadBuilding: Scene = (u) => {
   const r = seq(19);

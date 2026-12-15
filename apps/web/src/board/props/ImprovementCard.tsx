@@ -21,11 +21,11 @@ import type { RedactedState } from "@/driver/types";
 import { DEFAULT_AZIMUTH } from "@/board3d/Camera";
 import { INTERACTION_LAYER } from "@/board3d/Interaction";
 import type { Bounds } from "@/board3d/layout3d";
-import { improvementCardTexture } from "@/board3d/textures";
 import { TRACK_LABEL } from "@/game/labels";
 import { PLAYER_FILL } from "@/game/theme";
 import { HUD_COPY } from "@/hud/hudCopy";
 import { PARCHMENT_DEEP } from "@/game/theme";
+import { improvementBookTexture } from "./cardTexture";
 import { CARD_LENGTH, CARD_WIDTH, cardLayout, seatFrom } from "./layout";
 
 const CARD_THICKNESS = 0.024;
@@ -33,8 +33,8 @@ const CARD_THICKNESS = 0.024;
 function Card({ x, z, name, color, tracks, metropolises, mine, onOpen, shadows }: { x: number; z: number; name: string; color: string; tracks: Record<Track, number>; metropolises: Record<Track, boolean>; mine: boolean; onOpen?: (() => void) | undefined; shadows: boolean }) {
   const [hover, setHover] = useState(false);
   const clickable = mine && onOpen !== undefined;
-  const texture = useMemo(() => improvementCardTexture(name, color, tracks, metropolises), [name, color, tracks, metropolises]);
-  const face = useMemo(() => new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85 }), [texture]);
+  const texture = useMemo(() => improvementBookTexture({ name, color, tracks, metropolises }), [name, color, tracks, metropolises]);
+  const face = useMemo(() => new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85, transparent: true }), [texture]);
   const summary = TRACKS.map((t) => `${TRACK_LABEL[t]} ${tracks[t]}/${MAX_LEVEL}${metropolises[t] ? " (metropolis)" : ""}`).join(" · ");
   return (
     <group position={[x, hover && clickable ? 0.04 : 0, z]} rotation={[0, DEFAULT_AZIMUTH, 0]} name={`improvement-card${mine ? ":mine" : ""}`}>
@@ -44,7 +44,7 @@ function Card({ x, z, name, color, tracks, metropolises, mine, onOpen, shadows }
       </mesh>
       {/* The chart itself: a plane on the card's top, its image top toward the far edge so it reads upright from the camera. */}
       <mesh material={face} position={[0, CARD_THICKNESS + 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[CARD_WIDTH - 0.02, CARD_LENGTH - 0.02]} />
+        <planeGeometry args={[CARD_WIDTH, CARD_LENGTH]} />
       </mesh>
       {/* The raycast target (layer 1, like every clickable thing in the scene) covers the whole card. */}
       <mesh

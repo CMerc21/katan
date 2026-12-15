@@ -459,15 +459,15 @@ const paper: Scene = (u) => {
 };
 
 // ---------------------------------------------------------------------------
-// Cloth: bolts of dyed cloth, one unrolling, before a weaver's loom.
+// Cloth: a folded length of fine undyed cloth, one end draped, before a weaver's loom.
 
-function bolt(u: string, x: number, y: number, w: number, r: number, grad: string, band: string): ReactElement {
+function fold(u: string, y: number, key: string): ReactElement {
   return (
-    <g>
-      <rect x={x} y={y - r} width={w} height={r * 2} fill={`url(#${u}-${grad})`} stroke="#2a1420" strokeWidth={0.8} />
-      <path d={`M${x + w * 0.18} ${y - r} v${r * 2} M${x + w * 0.24} ${y - r} v${r * 2} M${x + w * 0.76} ${y - r} v${r * 2} M${x + w * 0.82} ${y - r} v${r * 2}`} stroke={band} strokeWidth={1.1} />
-      <ellipse cx={x + w} cy={y} rx={r * 0.45} ry={r} fill="#e6d3b8" stroke="#2a1420" strokeWidth={0.8} />
-      <path d={`M${x + w} ${y} m0 -${r * 0.15} a${r * 0.1} ${r * 0.15} 0 1 1 0 ${r * 0.3} a${r * 0.2} ${r * 0.35} 0 1 1 0 -${r * 0.6} a${r * 0.3} ${r * 0.6} 0 1 1 0 ${r * 1.1} a${r * 0.4} ${r * 0.85} 0 1 1 0 -${r * 1.6}`} stroke="#8a6a8e" strokeWidth={0.6} fill="none" />
+    <g key={key}>
+      <path d={`M20 ${y} Q20 ${y - 5} 27 ${y - 5} H75 Q82 ${y - 5} 82 ${y} Q82 ${y + 5} 75 ${y + 5} H27 Q20 ${y + 5} 20 ${y} Z`} fill={`url(#${u}-linen)`} stroke="#7a6a4c" strokeWidth={0.8} />
+      <path d={`M20 ${y} Q20 ${y - 5} 27 ${y - 5} H75 Q82 ${y - 5} 82 ${y} Q82 ${y + 5} 75 ${y + 5} H27 Q20 ${y + 5} 20 ${y} Z`} fill={`url(#${u}-weave)`} />
+      <path d={`M26 ${y} H78`} stroke="#b9a988" strokeWidth={0.7} />
+      <path d={`M76 ${y - 4} q4 4 0 8`} stroke="#9a8a68" strokeWidth={0.7} fill="none" />
     </g>
   );
 }
@@ -479,43 +479,44 @@ const cloth: Scene = (u) => (
         <stop offset="0" stopColor="#6e4b3a" />
         <stop offset="1" stopColor="#3a271e" />
       </linearGradient>
-      <linearGradient id={`${u}-purple`} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#a06aa8" />
-        <stop offset="0.45" stopColor="#7b3f86" />
-        <stop offset="1" stopColor="#4a2052" />
-      </linearGradient>
-      <linearGradient id={`${u}-crimson`} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#d0625a" />
-        <stop offset="0.45" stopColor="#a33a3a" />
-        <stop offset="1" stopColor="#601c1f" />
+      <linearGradient id={`${u}-linen`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#fbf5e6" />
+        <stop offset="0.6" stopColor="#eadfc6" />
+        <stop offset="1" stopColor="#cdbf9f" />
       </linearGradient>
       <linearGradient id={`${u}-drape`} x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stopColor="#5e2a68" />
-        <stop offset="0.25" stopColor="#9c62a6" />
-        <stop offset="0.5" stopColor="#6c3277" />
-        <stop offset="0.75" stopColor="#a46eae" />
-        <stop offset="1" stopColor="#5a2864" />
+        <stop offset="0" stopColor="#d2c4a4" />
+        <stop offset="0.2" stopColor="#fbf5e6" />
+        <stop offset="0.45" stopColor="#d9ccae" />
+        <stop offset="0.7" stopColor="#f6efdc" />
+        <stop offset="1" stopColor="#c8ba9a" />
       </linearGradient>
+      <pattern id={`${u}-weave`} width="2.4" height="2.4" patternUnits="userSpaceOnUse">
+        <path d="M0 1.2 H2.4 M1.2 0 V2.4" stroke="#8a7a58" strokeWidth={0.25} opacity={0.45} />
+      </pattern>
     </defs>
     <rect width="100" height="124" fill={`url(#${u}-wall)`} />
-    <path d="M60 10 V50 a20 20 0 0 1 -40 0 V10 Z" fill="#e9cf9a" opacity={0.25} />
+    <path d="M62 8 V46 a20 20 0 0 1 -40 0 V8 Z" fill="#f1d9a0" opacity={0.3} />
+    <path d="M22 46 L62 46 L96 124 L30 124 Z" fill="#fbe6b0" opacity={0.1} />
     <g stroke="#2a1a12" strokeWidth={2.4}>
-      <path d="M14 18 V88 M86 18 V88 M10 22 H90 M10 70 H90" />
+      <path d="M12 14 V86 M88 14 V86 M8 18 H92 M8 64 H92" />
     </g>
-    <path d={Array.from({ length: 22 }, (_, i) => `M${18 + i * 3.1} 22 V70`).join(" ")} stroke="#d9c7a6" strokeWidth={0.5} opacity={0.6} />
-    <path d="M18 44 H82 M18 46 H82" stroke="#c4553e" strokeWidth={1.4} opacity={0.8} />
-    <path d="M-2 0 Q12 14 26 0 Q40 14 54 0 Q68 14 82 0 Q92 12 102 2 V-2 H-2 Z" fill="#a33a3a" />
-    <path d="M-2 0 Q12 14 26 0 Q40 14 54 0 Q68 14 82 0 Q92 12 102 2" stroke="#c9a227" strokeWidth={0.9} fill="none" />
+    <path d={Array.from({ length: 23 }, (_, i) => `M${16 + i * 3.1} 18 V64`).join(" ")} stroke="#e6d8b8" strokeWidth={0.5} opacity={0.65} />
+    <rect x="16" y="50" width="68" height="14" fill={`url(#${u}-linen)`} opacity={0.85} />
+    <rect x="16" y="50" width="68" height="14" fill={`url(#${u}-weave)`} />
     <rect x="-2" y="100" width="104" height="26" fill="#5a3a22" />
     <path d="M-2 100 H102" stroke="#2a1a10" strokeWidth={1} />
-    <ellipse cx="50" cy="108" rx="40" ry="4" fill="#1a0f08" opacity={0.5} />
-    {bolt(u, 14, 92, 58, 10, "crimson", "#e7c36a")}
-    {bolt(u, 22, 72, 56, 11, "purple", "#e7c36a")}
-    <path d="M24 82 C24 96 18 104 16 116 L46 118 C44 108 46 96 44 83 Z" fill={`url(#${u}-drape)`} stroke="#2a1420" strokeWidth={0.8} />
-    <path d="M28 86 C28 98 24 106 22 116 M34 85 C34 98 32 108 31 117 M40 84 C40 98 40 108 40 117" stroke="#3e1a46" strokeWidth={0.6} fill="none" opacity={0.7} />
-    <path d="M16 116 L46 118" stroke="#e7c36a" strokeWidth={1.4} />
-    <path d="M18 113.5 L45 115.5" stroke="#e7c36a" strokeWidth={0.6} />
-    <path d={`${glint(64, 66, 2.4)} ${glint(36, 88, 2)}`} fill="#fff3d0" />
+    <path d="M-2 108 q30 -2 60 1 t44 -1" stroke="#3a2412" strokeWidth={0.6} fill="none" opacity={0.6} />
+    <ellipse cx="50" cy="104" rx="38" ry="4" fill="#1a0f08" opacity={0.5} />
+    {fold(u, 95, "a")}
+    {fold(u, 86, "b")}
+    {fold(u, 77, "c")}
+    <path d="M24 73 C22 88 16 102 13 119 L47 121 C46 106 49 90 48 73 Z" fill={`url(#${u}-drape)`} stroke="#7a6a4c" strokeWidth={0.8} />
+    <path d="M24 73 C22 88 16 102 13 119 L47 121 C46 106 49 90 48 73 Z" fill={`url(#${u}-weave)`} />
+    <path d="M30 76 C29 92 25 106 23 120 M37 75 C37 92 35 106 34 120.5 M43 75 C43 92 43 106 43 121" stroke="#a8987a" strokeWidth={0.7} fill="none" opacity={0.8} />
+    <path d="M13.4 116 L47 118 M14 113.2 L46.8 115.2" stroke="#5d7391" strokeWidth={0.9} />
+    <path d="M13 119 l1 3 M17 119.3 l1 3 M21 119.5 l1 3 M25 119.8 l1 3 M29 120 l1 3 M33 120.2 l1 3 M37 120.4 l1 3 M41 120.7 l1 3 M45 120.9 l1 3" stroke="#d9ccae" strokeWidth={0.6} />
+    <path d="M26 72.6 H74" stroke="#ffffff" strokeWidth={0.8} opacity={0.7} />
   </g>
 );
 

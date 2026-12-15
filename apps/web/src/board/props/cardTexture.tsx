@@ -7,8 +7,9 @@
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CanvasTexture, SRGBColorSpace, type Texture } from "three";
-import type { Commodity, Resource } from "@katan/engine";
-import { CardBack, CardFace } from "@/components/cards";
+import { TRACKS, type Commodity, type Resource } from "@katan/engine";
+import type { BookProps } from "@/components/cardArt/book";
+import { CardBack, CardFace, ImprovementBook } from "@/components/cards";
 
 const cache = new Map<string, Texture>();
 
@@ -16,12 +17,12 @@ const cache = new Map<string, Texture>();
 const W = 256;
 const H = 358;
 
-function textureFrom(key: string, element: ReactElement): Texture {
+function textureFrom(key: string, element: ReactElement, w = W, h = H): Texture {
   const hit = cache.get(key);
   if (hit) return hit;
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = w;
+  canvas.height = h;
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 4;
@@ -31,7 +32,7 @@ function textureFrom(key: string, element: ReactElement): Texture {
   img.onload = () => {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.drawImage(img, 0, 0, W, H);
+    ctx.drawImage(img, 0, 0, w, h);
     texture.needsUpdate = true;
   };
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -44,4 +45,10 @@ export function cardFaceTexture(card: Resource | Commodity): Texture {
 
 export function cardBackTexture(): Texture {
   return textureFrom("back", <CardBack size={50} />);
+}
+
+/** A player's improvement book at its current levels; one texture per state, cached. */
+export function improvementBookTexture(book: BookProps): Texture {
+  const key = `book:${book.color}:${book.name}:${TRACKS.map((t) => `${book.tracks[t]}${book.metropolises[t] ? "m" : ""}`).join("")}`;
+  return textureFrom(key, <ImprovementBook width={100} {...book} />, 400, 508);
 }

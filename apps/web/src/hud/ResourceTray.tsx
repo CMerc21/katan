@@ -9,10 +9,13 @@
  * that card to the offer.
  */
 
+import { useMemo } from "react";
 import type { CommodityHand, Hand, Resource } from "@katan/engine";
 import { cardLabel } from "@/game/labels";
 import { useAnchor } from "@/components/anim/anchors";
 import { CardFace } from "@/components/cards";
+import { useTipHandlers } from "./HelpTip";
+import { HUD_COPY } from "./hudCopy";
 import { TRAY_CARDS, type TrayCard } from "./model";
 import { Numeral } from "./primitives";
 
@@ -33,6 +36,21 @@ function Cell({ card, count, picking }: { card: TrayCard; count: number; picking
   const anchor = useAnchor(`hand:${card}`);
   const clickable = picking !== null && isResource(card) && count > 0;
   const picked = picking && isResource(card) ? picking.give[card] : 0;
+  const tip = useTipHandlers(
+    useMemo(
+      () => (
+        <>
+          <b>
+            {cardLabel(card)} · you hold {count}
+          </b>
+          <span className="block">{HUD_COPY.cards[card]}</span>
+          {picked > 0 && <span className="block">{picked} in the offer.</span>}
+        </>
+      ),
+      [card, count, picked],
+    ),
+    250,
+  );
   return (
     <button
       ref={anchor}
@@ -42,8 +60,8 @@ function Cell({ card, count, picking }: { card: TrayCard; count: number; picking
       data-clickable={clickable ? "true" : undefined}
       {...(isResource(card) ? { "data-resource": card } : { "data-commodity": card })}
       aria-label={`${count} ${cardLabel(card)}`}
-      title={picked ? `${cardLabel(card)}: ${picked} in the offer` : cardLabel(card)}
-      disabled={!clickable}
+      aria-disabled={!clickable}
+      {...tip}
       onClick={() => clickable && picking.onPick(card)}
     >
       <span className="hud-cell-card" data-pile={count >= 3 ? "3" : count >= 2 ? "2" : undefined}>

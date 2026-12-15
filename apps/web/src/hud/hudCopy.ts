@@ -50,6 +50,22 @@ export const HUD_COPY = {
     defender: "Defender of the Realm: the strongest defence when the barbarians are repelled earns a point.",
     metropolis: "A metropolis crowns a city on a track's fourth level and is worth two extra points.",
   },
+  cards: {
+    wood: "Wood, from forest tiles. Builds roads and settlements.",
+    clay: "Clay, from clay pit tiles. Builds roads and settlements.",
+    wool: "Wool, from meadow tiles. Builds settlements, and pays for development cards and knights.",
+    grain: "Grain, from farmland tiles. Builds settlements and cities, and pays for development cards.",
+    ore: "Ore, from mountain tiles. Builds cities, and pays for development cards and knights.",
+    cloth: "Cloth, made by your cities on meadows. Pays for trade improvements.",
+    coin: "Coin, made by your cities on mountains. Pays for politics improvements.",
+    paper: "Paper, made by your cities on forests. Pays for science improvements.",
+  },
+  awards: {
+    longestRoad: "Longest Road: held by the player with the longest unbroken road of five or more. Worth 2 points while held.",
+    largestArmy: "Largest Army: held by the player who has played the most knights, three or more. Worth 2 points while held.",
+    harbormaster: "Harbormaster: held by the player with the most harbour points (1 per settlement, 2 per city on a harbour), three or more. Worth 2 points while held.",
+    battleHonour: "Battle honour: earned for a siege won or beaten off. Worth 1 point each, kept for the rest of the game.",
+  },
   stats: {
     roads: "Roads built",
     army: "Knights played",

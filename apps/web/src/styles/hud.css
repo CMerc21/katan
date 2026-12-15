@@ -237,31 +237,68 @@
 .hud-pill .hud-num {
   font-size: 12px;
 }
-/* Victory points: a gilt shield on the portrait's shoulder, clear of the face. */
+/* Victory points: the number inside the laurel wreath, a small crown on its rim
+   (the same emblem as the Victory point card), on the portrait's shoulder. */
 .hud-vp {
   position: absolute;
-  right: -12px;
-  top: -8px;
-  width: 26px;
-  height: 29px;
-  clip-path: polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%);
-  background: linear-gradient(160deg, #fff0b0, #d9a83a 50%, #8a5d14);
+  right: -17px;
+  top: -12px;
+  width: 40px;
+  height: 41px;
   display: grid;
   place-items: center;
-  padding-bottom: 5px;
-  color: #241505;
+  color: #ffe9a0;
   font-family: var(--hud-font);
   font-weight: 700;
   z-index: 2;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
 }
 .hud-vp::before {
   content: "";
   position: absolute;
+  left: 7px;
+  top: 9px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #4a3020, #1a110a);
+  box-shadow: 0 0 0 1px rgba(212, 173, 74, 0.6);
+}
+.hud-vp > svg {
+  position: absolute;
   inset: 0;
-  clip-path: inherit;
-  box-shadow: inset 0 0 0 1.5px #3a2610;
-  pointer-events: none;
+}
+.hud-vp > span {
+  position: relative;
+  top: 1px;
+}
+/* Held titles: small award cards hanging from the banner's lower right corner. */
+.hud-awards {
+  position: absolute;
+  right: 8px;
+  bottom: -24px;
+  display: flex;
+  gap: 3px;
+  z-index: 3;
+}
+.hud-award {
+  display: block;
+  line-height: 0;
+  border-radius: 3px;
+  transform: rotate(-3deg);
+  transition: transform 140ms ease-out;
+  cursor: help;
+}
+.hud-award:nth-child(even) {
+  transform: rotate(3deg);
+}
+.hud-award:hover,
+.hud-award:focus-visible {
+  transform: translateY(3px) scale(1.15);
+  outline: none;
+}
+.hud-banners[data-compact="true"] .hud-awards {
+  display: none;
 }
 .hud-turn-marker {
   position: absolute;
@@ -1413,4 +1450,14 @@
   color: #1a1408;
   font-size: 11px;
   font-weight: 700;
+}
+.hud-card-tile-wrap {
+  display: block;
+}
+/* A disabled button swallows hover; let it fall through to the wrapper, which shows the card's description. */
+.hud-card-tile:disabled {
+  pointer-events: none;
+}
+.hud-card-tile-wrap:has(> .hud-card-tile:disabled) {
+  cursor: not-allowed;
 }
