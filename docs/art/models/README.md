@@ -15,9 +15,9 @@ upload.
 | Source export | Served as | Piece |
 | --- | --- | --- |
 | `Meshy_AI_Shadow_Sentinel_0913183855` | `robber.glb` | the robber |
-| `Meshy_AI_Cozy_Thatched_Cottage_0913190029` | `settlement.glb` | settlement |
-| `Meshy_AI_Flagtop_Fortress_0913190037` | `city.glb` | city |
-| `Meshy_AI_Wooden_Bridge_0913190049` | `road.glb` | road |
+| `Meshy_AI_Cozy_Thatched_Cottage_0913190029` | (was `settlement.glb`; now Blender-built, `tools/models/settlement.py`) | settlement |
+| `Meshy_AI_Flagtop_Fortress_0913190037` | (was `city.glb`; now Blender-built, `tools/models/city.py`) | city |
+| `Meshy_AI_Wooden_Bridge_0913190049` | (was `road.glb`; now Blender-built, `tools/models/road.py`) | road |
 | `Meshy_AI_Flagtop_Fortress_0914121238` | `city_walled.glb` | city with a wall |
 | `Meshy_AI_Crowned_Castle_Tower_0914121245` | `metropolis.glb` | metropolis |
 | `Meshy_AI_Crownspire_Citadel_0914130809` | `metropolis_walled.glb` | metropolis with a wall |

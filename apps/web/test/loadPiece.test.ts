@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { GEOMETRY } from "@katan/engine";
-import { CAP_NY, CITY_HEIGHT, PIECES, PIECE_COLORS, ROOF_NY, WALL_FOOTPRINT, ZONE_BASE, ZONE_CAP, ZONE_MIDDLE, ZONE_ROOF, ZONE_TOP, assemblePiece, axisRotationY, dimColor, disposePiece, parsePiece, pieceFit, pieceMaterial, pieceMaterials, prepareGeometry, zoneCount, zoneOf, type PieceName } from "@/board3d/loadPiece";
+import { CAP_NY, CITY_HEIGHT, PIECES, PIECE_COLORS, ROOF_NY, WALL_FOOTPRINT, ZONE_BASE, ZONE_CAP, ZONE_MIDDLE, ZONE_ROOF, ZONE_TOP, assemblePiece, axisRotationY, dimColor, disposePiece, parsePiece, pieceFit, pieceMaterial, pieceMaterials, prepareGeometry, zoneCount, zoneOf, isGlowPart, isPlayerPart, type PieceName, type PiecePart } from "@/board3d/loadPiece";
 import { EDGE_LENGTH, HEX_RADIUS, edgeWorld } from "@/board3d/layout3d";
 
 const MODELS = path.resolve(__dirname, "../public/models");
@@ -229,8 +229,8 @@ describe("fit and lift", () => {
     }
   });
 
-  it("height-only pieces scale uniformly to world height (settlement 0.36, city 0.62, robber 0.56)", () => {
-    const expected = { settlement: 0.18 * 2, city: 0.31 * 2, robber: 0.28 * 2 } as const;
+  it("height-only pieces scale uniformly to world height (settlement 0.40, city 0.62, robber 0.56)", () => {
+    const expected = { settlement: 0.2 * 2, city: 0.31 * 2, robber: 0.28 * 2 } as const;
     for (const name of Object.keys(expected) as (keyof typeof expected)[]) {
       const g = prepareGeometry(meshyBox(0.9, 1, 0.9), PIECES[name]);
       const { scale } = pieceFit(PIECES[name], g);
@@ -270,8 +270,8 @@ describe("materials", () => {
     }
   });
 
-  it("the city models are detail pieces whose roof and cap default to the neutral", () => {
-    for (const name of ["city", "city_walled", "metropolis", "metropolis_walled"] as const) {
+  it("the city upgrade models are detail pieces whose roof and cap default to the neutral", () => {
+    for (const name of ["city_walled", "metropolis", "metropolis_walled"] as const) {
       expect(PIECES[name].zones?.detail).toBe(true);
       const mats = pieceMaterials(PIECES[name], { color: "#3060c0", neutral: "#7a8798" }) as THREE.MeshStandardMaterial[];
       expect(mats).toHaveLength(5);
@@ -333,7 +333,7 @@ describe("GLB files in public/models", () => {
     }
   });
 
-  it.each(["city", "city_walled", "metropolis", "metropolis_walled"] as const)("%s has roofs and caps to colour", async (name) => {
+  it.each(["city_walled", "metropolis", "metropolis_walled"] as const)("%s has roofs and caps to colour", async (name) => {
     const g = await parsePiece(name, glb(name));
     const count = (zone: number) => g.groups.find((gr) => gr.materialIndex === zone)!.count;
     expect(count(ZONE_ROOF)).toBeGreaterThan(0);
@@ -378,12 +378,28 @@ describe("GLB files in public/models", () => {
     disposePiece(group);
   });
 
-  it("road.glb is one unit long on Z, 0.46 wide, 0.10 thick, and its lift is half its thickness", async () => {
+  it("road.glb is one unit long on Z, 0.22 wide, 0.085 thick, and its lift is half its thickness", async () => {
     const g = await parsePiece("road", glb("road"));
     const box = g.boundingBox!;
     expect(box.max.z - box.min.z).toBeCloseTo(1, 2);
-    expect(box.max.x - box.min.x).toBeCloseTo(0.46, 1);
-    expect(box.max.y - box.min.y).toBeCloseTo(0.1, 1);
+    expect(box.max.x - box.min.x).toBeCloseTo(0.22, 2);
+    expect(box.max.y - box.min.y).toBeCloseTo(0.085, 2);
     expect(pieceFit(PIECES.road, g).lift).toBeCloseTo((box.max.y - box.min.y) / 2, 2);
+  });
+
+  it.each(["settlement", "city", "road"] as const)("%s carries named parts: the player's colour on its player parts, baked colours on the rest", async (name) => {
+    expect(PIECES[name].parts).toBe(true);
+    const g = await parsePiece(name, glb(name));
+    const parts = g.userData.parts as PiecePart[];
+    expect(parts.some((p) => isPlayerPart(p.name))).toBe(true);
+    expect(parts.some((p) => !isPlayerPart(p.name) && !isGlowPart(p.name))).toBe(true);
+    expect(g.groups).toHaveLength(parts.length);
+    expect(g.groups.reduce((n, gr) => n + gr.count, 0)).toBe(g.getAttribute("position").count);
+    const mats = pieceMaterials(PIECES[name], { color: "#3060c0" }, g) as THREE.Material[];
+    parts.forEach((p, i) => {
+      const m = mats[i] as THREE.MeshStandardMaterial;
+      if (isPlayerPart(p.name)) expect(m.color.getHexString()).toBe("3060c0");
+      else if (!isGlowPart(p.name)) expect(m.color.getHexString()).toBe(p.color.slice(1));
+    });
   });
 });

@@ -146,7 +146,7 @@ const RECIPES: Record<PropTerrain, readonly Recipe[]> = {
   ],
   mountain: [
     { kind: "mine", min: 1, max: 1, scale: [1, 1], band: [0.52, 0.68], hero: true, chance: 0.5 },
-    { kind: "peak", min: 4, max: 5, scale: [1, 1.45] },
+    { kind: "peak", min: 4, max: 5, scale: [0.9, 1.25] },
     { kind: "goldNugget", min: 2, max: 2, scale: [0.7, 1.2] },
     { kind: "silverNugget", min: 2, max: 3, scale: [0.7, 1.2] },
   ],

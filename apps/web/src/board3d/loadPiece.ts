@@ -27,6 +27,13 @@
  * the roofs in the player's colour and the caps a lighter stone they read as
  * buildings, and whose they are, from the default camera.
  *
+ * A piece with `parts` (the Blender-built set in `tools/models/`) carries
+ * its own named materials instead: every part whose material name starts
+ * with `player` takes the caller's `color`, `glow*` parts are lit windows
+ * drawn unlit past 1.0 so the bloom catches them, and every other part keeps
+ * the colour baked into the GLB (plaster, timber, stone). The pieces come out
+ * multi-coloured by construction rather than by guessing at heights.
+ *
  * A failed fetch or parse rejects; `usePiece` turns that into `null` so the
  * caller can keep the procedural figure as a fallback.
  */
@@ -51,6 +58,8 @@ export interface PieceZones {
 
 export interface PieceConfig {
   zones: PieceZones | null;
+  /** The GLB carries named materials (`player*`, `glow*`, the rest baked); see the header. */
+  parts?: boolean;
   /** The whole model in the caller's colour (roads). */
   fullPlayerColor?: boolean;
   /** The model's length runs along its local X; turn it so the length is on Z. */
@@ -87,11 +96,14 @@ export const PIECES: Record<PieceName, PieceConfig> = {
   // Base disc, cone body and the tip of the tilted hood cone: (0.27 + 0.05·cos(0.25)) × 2.
   robber: { zones: null, fit: { height: 0.28 * FIGURE_SCALE } },
   // Base ring to the crown of the thatched roof: (0.12 + 0.8·0.08) × 2.
-  settlement: { zones: { baseMaxY: -0.34, topMinY: -0.11 }, fit: { height: 0.18 * FIGURE_SCALE } },
+  // Blender-built (tools/models/settlement.py): roof and plinth in the player's colour.
+  settlement: { zones: null, parts: true, fit: { height: 0.2 * FIGURE_SCALE } },
   // Base ring to the top of the keep's flag pole. Roofs and caps split out (`detail`).
-  city: { zones: { baseMaxY: -0.41, topMinY: 0.27, detail: true }, fit: { height: CITY_HEIGHT } },
+  // Blender-built (tools/models/city.py): roofs, banner and plinth in the player's colour.
+  city: { zones: null, parts: true, fit: { height: CITY_HEIGHT } },
   // 0.78 long on local Z, 0.15 wide, 0.075 thick: a slim timber road rather than a slab (it was 0.22 × 0.1 and read as a brick wall). Stops short of the vertices where settlements sit.
-  road: { zones: null, fullPlayerColor: true, fit: { width: 0.15 * EDGE_LENGTH, height: 0.075 * EDGE_LENGTH, length: 0.78 * EDGE_LENGTH } },
+  // Blender-built (tools/models/road.py): boards in the player's colour on timber runners.
+  road: { zones: null, parts: true, fit: { width: 0.15 * EDGE_LENGTH, height: 0.075 * EDGE_LENGTH, length: 0.78 * EDGE_LENGTH } },
   // Replaces the city at a metropolis vertex: taller than the plain city (CITY_HEIGHT), the crown is the top zone.
   metropolis: { zones: { baseMaxY: -0.42, topMinY: 0.38, detail: true }, fit: { width: 0.62, height: 0.78, length: 0.62 } },
   // Replaces the city when the vertex has a wall: the wall ring makes it wider (WALL_FOOTPRINT) and it stands taller than the plain city.
@@ -243,7 +255,61 @@ export function prepareGeometry(raw: THREE.BufferGeometry, config: PieceConfig, 
   return geometry;
 }
 
+/** One named part of a `parts` piece: its material name and baked colour (sRGB hex). */
+export interface PiecePart {
+  readonly name: string;
+  readonly color: string;
+}
+
+/** Whether a part takes the owner's colour / is a lit window. */
+export const isPlayerPart = (name: string) => name.startsWith("player");
+export const isGlowPart = (name: string) => name.startsWith("glow");
+
+/**
+ * Merge every primitive of a `parts` GLB into one non-indexed geometry with a
+ * draw group per material name, in first-seen order, and record the parts on
+ * `userData.parts` for `pieceMaterials`.
+ */
+export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
+  gltf.scene.updateMatrixWorld(true);
+  const chunks = new Map<string, { color: string; arrays: Float32Array[] }>();
+  gltf.scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial | undefined;
+    const name = material?.name || "part";
+    let g = mesh.geometry.clone();
+    g.applyMatrix4(mesh.matrixWorld);
+    if (g.index) g = g.toNonIndexed();
+    const chunk = chunks.get(name) ?? { color: `#${material?.color?.getHexString() ?? "808080"}`, arrays: [] };
+    chunk.arrays.push(Float32Array.from(g.getAttribute("position").array as ArrayLike<number>));
+    chunks.set(name, chunk);
+    g.dispose();
+  });
+  if (chunks.size === 0) throw new Error("GLB has no mesh");
+  const total = [...chunks.values()].reduce((n, c) => n + c.arrays.reduce((m, a) => m + a.length, 0), 0);
+  const out = new Float32Array(total);
+  const result = new THREE.BufferGeometry();
+  const parts: PiecePart[] = [];
+  let cursor = 0;
+  for (const [name, chunk] of chunks) {
+    const start = cursor / 3;
+    for (const a of chunk.arrays) {
+      out.set(a, cursor);
+      cursor += a.length;
+    }
+    result.addGroup(start, cursor / 3 - start, parts.length);
+    parts.push({ name, color: chunk.color });
+  }
+  result.setAttribute("position", new THREE.BufferAttribute(out, 3));
+  result.computeVertexNormals();
+  result.computeBoundingBox();
+  result.userData.parts = parts;
+  return result;
+}
+
 export function preparePieceGeometry(gltf: GLTF, config: PieceConfig): THREE.BufferGeometry {
+  if (config.parts) return preparePartsGeometry(gltf);
   const mesh = firstMesh(gltf);
   mesh.updateWorldMatrix(true, false);
   return prepareGeometry(mesh.geometry, config, mesh.matrixWorld);
@@ -296,8 +362,25 @@ export function pieceMaterial({ color, roughness = 0.8, metalness = 0, ghost = f
   return withAmbient(new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost }));
 }
 
-/** One material for an unzoned piece; base / middle / top for a zoned one, plus roof / cap for a `detail` one. */
-export function pieceMaterials(config: PieceConfig, options: PieceMaterialOptions): THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[] {
+/** Pushes lit windows past 1.0 in linear space so the bloom catches them and nothing else (as the props' `GLOW_GAIN`). */
+export const PIECE_GLOW_GAIN = 2.5;
+
+/** The materials for a `parts` piece, one per draw group: the owner's colour, a lit window, or the baked colour. */
+export function partMaterials(parts: readonly PiecePart[], options: PieceMaterialOptions): THREE.Material[] {
+  return parts.map((part) => {
+    if (isPlayerPart(part.name)) return pieceMaterial(options);
+    if (isGlowPart(part.name)) {
+      const ghost = options.ghost ?? false;
+      return new THREE.MeshBasicMaterial({ color: new THREE.Color(part.color).multiplyScalar(PIECE_GLOW_GAIN), toneMapped: false, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost });
+    }
+    return pieceMaterial({ ...options, color: part.color });
+  });
+}
+
+/** One material for an unzoned piece; base / middle / top for a zoned one, plus roof / cap for a `detail` one; per part for a `parts` piece. */
+export function pieceMaterials(config: PieceConfig, options: PieceMaterialOptions, geometry?: THREE.BufferGeometry): THREE.Material | THREE.Material[] {
+  const parts = geometry?.userData.parts as PiecePart[] | undefined;
+  if (config.parts && parts) return partMaterials(parts, options);
   if (!config.zones || config.fullPlayerColor) return pieceMaterial(options);
   const player = pieceMaterial(options);
   const neutral = options.neutral ?? options.color;
@@ -341,7 +424,7 @@ function logFit(name: PieceName, group: THREE.Group): void {
 /** Wrap a prepared geometry: mesh turned for its length axis and lifted so the foot is at the origin, group scaled to the piece's fit. */
 export function assemblePiece(name: PieceName, geometry: THREE.BufferGeometry, options: PieceOptions): THREE.Group {
   const config = PIECES[name];
-  const mesh = new THREE.Mesh(geometry, pieceMaterials(config, options));
+  const mesh = new THREE.Mesh(geometry, pieceMaterials(config, options, geometry));
   const { scale, lift } = pieceFit(config, geometry);
   mesh.position.y = lift;
   mesh.rotation.y = axisRotationY(config);
