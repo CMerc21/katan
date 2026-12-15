@@ -11,3 +11,4 @@ apps/web/test-results/
 apps/web/playwright-report/
 apps/web/screenshots/
 supabase/functions/_shared/katan.bundle.js
+__pycache__/

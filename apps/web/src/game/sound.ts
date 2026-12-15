@@ -11,7 +11,8 @@ export type SoundKind = "dice" | "card" | "piece" | "robber" | "turn" | "win" | 
 
 let ctx: AudioContext | null = null;
 
-function audio(): AudioContext | null {
+/** The shared context (created on first use), for the ambience bed. */
+export function audio(): AudioContext | null {
   if (typeof window === "undefined") return null;
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;

@@ -85,8 +85,9 @@ function ChampionBanner({ tint, ghost, cast }: { tint: string; ghost: boolean; c
 }
 
 /** The GLB for a knight level: the level is shown by which model loads. */
-export function knightModel(level: KnightLevel): PieceName {
-  return level === 1 ? "knight_1" : level === 2 ? "knight_2" : "knight_3";
+export function knightModel(level: KnightLevel | 4): PieceName {
+  // Level 4 is the Champion of Banner & Blade; the engine's `KnightLevel` gains it with that module.
+  return level === 1 ? "knight_1" : level === 2 ? "knight_2" : level === 3 ? "knight_3" : "knight_4";
 }
 
 /**
@@ -118,6 +119,7 @@ export function KnightFigure({ vertex, color, level, active, ghost = false, shad
     color: active ? PLAYER_FILL[color] : dimColor(PLAYER_FILL[color]),
     neutral: active ? armour : dimColor(armour),
     roughness: active ? 0.8 : 1,
+    dim: !active,
     ghost,
     castShadow: cast,
     receiveShadow: shadows,

@@ -15,6 +15,7 @@ import { hexWorld, tileJitter } from "./layout3d";
 import { TOKEN_CLAY, TOKEN_HOT } from "./palette";
 import { LAND_HEIGHT, RECESS_DEPTH, SEA_SLAB_HEIGHT, SEA_VARIANTS, TERRAIN_LIFT, buildSlab, seaVariant, type SlabSpec } from "./slab";
 import { tokenTexture } from "./textures";
+import { withAmbient } from "./ambient";
 import { LABEL_TURN } from "./Camera";
 
 export interface TileInfo {
@@ -36,8 +37,8 @@ export const TOKEN_HEIGHT = 0.05;
 function useSlabMaterials(): { land: THREE.MeshStandardMaterial; sea: THREE.MeshStandardMaterial } {
   return useMemo(
     () => ({
-      land: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }),
-      sea: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.35 }),
+      land: withAmbient(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }), { sheen: 0.14 }),
+      sea: withAmbient(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.35 }), { sea: true }),
     }),
     [],
   );
@@ -79,45 +80,15 @@ function useLandGeometries(tiles: TileInfo[]): Map<HexId, THREE.BufferGeometry> 
   return out;
 }
 
-interface SeaSet {
-  readonly geometries: THREE.BufferGeometry[];
-  readonly base: Float32Array[];
-}
-
-/** Three seeded sea variants shared by every sea tile (docs/props.md §3: ripple 0.01 R at 0.6 Hz). */
-function useSeaGeometries(): SeaSet {
-  const set = useMemo<SeaSet>(() => {
-    const geometries: THREE.BufferGeometry[] = [];
-    const base: Float32Array[] = [];
-    for (let v = 0; v < SEA_VARIANTS; v++) {
-      const g = buildSlab({ kind: "sea", terrain: null, seed: `sea:${v}` }).geometry;
-      geometries.push(g);
-      base.push(Float32Array.from(g.attributes.position!.array as Float32Array));
-    }
-    return { geometries, base };
-  }, []);
-  useEffect(() => () => set.geometries.forEach((g) => g.dispose()), [set]);
+/**
+ * Three seeded sea variants shared by every sea tile. The swell and the sun
+ * glints run on the GPU (`withAmbient` with `sea`), so nothing here is
+ * rewritten per frame.
+ */
+function useSeaGeometries(): THREE.BufferGeometry[] {
+  const set = useMemo(() => Array.from({ length: SEA_VARIANTS }, (_, v) => buildSlab({ kind: "sea", terrain: null, seed: `sea:${v}` }).geometry), []);
+  useEffect(() => () => set.forEach((g) => g.dispose()), [set]);
   return set;
-}
-
-function SeaRipple({ sea, idle }: { sea: SeaSet; idle: boolean }) {
-  useFrame(({ clock }) => {
-    if (!idle) return;
-    const t = clock.getElapsedTime() * Math.PI * 2 * 0.6;
-    sea.geometries.forEach((g, v) => {
-      const pos = g.attributes.position as THREE.BufferAttribute;
-      const arr = pos.array as Float32Array;
-      const base = sea.base[v]!;
-      for (let i = 0; i < arr.length; i += 3) {
-        const y = base[i + 1]!;
-        if (y < SEA_SLAB_HEIGHT - 0.04) continue; // walls' feet stay put
-        arr[i + 1] = y + Math.sin(t + base[i]! * 3.1 + base[i + 2]! * 2.3) * 0.01;
-      }
-      pos.needsUpdate = true;
-      g.computeVertexNormals();
-    });
-  });
-  return null;
 }
 
 function Token({ n, x, z, y, bounceKey, dim }: { n: number; x: number; z: number; y: number; bounceKey: number | null; dim: boolean }) {
@@ -193,7 +164,7 @@ function GoldGlitter({ x, z, y }: { x: number; z: number; y: number }) {
   );
 }
 
-export function Tiles({ tiles, robberHex, rolled, rollKey, blockedHex, shadows, idle = false }: { tiles: TileInfo[]; robberHex: HexId; rolled: number | null; rollKey: number | null; blockedHex: HexId | null; shadows: boolean; idle?: boolean }) {
+export function Tiles({ tiles, robberHex, rolled, rollKey, blockedHex, shadows }: { tiles: TileInfo[]; robberHex: HexId; rolled: number | null; rollKey: number | null; blockedHex: HexId | null; shadows: boolean; idle?: boolean }) {
   const materials = useSlabMaterials();
   const land = useLandGeometries(tiles);
   const sea = useSeaGeometries();
@@ -218,7 +189,6 @@ export function Tiles({ tiles, robberHex, rolled, rollKey, blockedHex, shadows, 
 
   return (
     <group name="tiles">
-      <SeaRipple sea={sea} idle={idle} />
       {tiles.map((tile) => {
         const c = hexWorld(tile.id);
         const j = tileJitter(tile.id);
@@ -228,7 +198,7 @@ export function Tiles({ tiles, robberHex, rolled, rollKey, blockedHex, shadows, 
         let turn = 0;
         if (isSea) {
           const v = seaVariant(tile.id);
-          geometry = sea.geometries[v.variant];
+          geometry = sea[v.variant];
           turn = (v.turns * Math.PI) / 3;
         } else if (isFrame) geometry = frame;
         else geometry = land.get(tile.id);

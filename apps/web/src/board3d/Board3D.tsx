@@ -8,7 +8,7 @@
  * assistive users (and the e2e specs) can act without raycasting.
  */
 
-import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, Vignette } from "@react-three/postprocessing";
 import { ContactShadows } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -18,14 +18,18 @@ import type { RedactedState } from "@/driver/types";
 import type { Step } from "@/game/eventQueue";
 import { useAnchors } from "@/components/anim/anchors";
 import { CameraRig } from "./Camera";
+import { Atmosphere, type Chimney } from "./Atmosphere";
+import { prefersReducedMotion } from "@/game/settings";
 import { AnimatedPirate, AnimatedRobber, DiceTray3D, Projector, projectWorld, type CameraSnapshot } from "./Effects3d";
 import { Foam } from "./Foam";
 import { Harbor } from "./Harbor";
 import { INTERACTION_LAYER, InteractionLayer, NO_PICK, computeTargets, targetLabel, targetName, type CrownPick, type TargetMode } from "./Interaction";
-import { boardBounds, cameraBounds, hexWorld, edgeWorld, vertexWorld, SLAB_HEIGHT, type Bounds, type World } from "./layout3d";
+import { boardBounds, cameraBounds, hexWorld, edgeWorld, ringAround, vertexWorld, SLAB_HEIGHT, type Bounds, type World } from "./layout3d";
 import { TERRAIN_LIFT } from "./slab";
 import { DioramaEnvironment } from "./environment";
-import { BACKDROP, KEY_LIGHT, FILL_GROUND, FILL_SKY, RIM_LIGHT } from "./palette";
+import { setLightPool, setSeaTint, tickAmbient, withAmbient } from "./ambient";
+import { DEFAULT_SCENE, RAFT_DECK, SCENES, type SceneConfig, type SceneId } from "./scene";
+import { Mountains, Ocean, Rafts, Sky } from "./Scenery";
 import { CityFigure, RoadFigure, SettlementFigure, ShipFigure } from "./Pieces";
 import { Props, type PropHex } from "./Props";
 import { FrameWatchdog, QUALITY_PRESETS, detectQuality, readDeviceInfo, type Quality } from "./quality";
@@ -77,13 +81,28 @@ export interface Board3DProps {
   overlay?: { hex: HexId; node: ReactNode } | { vertex: VertexId; node: ReactNode } | null;
   /** Editor mode: top-down orthographic-ish framing and ghost cells (Phase 8). */
   children?: ReactNode;
+  /** The props that stand on the table (bank, piece piles, cards). Outdoors they are lifted onto rafts. */
+  tableProps?: ReactNode;
+  /** The bounds `tableProps` are laid out from, where they differ from the diorama's own (which include the decorative sea ring). */
+  tableBounds?: Bounds;
+  /** Where the board stands (docs/phase15.md §5). */
+  scene?: SceneId;
+  /** The board is covered (a hotseat handoff): hold the load-in swoop until it is uncovered. */
+  introHeld?: boolean;
 }
 
 /**
- * Key, rim and fill (docs/props.md §6). A warm directional key from azimuth
- * −40°, elevation 42° with PCF soft shadows; a dim cool rim from the opposite
- * side, which draws a lit edge on every figurine without filling the shadows;
- * and a small hemisphere on top of the image-based light in `environment.ts`.
+ * Key, rim and fill (docs/props.md §6). A directional key from azimuth −40°
+ * with PCF soft shadows; a dim cool rim from the opposite side, which draws a
+ * lit edge on every figurine without filling the shadows; and a small
+ * hemisphere on top of the image-based light in `environment.ts`. The key's
+ * colour, height and strength, the fill and the exposure belong to the scene
+ * (`scene.ts`): a low amber lamp-lit afternoon at the table, a high clear day
+ * outdoors.
+ *
+ * The key/ambient ratio is the "washed" dial: with too much ambient every
+ * form is compressed into the same mid band. The stylised low-poly look this
+ * board is after runs near 4.5:1, so the key is strong and the ambient low.
  *
  * The key's shadow camera is fitted to the land, not the whole board. The sea
  * and frame tiles cast nothing worth seeing, and on a board with a wide sea
@@ -91,56 +110,52 @@ export interface Board3DProps {
  * used to read as standing on anything.
  */
 export const KEY_AZIMUTH = (-40 * Math.PI) / 180;
-export const KEY_ELEVATION = (42 * Math.PI) / 180;
 export const RIM_AZIMUTH = KEY_AZIMUTH + Math.PI;
 export const RIM_ELEVATION = (26 * Math.PI) / 180;
-
-/*
- * The key/ambient ratio is the "washed" dial. At key 1.35 with ambient 0.52
- * (env 0.4 + hemisphere 0.12) a lit top face came out at 1.42 against 0.52 in
- * shadow -- 2.7:1, which compresses every form into the same mid band. The
- * stylised low-poly look this board is after runs nearer 4.5:1, so the key
- * goes up and the ambient comes down; the lit value barely moves.
- */
-export const KEY_INTENSITY = 1.55;
-export const RIM_INTENSITY = 0.3;
-export const HEMI_INTENSITY = 0.08;
-/** Low has no environment map, so the hemisphere carries the ambient instead. */
-export const HEMI_INTENSITY_NO_ENV = 0.34;
 
 /** The shadow frustum reaches this far past the land's radius, so piers and coastal ships still cast. */
 export const SHADOW_MARGIN = 1.5;
 
-/**
+/*
  * `NeutralToneMapping` (Khronos PBR Neutral) replaces r3f's ACES default. ACES
  * is built for filmed footage and desaturates exactly the saturated mid-tones
  * this palette is made of — it was turning the terrain colours in `palette.ts`
- * to mud. Neutral keeps them and only rolls off the highlights.
+ * to mud. Neutral keeps them and only rolls off the highlights. The exposure
+ * is the scene's.
  */
-export const EXPOSURE = 1.28;
 /** The contact-shadow plane clears the land tops' relief (±`LAND_RELIEF`). */
 export const CONTACT_LIFT = 0.03;
 
 /**
- * Atmospheric depth. Without fog the table runs to a hard horizon, which
- * flattens the scene into a single plane; the fog colour is the backdrop, so
- * the table dissolves into the background instead of ending.
- *
- * The fog follows the camera. It used to be fixed at 4–6 board radii from
- * the eye, which was tuned for the default framing and swallowed the whole
- * board as soon as the view was zoomed out (the camera can pull back to 2.2×
- * the framing distance). `DepthFog` now sets the near plane just past the
- * board's far edge for wherever the camera is, so the board itself is never
- * fogged at any zoom and only the table beyond it fades.
+ * The post-processing composer switches the renderer's `autoClear` off for
+ * good, and the contact-shadow pass renders into its own target without
+ * clearing it. Together that left every moving thing's shadow painted on for
+ * ever: a gull circling a sea tile drew a dark ring on it. One of these on
+ * either side of `ContactShadows` (frame callbacks run in mount order) turns
+ * clearing on for that pass and back off for the composer.
  */
-export const FOG_NEAR = 1.6;
-export const FOG_FAR = 5;
+function AutoClear({ on }: { on: boolean }) {
+  useFrame(({ gl }) => {
+    gl.autoClear = on;
+  });
+  return null;
+}
 
-/** Keeps the scene fog's near and far planes relative to the camera's distance from the board (see `FOG_NEAR`). */
-function DepthFog({ bounds }: { bounds: Bounds }) {
+/**
+ * Atmospheric depth. Without fog the table (or the sea) runs to a hard
+ * horizon, which flattens the scene into a single plane; the fog colour is
+ * the scene's backdrop, so the table dissolves into the dark and the sea into
+ * the haze under the sky instead of ending.
+ *
+ * The fog follows the camera: its planes are set in board radii past the
+ * camera's distance to the board's centre (`fogNear`, `fogFar` in
+ * `scene.ts`), so the board itself stays clear at any zoom and only what
+ * lies beyond it fades.
+ */
+function DepthFog({ bounds, config }: { bounds: Bounds; config: SceneConfig }) {
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
-  const fog = useMemo(() => new THREE.Fog(BACKDROP, 1, 2), []);
+  const fog = useMemo(() => new THREE.Fog(config.backdrop, 1, 2), [config.backdrop]);
   useEffect(() => {
     scene.fog = fog;
     return () => {
@@ -149,8 +164,8 @@ function DepthFog({ bounds }: { bounds: Bounds }) {
   }, [scene, fog]);
   useFrame(() => {
     const d = Math.hypot(camera.position.x - bounds.cx, camera.position.y, camera.position.z - bounds.cz);
-    fog.near = d + bounds.radius * FOG_NEAR;
-    fog.far = d + bounds.radius * FOG_FAR;
+    fog.near = d + bounds.radius * config.fogNear;
+    fog.far = d + bounds.radius * config.fogFar;
   });
   return null;
 }
@@ -159,7 +174,46 @@ function lightPosition(cx: number, cz: number, azimuth: number, elevation: numbe
   return [cx + distance * Math.cos(elevation) * Math.sin(azimuth), distance * Math.sin(elevation), cz + distance * Math.cos(elevation) * Math.cos(azimuth)];
 }
 
-function Lights({ shadows, shadowMap, bounds, landBounds, environment }: { shadows: boolean; shadowMap: number; bounds: Bounds; landBounds: Bounds; environment: boolean }) {
+/** The light coming up with the load-in swoop: exposure eases from dusk to full over `INTRO_LIGHT_MS`. */
+export const INTRO_LIGHT_MS = 2600;
+export const INTRO_EXPOSURE = 0.15;
+
+function IntroLight({ held, exposure }: { held: boolean; exposure: number }) {
+  const gl = useThree((s) => s.gl);
+  const start = useRef<number | null>(null);
+  useFrame(() => {
+    if (start.current === Infinity) return;
+    if (held) {
+      gl.toneMappingExposure = INTRO_EXPOSURE;
+      start.current = null;
+      return;
+    }
+    const now = performance.now();
+    if (start.current === null) start.current = now;
+    const k = Math.min(1, (now - start.current) / INTRO_LIGHT_MS);
+    gl.toneMappingExposure = INTRO_EXPOSURE + (exposure - INTRO_EXPOSURE) * (1 - Math.pow(1 - k, 2));
+    if (k >= 1) start.current = Infinity;
+  });
+  useEffect(() => () => void (gl.toneMappingExposure = exposure), [gl, exposure]);
+  return null;
+}
+
+/** Keeps the renderer's exposure at the scene's (the Canvas only reads it once, at creation). */
+function Exposure({ value }: { value: number }) {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    gl.toneMappingExposure = value;
+  }, [gl, value]);
+  return null;
+}
+
+/** Drives the shared ambient clock (cloud shadows, tree sway) on presets with idle motion. */
+function AmbientClock({ enabled }: { enabled: boolean }) {
+  useFrame(({ clock }, delta) => tickAmbient(clock.getElapsedTime(), delta, enabled));
+  return null;
+}
+
+function Lights({ shadows, shadowMap, bounds, landBounds, environment, config }: { shadows: boolean; shadowMap: number; bounds: Bounds; landBounds: Bounds; environment: boolean; config: SceneConfig }) {
   const r = landBounds.radius + SHADOW_MARGIN;
   const d = Math.max(bounds.radius, r) * 2;
   // The key aims at the land's centre. Leaving the target at the world origin
@@ -172,12 +226,12 @@ function Lights({ shadows, shadowMap, bounds, landBounds, environment }: { shado
   return (
     <>
       <primitive object={target} />
-      <hemisphereLight args={[FILL_SKY, FILL_GROUND, environment ? HEMI_INTENSITY : HEMI_INTENSITY_NO_ENV]} />
+      <hemisphereLight args={[config.fill.sky, config.fill.ground, environment ? config.fill.intensity : config.fill.noEnv]} />
       <directionalLight
-        position={lightPosition(landBounds.cx, landBounds.cz, KEY_AZIMUTH, KEY_ELEVATION, d)}
+        position={lightPosition(landBounds.cx, landBounds.cz, KEY_AZIMUTH, config.key.elevation, d)}
         target={target}
-        intensity={KEY_INTENSITY}
-        color={KEY_LIGHT}
+        intensity={config.key.intensity}
+        color={config.key.color}
         castShadow={shadows}
         shadow-mapSize={[shadowMap || 1024, shadowMap || 1024]}
         shadow-bias={-0.0004}
@@ -189,7 +243,7 @@ function Lights({ shadows, shadowMap, bounds, landBounds, environment }: { shado
         shadow-camera-near={0.5}
         shadow-camera-far={d * 2.5}
       />
-      <directionalLight position={lightPosition(bounds.cx, bounds.cz, RIM_AZIMUTH, RIM_ELEVATION, d)} intensity={RIM_INTENSITY} color={RIM_LIGHT} />
+      <directionalLight position={lightPosition(bounds.cx, bounds.cz, RIM_AZIMUTH, RIM_ELEVATION, d)} intensity={config.rim.intensity} color={config.rim.color} />
     </>
   );
 }
@@ -237,11 +291,15 @@ function PlayerHighlight({ player, idle }: { player: RedactedState["players"][nu
 
 function Table({ bounds, shadows, onTap, onDoubleTap }: { bounds: { cx: number; cz: number; radius: number }; shadows: boolean; onTap: () => void; onDoubleTap: () => void }) {
   const texture = useMemo(() => woodTexture(), []);
+  // The table sits in a pool of lamplight centred on the board and runs off into the dark (ambient.ts).
+  const material = useMemo(() => withAmbient(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85 }), { pool: true }), [texture]);
+  useEffect(() => () => material.dispose(), [material]);
+  useEffect(() => setLightPool(bounds.cx, bounds.cz, bounds.radius), [bounds.cx, bounds.cz, bounds.radius]);
   const size = bounds.radius * 8;
   return (
     <mesh position={[bounds.cx, -0.02, bounds.cz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow={shadows} layers={INTERACTION_LAYER} onClick={onTap} onDoubleClick={onDoubleTap} name="table">
       <planeGeometry args={[size, size]} />
-      <meshStandardMaterial map={texture} roughness={0.85} />
+      <primitive object={material} attach="material" />
     </mesh>
   );
 }
@@ -265,7 +323,13 @@ function Detector({ onDetected }: { onDetected: (q: Quality) => void }) {
 }
 
 export function Board3D(props: Board3DProps) {
-  const { view, legal, mode, moveFrom = null, onPickShip, wagonPath = [], onPickStep, crownPick = NO_PICK, siege = null, onPickKnight, onPick, meColor, highlight = null, onAction, step = null, onSkip, onCancelMode, quality, onDegrade, onDetected, followTurns = false, overlay = null, children } = props;
+  const { view, legal, mode, moveFrom = null, onPickShip, wagonPath = [], onPickStep, crownPick = NO_PICK, siege = null, onPickKnight, onPick, meColor, highlight = null, onAction, step = null, onSkip, onCancelMode, quality, onDegrade, onDetected, followTurns = false, overlay = null, children, tableProps, tableBounds, scene = DEFAULT_SCENE, introHeld = false } = props;
+  const config = SCENES[scene];
+  const outdoor = config.outdoor;
+  // Outdoors the table's props stand on rafts, so everything that rests on the table rides at the deck's height.
+  const tableLift = config.outdoor ? RAFT_DECK : 0;
+  useEffect(() => setSeaTint(...config.seaTint), [config.seaTint]);
+  const sun = useMemo(() => new THREE.Vector3(...lightPosition(0, 0, KEY_AZIMUTH, config.key.elevation, 1)), [config.key.elevation]);
   const preset = QUALITY_PRESETS[quality];
   const anchors = useAnchors();
   const [resetToken, setResetToken] = useState(0);
@@ -276,29 +340,40 @@ export function Board3D(props: Board3DProps) {
   const hexIds = useMemo(() => Object.keys(view.board.hexes) as HexId[], [view.board]);
   // docs/rules.md §17: face-down tiles show their back, no terrain relief and no props.
   const hidden = useMemo(() => view.discovery?.hidden ?? [], [view.discovery]);
+  /*
+   * Land that touches neither sea nor frame (every coast of the classic
+   * boards) is dressed with a ring of open water, so the island sits in an
+   * ocean like a physical board instead of ending at the table top.
+   * Decoration only (`ringAround`): the engine never sees these cells.
+   */
+  const allSea = useMemo(
+    () => [...view.board.sea, ...ringAround(hexIds, new Set<HexId>([...hexIds, ...view.board.sea, ...view.board.frame]), 1)],
+    [hexIds, view.board.sea, view.board.frame],
+  );
   const tiles: TileInfo[] = useMemo(
     () => [
       ...hexIds.map((id) => {
         const t = view.board.hexes[id]!;
         return hidden.includes(id) ? { id, kind: "land" as const, terrain: null, token: null } : { id, kind: "land" as const, terrain: t.terrain as Terrain, token: t.token };
       }),
-      ...view.board.sea.map((id) => ({ id, kind: "sea" as const, terrain: null, token: null })),
+      // Outdoors the ocean itself is the water round the coast, so the decorative ring is not drawn.
+      ...(outdoor ? view.board.sea : allSea).map((id) => ({ id, kind: "sea" as const, terrain: null, token: null })),
       ...view.board.frame.map((id) => ({ id, kind: "frame" as const, terrain: null, token: null })),
     ],
-    [hexIds, view.board, hidden],
+    [hexIds, view.board, hidden, allSea, outdoor],
   );
   const propHexes = useMemo<PropHex[]>(() => tiles.filter((t) => (t.kind === "land" && t.terrain) || t.kind === "sea").map((t) => ({ id: t.id, terrain: t.kind === "sea" ? "sea" : (t.terrain as Terrain) })), [tiles]);
   const robberCentred = view.board.hexes[view.robberHex]?.token === null;
   const cityUpgrades = useMemo(() => crownCityUpgrades(view), [view]);
   const landSet = useMemo(() => new Set(hexIds), [hexIds]);
-  const seaSet = useMemo(() => new Set(view.board.sea), [view.board.sea]);
+  const seaSet = useMemo(() => new Set(allSea), [allSea]);
   /**
    * A tile's interior rides its terrain's centre lift (`TERRAIN_LIFT`), so
    * everything standing at the middle of a hex has to rise with it. Sea and
    * frame cells are not in `board.hexes`, so they fall through to 0.
    */
   const liftOf = useCallback((hex: HexId) => (view.board.hexes[hex]?.terrain ? TERRAIN_LIFT[view.board.hexes[hex]!.terrain as Terrain] : 0), [view.board.hexes]);
-  const bounds = useMemo(() => boardBounds([...hexIds, ...view.board.sea]), [hexIds, view.board.sea]);
+  const bounds = useMemo(() => boardBounds([...hexIds, ...allSea]), [hexIds, allSea]);
   // The shadow frustum and the contact-shadow plane are fitted to the land alone.
   const landBounds = useMemo(() => boardBounds(hexIds), [hexIds]);
   const framed = useMemo(() => cameraBounds(bounds, landBounds), [bounds, landBounds]);
@@ -321,7 +396,7 @@ export function Board3D(props: Board3DProps) {
       // The bank and the deck are props on the table (docs/phase12.md §7): flights aim at their layout spots.
       if (key === "bank" || key === "deck") {
         const layout = bankLayout(bounds, view.scenario?.crown ? 8 : 5);
-        const p = projectWorld(snap, key === "bank" ? layout.centre : layout.deck, 0.2);
+        const p = projectWorld(snap, key === "bank" ? layout.centre : layout.deck, 0.2 + tableLift);
         return p.visible ? { x: snap.rect.left + p.x, y: snap.rect.top + p.y } : null;
       }
       const [kind, id] = key.split(":", 2);
@@ -332,7 +407,7 @@ export function Board3D(props: Board3DProps) {
       return p.visible ? { x: snap.rect.left + p.x, y: snap.rect.top + p.y } : null;
     });
     return () => anchors.setProjector(null);
-  }, [anchors, bounds, view.scenario?.crown]);
+  }, [anchors, bounds, view.scenario?.crown, tableLift]);
 
   // Overlay buttons for every target (accessibility and tests).
   const points = useMemo(() => {
@@ -403,6 +478,11 @@ export function Board3D(props: Board3DProps) {
   }, []);
 
   const overlayPos = projected.find((p) => p.key === "overlay");
+  // Life on the board (Atmosphere): smoke from every town, butterflies over the fields.
+  const chimneys = useMemo<Chimney[]>(() => view.players.flatMap((p) => [...p.settlements.map((v) => ({ at: vertexWorld(v), city: false })), ...p.cities.map((v) => ({ at: vertexWorld(v), city: true }))]), [view.players]);
+  const fields = useMemo(() => hexIds.filter((h) => !hidden.includes(h) && (view.board.hexes[h]?.terrain === "meadow" || view.board.hexes[h]?.terrain === "farmland")), [hexIds, hidden, view.board.hexes]);
+  // The load-in swoop runs once per mount, on presets with idle motion, unless the player asked for reduced motion.
+  const [intro] = useState(() => preset.idleMotion && !prefersReducedMotion());
 
   return (
     <div className="relative h-full w-full" data-testid="board3d" data-quality={quality}>
@@ -410,34 +490,50 @@ export function Board3D(props: Board3DProps) {
         shadows={preset.shadows ? { type: THREE.PCFSoftShadowMap } : false}
         dpr={[1, preset.dpr]}
         raycaster={{ layers }}
-        gl={{ antialias: quality !== "low", powerPreference: "high-performance", toneMapping: THREE.NeutralToneMapping, toneMappingExposure: EXPOSURE }}
+        gl={{ antialias: quality !== "low", powerPreference: "high-performance", toneMapping: THREE.NeutralToneMapping, toneMappingExposure: config.exposure }}
         onPointerMissed={() => {
           if (onSkip) onSkip();
           else onCancelMode?.();
         }}
         style={{ touchAction: "none" }}
       >
-        <color attach="background" args={[BACKDROP]} />
-        <DepthFog bounds={bounds} />
-        <CameraRig bounds={framed} resetToken={resetToken} focus={focus} hero={hero} />
-        <Lights shadows={preset.shadows} shadowMap={preset.shadowMap} bounds={bounds} landBounds={landBounds} environment={preset.envIntensity > 0} />
-        <DioramaEnvironment intensity={preset.envIntensity} keyAzimuth={KEY_AZIMUTH} keyElevation={KEY_ELEVATION} />
-        <Table bounds={bounds} shadows={preset.shadows} onTap={() => (onSkip ? onSkip() : onCancelMode?.())} onDoubleTap={() => setResetToken((t) => t + 1)} />
+        <color attach="background" args={[config.backdrop]} />
+        <Exposure value={config.exposure} />
+        <DepthFog bounds={bounds} config={config} />
+        <AmbientClock enabled={preset.idleMotion} />
+        <CameraRig bounds={framed} resetToken={resetToken} focus={focus} hero={hero} intro={intro} introHeld={introHeld} introFrom={config.intro} minElevation={config.minElevation} elevation={config.elevation} />
+        {intro && config.intro.dusk && <IntroLight held={introHeld} exposure={config.exposure} />}
+        <Lights shadows={preset.shadows} shadowMap={preset.shadowMap} bounds={bounds} landBounds={landBounds} environment={preset.envIntensity > 0} config={config} />
+        <DioramaEnvironment intensity={preset.envIntensity} keyAzimuth={KEY_AZIMUTH} keyElevation={config.key.elevation} colours={config.env} />
+        {config.outdoor ? (
+          <>
+            {config.sky && <Sky sky={config.sky} sun={sun} />}
+            <Ocean bounds={bounds} shadows={preset.shadows} onTap={() => (onSkip ? onSkip() : onCancelMode?.())} onDoubleTap={() => setResetToken((t) => t + 1)} />
+            {scene === "bay" && <Mountains bounds={bounds} trees={preset.propDensity >= 0.7} />}
+            <Rafts propBounds={tableBounds ?? bounds} bounds={bounds} seats={view.players.length} crown={view.scenario?.crown === true} tides={view.scenario?.tides === true} shadows={preset.shadows} />
+          </>
+        ) : (
+          <Table bounds={bounds} shadows={preset.shadows} onTap={() => (onSkip ? onSkip() : onCancelMode?.())} onDoubleTap={() => setResetToken((t) => t + 1)} />
+        )}
         <group name="board">
           <Tiles tiles={tiles} robberHex={view.robberHex} rolled={rolled} rollKey={rollKey} blockedHex={blockedHex} shadows={preset.shadows} idle={preset.idleMotion} />
           {(hidden.length > 0 || view.board.hidden) && <FaceDownTiles hidden={hidden} shadows={preset.shadows} />}
           {preset.contactShadows && (
             /* Grounding for the pieces and props: the plane sits just clear of the
                tops' relief, so the slabs themselves never darken it. */
-            <ContactShadows
-              position={[landBounds.cx, SLAB_HEIGHT + CONTACT_LIFT, landBounds.cz]}
-              scale={(landBounds.radius + SHADOW_MARGIN) * 2}
-              resolution={1024}
-              far={0.9}
-              blur={2.4}
-              opacity={0.5}
-              frames={Infinity}
-            />
+            <>
+              <AutoClear on />
+              <ContactShadows
+                position={[landBounds.cx, SLAB_HEIGHT + CONTACT_LIFT, landBounds.cz]}
+                scale={(landBounds.radius + SHADOW_MARGIN) * 2}
+                resolution={1024}
+                far={0.9}
+                blur={2.4}
+                opacity={0.5}
+                frames={Infinity}
+              />
+              <AutoClear on={false} />
+            </>
           )}
           <Props hexes={propHexes} density={preset.propDensity} idle={preset.idleMotion} shadows={preset.shadows} />
           <Foam land={landSet} sea={seaSet} centre={centre} />
@@ -462,12 +558,16 @@ export function Board3D(props: Board3DProps) {
           </group>
           <WayfarersBoard view={view} shadows={preset.shadows} idle={preset.idleMotion} centre={centre} land={landSet} />
           <CrownBoard view={view} shadows={preset.shadows} freshKnight={freshKnight} liftOf={liftOf} />
+          {preset.idleMotion && <Atmosphere bounds={bounds} chimneys={chimneys} sea={allSea} fields={fields} shadows={preset.shadows} />}
           <BannerBoard view={view} shadows={preset.shadows} idle={preset.idleMotion} siege={siege} />
           <AnimatedRobber hex={view.robberHex} shadows={preset.shadows} centred={robberCentred} liftOf={liftOf} />
           {view.pirateHex !== null && <AnimatedPirate hex={view.pirateHex} shadows={preset.shadows} />}
           {highlighted && <PlayerHighlight player={highlighted} idle={preset.idleMotion} />}
           <InteractionLayer targets={targets} color={meColor} onAction={onAction} onHover={setHover} idle={preset.idleMotion} subtle={mode === null} liftOf={liftOf} {...(onPickShip ? { onPickShip } : {})} {...(onPickStep ? { onPickStep } : {})} {...(onPickKnight ? { onPickKnight } : {})} {...(onPick ? { onPick } : {})} />
-          <DiceTray3D bounds={bounds} dice={view.lastRoll} rollKey={rollKey} shadows={preset.shadows} eventDie={eventDie} redDie={view.scenario?.crown === true} />
+          <group position={[0, tableLift, 0]} name="table-props">
+            <DiceTray3D bounds={bounds} dice={view.lastRoll} rollKey={rollKey} shadows={preset.shadows} eventDie={eventDie} redDie={view.scenario?.crown === true} />
+            {tableProps}
+          </group>
           {children}
         </group>
         <Projector snapshot={snapshot} onChange={bumpCamera} />
@@ -483,7 +583,10 @@ export function Board3D(props: Board3DProps) {
                 frame softened the banners' side of the board and the near
                 piles, and the miniature read came out as an out-of-focus one.
                 The vignette alone shades the corners without touching the board. */}
-            <Vignette offset={0.55} darkness={0.18} />
+            {/* A light grade: a touch more colour and contrast, so the late sun reads as warm light and not a beige wash. */}
+            <HueSaturation saturation={0.14} />
+            <BrightnessContrast contrast={0.08} />
+            <Vignette offset={0.5} darkness={config.vignette} />
           </EffectComposer>
         )}
       </Canvas>

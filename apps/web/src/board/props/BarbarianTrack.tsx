@@ -116,16 +116,21 @@ function Landing({ x, z, shadows }: { x: number; z: number; shadows: boolean }) 
   );
 }
 
-export function BarbarianTrack({ view, bounds, shadows = true }: { view: RedactedState; bounds: Bounds; shadows?: boolean }) {
+/** On open water the track's hexes are a pale shoal standing a little proud of the sea, or they would vanish into it. */
+const SHOAL_TOP = "#8FD6D2";
+const SHOAL_SIDE = "#D9C894";
+const SHOAL_LIFT = 0.03;
+
+export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }: { view: RedactedState; bounds: Bounds; shadows?: boolean; /** The board stands on open water (docs/phase15.md §5). */ outdoor?: boolean }) {
   void bounds;
   const c = view.crown;
   const hexes = useMemo<HexId[]>(() => [...(Object.keys(view.board.hexes) as HexId[]), ...view.board.sea, ...view.board.frame], [view.board]);
   const layout = useMemo(() => barbarianTrackLayout(hexes, FLEET_STEPS), [hexes]);
   const materials = useMemo(() => {
-    const side = new THREE.MeshStandardMaterial({ color: P.SEA_SIDE, roughness: 0.6, flatShading: true });
-    const top = new THREE.MeshStandardMaterial({ color: P.SEA_TOP, roughness: 0.45, flatShading: true });
+    const side = new THREE.MeshStandardMaterial({ color: outdoor ? SHOAL_SIDE : P.SEA_SIDE, roughness: 0.6, flatShading: true });
+    const top = new THREE.MeshStandardMaterial({ color: outdoor ? SHOAL_TOP : P.SEA_TOP, roughness: 0.45, flatShading: true });
     return [side, top, side];
-  }, []);
+  }, [outdoor]);
   const previous = useRef(0);
   if (!view.scenario?.crown || !c) return null;
   const strength = view.players.reduce((n, p) => n + p.cities.length, 0);
@@ -135,7 +140,7 @@ export function BarbarianTrack({ view, bounds, shadows = true }: { view: Redacte
   const to = at(c.fleet);
   if (previous.current !== c.fleet) previous.current = c.fleet;
   return (
-    <group name="barbarian-track">
+    <group name="barbarian-track" position={[0, outdoor ? SHOAL_LIFT : 0, 0]}>
       {/* The track's sea hexes, from the open sea to the board's corner. */}
       {layout.tiles.map((t, i) => (
         <mesh key={i} material={materials} position={[t.x, SEA_HEIGHT / 2, t.z]} receiveShadow={shadows} name={`fleet-tile:${i}`}>
@@ -155,7 +160,8 @@ export function BarbarianTrack({ view, bounds, shadows = true }: { view: Redacte
       })}
       <FleetShip from={from} to={to} key_={c.fleet} />
       {/* The pills hang below the chain's far hex, off the table to the left of the board, where nothing else is drawn. */}
-      <Html position={[layout.start.x - 0.4, 0.2, layout.start.z + 1.25]} zIndexRange={[5, 0]} calculatePosition={pillPosition} style={{ pointerEvents: "none" }}>
+      {/* Outdoors the camera sits lower and that spot falls across the chain, so there they stand to its left. */}
+      <Html position={outdoor ? [layout.start.x - 3.4, 0.2, layout.start.z + 0.5] : [layout.start.x - 0.4, 0.2, layout.start.z + 1.25]} zIndexRange={[5, 0]} calculatePosition={pillPosition} style={{ pointerEvents: "none" }}>
         <div
           className="flex w-max flex-col items-start gap-1"
           role="group"

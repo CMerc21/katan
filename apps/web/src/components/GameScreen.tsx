@@ -15,9 +15,11 @@ import type { CrownPick, TargetMode } from "@/board3d/Board3D";
 import { NO_PICK } from "@/board3d/Interaction";
 import { boardBounds } from "@/board3d/layout3d";
 import { installHudSounds, playSound } from "@/game/sound";
+import { startAmbience } from "@/game/ambience";
 import { useEventQueue } from "@/hooks/useEventQueue";
 import { useGame } from "@/hooks/useGame";
 import { BankDecks } from "@/board/props/BankDecks";
+import { SCENES } from "@/board3d/scene";
 import { BarbarianTrack } from "@/board/props/BarbarianTrack";
 import { ImprovementCard } from "@/board/props/ImprovementCard";
 import { PiecePiles } from "@/board/props/PiecePiles";
@@ -169,6 +171,10 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
 
   // HUD sound hooks (docs/phase12.md §8): read the live setting so a toggle applies at once.
   useEffect(() => installHudSounds(() => loadSettings().sound && effectiveSpeed(loadSettings()) !== "off"), []);
+
+  // The ambience bed (docs/phase15.md §4): sea, wind and birds under the game while sound is on.
+  const ambience = settings.sound && effectiveSpeed(settings) !== "off";
+  useEffect(() => (ambience ? startAmbience() : undefined), [ambience]);
 
   // Graphics quality (docs/phase7-5.md §6): a manual preset is used as is and the watchdog stays off;
   // Auto starts from detection and may be stepped down by the watchdog for this session only.
@@ -387,6 +393,16 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
       <main className="absolute inset-0" aria-label="Board">
         <Board3D
           view={view}
+          introHeld={handoff}
+          scene={settings.scene}
+          tableBounds={bounds}
+          tableProps={
+            <>
+              <BankDecks view={view} bounds={bounds} />
+              <PiecePiles view={view} bounds={bounds} shadows={shadows} />
+              {crownOn && <ImprovementCard view={view} bounds={bounds} shadows={shadows} onOpen={interactive ? () => setDialog({ kind: "improve" }) : undefined} />}
+            </>
+          }
           legal={activeLegal}
           mode={mode}
           moveFrom={moveFrom}
@@ -422,10 +438,7 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
           }
         >
           {/* On-table props (docs/phase12.md §7): the bank, the piece piles and, under Crown & Castle, the fleet's track and the improvement cards. */}
-          <BankDecks view={view} bounds={bounds} />
-          <PiecePiles view={view} bounds={bounds} shadows={shadows} />
-          {crownOn && <BarbarianTrack view={view} bounds={bounds} shadows={shadows} />}
-          {crownOn && <ImprovementCard view={view} bounds={bounds} shadows={shadows} onOpen={interactive ? () => setDialog({ kind: "improve" }) : undefined} />}
+          {crownOn && <BarbarianTrack view={view} bounds={bounds} shadows={shadows} outdoor={SCENES[settings.scene].outdoor} />}
         </Board3D>
         <DevCardReveal step={current} view={view} />
         {/* Crown & Castle (docs/phase11.md §11): the prompts answered on the board. */}

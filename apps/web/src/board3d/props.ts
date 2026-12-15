@@ -60,11 +60,13 @@ export interface PropInstance {
 }
 
 /**
- * Every terrain prop is drawn at this share of its modelled size, so the
- * tallest of them (a cabin's ridge, a windmill's cap, a peak) stays under the
- * settlement and the pieces stand out from the scenery (docs/props.md §3).
+ * Every terrain prop is drawn at this share of its modelled size. It was 0.72,
+ * which kept every prop under the settlement but left the tiles reading as
+ * flat colour with a few stickers on them; at 0.9 with the denser recipes the
+ * forests read as woods and the mountains as mountains, and the pieces still
+ * stand out by their player colour (docs/props.md §3).
  */
-export const PROP_SCALE = 0.72;
+export const PROP_SCALE = 0.9;
 
 /** Props drawn with one instanced mesh per kind (static primitives). Windmills and gulls animate on their own. */
 export const INSTANCED_KINDS: readonly PropKind[] = [
@@ -119,32 +121,32 @@ const RECIPES: Record<PropTerrain, readonly Recipe[]> = {
   forest: [
     // Rare: a house on a forest hex is what a settlement looks like, so most forests are just woods.
     { kind: "cabin", min: 1, max: 1, scale: [1, 1], band: [0.5, 0.7], hero: true, chance: 0.15 },
-    { kind: "pine", min: 6, max: 8, scale: [0.85, 1.15] },
-    { kind: "oak", min: 2, max: 3, scale: [0.9, 1.1] },
+    { kind: "pine", min: 11, max: 14, scale: [0.8, 1.25] },
+    { kind: "oak", min: 3, max: 4, scale: [0.9, 1.2] },
     { kind: "logPile", min: 2, max: 2, scale: [0.9, 1.1] },
     { kind: "stump", min: 1, max: 2, scale: [0.9, 1.2] },
     { kind: "fallenLog", min: 1, max: 1, scale: [1, 1] },
   ],
   meadow: [
-    { kind: "shepherdHut", min: 1, max: 1, scale: [1, 1], band: [0.52, 0.7], hero: true, chance: 0.4 },
-    { kind: "sheep", min: 5, max: 6, scale: [0.9, 1.1] },
+    { kind: "shepherdHut", min: 1, max: 1, scale: [1, 1], band: [0.52, 0.7], hero: true, chance: 0.5 },
+    { kind: "sheep", min: 7, max: 9, scale: [0.9, 1.15] },
     { kind: "fence", min: 2, max: 2, scale: [0.9, 1.1], band: [0.52, 0.68] },
     { kind: "rope", min: 0, max: 1, scale: [1, 1] },
     { kind: "crook", min: 0, max: 1, scale: [1, 1] },
   ],
   farmland: [
-    { kind: "windmill", min: 1, max: 1, scale: [1, 1], band: [0.66, 0.74], hero: true, chance: 0.4 },
-    { kind: "wheat", min: 4, max: 4, scale: [1, 1], band: [0.5, 0.54], arrange: "ring" },
+    { kind: "windmill", min: 1, max: 1, scale: [1.1, 1.1], band: [0.66, 0.74], hero: true, chance: 0.5 },
+    { kind: "wheat", min: 6, max: 6, scale: [1.15, 1.15], band: [0.52, 0.56], arrange: "ring" },
   ],
   claypit: [
-    { kind: "kiln", min: 1, max: 1, scale: [1, 1], band: [0.52, 0.68], hero: true, chance: 0.4 },
-    { kind: "mound", min: 3, max: 3, scale: [0.8, 1.1] },
-    { kind: "brickStack", min: 1, max: 1, scale: [0.9, 1.1] },
+    { kind: "kiln", min: 1, max: 1, scale: [1, 1], band: [0.52, 0.68], hero: true, chance: 0.5 },
+    { kind: "mound", min: 4, max: 5, scale: [0.85, 1.2] },
+    { kind: "brickStack", min: 2, max: 2, scale: [0.9, 1.1] },
     { kind: "cart", min: 0, max: 1, scale: [1, 1] },
   ],
   mountain: [
-    { kind: "mine", min: 1, max: 1, scale: [1, 1], band: [0.52, 0.68], hero: true, chance: 0.4 },
-    { kind: "peak", min: 3, max: 3, scale: [0.8, 1.1] },
+    { kind: "mine", min: 1, max: 1, scale: [1, 1], band: [0.52, 0.68], hero: true, chance: 0.5 },
+    { kind: "peak", min: 4, max: 5, scale: [0.9, 1.25] },
     { kind: "goldNugget", min: 2, max: 2, scale: [0.7, 1.2] },
     { kind: "silverNugget", min: 2, max: 3, scale: [0.7, 1.2] },
   ],
@@ -161,7 +163,7 @@ const RECIPES: Record<PropTerrain, readonly Recipe[]> = {
   ],
   lake: [{ kind: "reed", min: 4, max: 6, scale: [0.9, 1.2], band: [0.66, 0.8] }],
   sea: [
-    { kind: "crest", min: 2, max: 2, scale: [0.9, 1.1], band: [0.2, 0.6] },
+    { kind: "crest", min: 2, max: 3, scale: [0.9, 1.1], band: [0.2, 0.6] },
     { kind: "gull", min: 0, max: 1, scale: [1, 1], band: [0.2, 0.5], minDensity: 0.7 },
   ],
 };
@@ -191,13 +193,13 @@ export function hasLandmark(hex: HexId, terrain: PropTerrain): boolean {
 
 /** Approximate footprint radius per kind: keeps props off each other, the recess and the edge margin. */
 export const FOOTPRINT: Record<PropKind, number> = {
-  pine: 0.12,
-  oak: 0.16,
+  pine: 0.085,
+  oak: 0.13,
   cabin: 0.19,
   logPile: 0.11,
   stump: 0.06,
   fallenLog: 0.13,
-  sheep: 0.1,
+  sheep: 0.08,
   shepherdHut: 0.17,
   fence: 0.15,
   rope: 0.05,
@@ -208,7 +210,7 @@ export const FOOTPRINT: Record<PropKind, number> = {
   kiln: 0.17,
   brickStack: 0.1,
   cart: 0.14,
-  peak: 0.2,
+  peak: 0.17,
   mine: 0.2,
   goldNugget: 0.06,
   silverNugget: 0.06,

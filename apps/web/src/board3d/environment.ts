@@ -14,7 +14,15 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { ENV_GROUND, ENV_HORIZON, ENV_KEY_GLOW, ENV_NADIR, ENV_RIM_GLOW, ENV_ZENITH } from "./palette";
+import { ENV_KEY_GLOW, ENV_RIM_GLOW } from "./palette";
+
+/** The sky ramp's four colours; each scene has its own (`scene.ts`). */
+export interface EnvRamp {
+  readonly zenith: string;
+  readonly horizon: string;
+  readonly ground: string;
+  readonly nadir: string;
+}
 
 export const ENV_WIDTH = 512;
 export const ENV_HEIGHT = 256;
@@ -50,7 +58,7 @@ function blob(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, radiu
  * specular highlights agree with the directional key; the rim blob sits
  * opposite it.
  */
-export function skyCanvas(keyAzimuth: number, keyElevation: number): HTMLCanvasElement {
+export function skyCanvas(keyAzimuth: number, keyElevation: number, colours: EnvRamp): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = ENV_WIDTH;
   canvas.height = ENV_HEIGHT;
@@ -60,11 +68,11 @@ export function skyCanvas(keyAzimuth: number, keyElevation: number): HTMLCanvasE
   // Vertical ramp: zenith → horizon → ground bounce → nadir. The hard step at
   // the horizon is what gives curved surfaces a readable top-to-bottom shift.
   const ramp = ctx.createLinearGradient(0, 0, 0, ENV_HEIGHT);
-  ramp.addColorStop(0, ENV_ZENITH);
-  ramp.addColorStop(0.42, ENV_HORIZON);
-  ramp.addColorStop(0.5, ENV_HORIZON);
-  ramp.addColorStop(0.58, ENV_GROUND);
-  ramp.addColorStop(1, ENV_NADIR);
+  ramp.addColorStop(0, colours.zenith);
+  ramp.addColorStop(0.42, colours.horizon);
+  ramp.addColorStop(0.5, colours.horizon);
+  ramp.addColorStop(0.58, colours.ground);
+  ramp.addColorStop(1, colours.nadir);
   ctx.fillStyle = ramp;
   ctx.fillRect(0, 0, ENV_WIDTH, ENV_HEIGHT);
 
@@ -74,8 +82,8 @@ export function skyCanvas(keyAzimuth: number, keyElevation: number): HTMLCanvasE
 }
 
 /** Build the pre-filtered cube map. The caller owns it and must dispose it. */
-export function buildEnvironment(renderer: THREE.WebGLRenderer, keyAzimuth: number, keyElevation: number): THREE.Texture {
-  const source = new THREE.CanvasTexture(skyCanvas(keyAzimuth, keyElevation));
+export function buildEnvironment(renderer: THREE.WebGLRenderer, keyAzimuth: number, keyElevation: number, colours: EnvRamp): THREE.Texture {
+  const source = new THREE.CanvasTexture(skyCanvas(keyAzimuth, keyElevation, colours));
   source.mapping = THREE.EquirectangularReflectionMapping;
   source.colorSpace = THREE.SRGBColorSpace;
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -91,11 +99,11 @@ export function buildEnvironment(renderer: THREE.WebGLRenderer, keyAzimuth: numb
  * built once per renderer; `intensity` is applied separately so changing the
  * quality preset never rebuilds it.
  */
-export function DioramaEnvironment({ intensity, keyAzimuth, keyElevation }: { intensity: number; keyAzimuth: number; keyElevation: number }): null {
+export function DioramaEnvironment({ intensity, keyAzimuth, keyElevation, colours }: { intensity: number; keyAzimuth: number; keyElevation: number; colours: EnvRamp }): null {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const on = intensity > 0;
-  const texture = useMemo(() => (on ? buildEnvironment(gl, keyAzimuth, keyElevation) : null), [on, gl, keyAzimuth, keyElevation]);
+  const texture = useMemo(() => (on ? buildEnvironment(gl, keyAzimuth, keyElevation, colours) : null), [on, gl, keyAzimuth, keyElevation, colours]);
 
   useEffect(() => {
     if (!texture) return;
