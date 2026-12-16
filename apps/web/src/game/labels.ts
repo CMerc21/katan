@@ -76,6 +76,7 @@ export const TRANSPORT_TEXT: Record<string, string> = {
   TOO_FEW_PLAYERS: "A game needs at least 3 seats",
   NOT_READY: "Everyone must be ready first",
   NOT_ABSENT: "That player has not been away long enough, or is not being waited on",
+  NOT_YET: "The turn clock has not run out yet",
   BOT_CAP: "The bots stopped early; try again",
   BOARD_NOT_FOUND: "That board no longer exists",
   SCENARIO_NOT_FOUND: "That scenario no longer exists",

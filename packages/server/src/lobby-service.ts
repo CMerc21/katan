@@ -103,6 +103,8 @@ export interface CreateLobbyInput {
   name: string;
   /** Minutes a waited-on player must be unseen before the host may hand their seat to a bot (2–30, default 10). */
   absentMinutes?: number;
+  /** docs/rules.md §19: seconds per wait; 0 or absent is no timer. */
+  turnSeconds?: number;
   /**
    * A built-in kind, a built-in frame id (`large`, `longStrip`, `ring`), a saved
    * board id (`{ boardId }`), an inline definition (docs/phase8.md §4.3), a
@@ -176,6 +178,8 @@ export async function createLobby(sql: Db, input: CreateLobbyInput): Promise<{ g
   if (input.maxPlayers > seatCap) throw new ServiceError("BAD_REQUEST", `that board seats at most ${seatCap}`);
   const absentMinutes = input.absentMinutes ?? ABSENT_AFTER_MS / 60_000;
   if (!Number.isInteger(absentMinutes) || absentMinutes < ABSENT_MIN_MINUTES || absentMinutes > ABSENT_MAX_MINUTES) throw new ServiceError("BAD_REQUEST", `the absent threshold is ${ABSENT_MIN_MINUTES} to ${ABSENT_MAX_MINUTES} minutes`);
+  const turnSeconds = input.turnSeconds ?? 0;
+  if (!Number.isInteger(turnSeconds) || (turnSeconds !== 0 && (turnSeconds < 15 || turnSeconds > 600))) throw new ServiceError("BAD_REQUEST", "the turn timer is off or 15 to 600 seconds");
   const random = input.random ?? Math.random;
   for (let attempt = 0; attempt < 20; attempt++) {
     const joinCode = generateJoinCode(random);
@@ -186,8 +190,8 @@ export async function createLobby(sql: Db, input: CreateLobbyInput): Promise<{ g
           values (${randomSeed(random)}, '{}'::jsonb, 0, 'lobby', ${input.hostUserId}, ${joinCode}, ${input.hostUserId}, ${input.maxPlayers}, ${chosen.kind}, ${chosen.definition ? tx.json(chosen.definition as unknown as JSONValue) : null}, ${chosen.scenario ? tx.json(chosen.scenario as unknown as JSONValue) : null})
           returning id`;
         const gameId = row!.id;
-        await tx`insert into lobbies (game_id, join_code, status, host_user_id, max_players, board, board_name, absent_after_ms)
-                 values (${gameId}, ${joinCode}, 'lobby', ${input.hostUserId}, ${input.maxPlayers}, ${chosen.kind}, ${chosen.name}, ${absentMinutes * 60_000})`;
+        await tx`insert into lobbies (game_id, join_code, status, host_user_id, max_players, board, board_name, absent_after_ms, turn_seconds)
+                 values (${gameId}, ${joinCode}, 'lobby', ${input.hostUserId}, ${input.maxPlayers}, ${chosen.kind}, ${chosen.name}, ${absentMinutes * 60_000}, ${turnSeconds})`;
         await tx`insert into game_players (game_id, user_id, player_id, seat, name, color, kind, ready, last_seen_at, avatar)
                  values (${gameId}, ${input.hostUserId}, ${playerIdForSeat(0)}, 0, ${cleanName(input.name, "Host")}, ${wantedColor(input.color) ?? "red"}, 'human', false, now(), ${tx.json(seatAvatar(input.avatar, gameId, 0) as unknown as JSONValue)})`;
         return { gameId, joinCode };

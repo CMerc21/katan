@@ -21,6 +21,7 @@ export type TransportCode =
   | "TOO_FEW_PLAYERS"
   | "NOT_READY"
   | "NOT_ABSENT"
+  | "NOT_YET"
   | "BOT_CAP"
   | "BOARD_NOT_FOUND"
   | "SCENARIO_NOT_FOUND"

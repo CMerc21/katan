@@ -26,11 +26,42 @@ export interface HexExtras {
   readonly discover?: DiscoverKind;
 }
 
-/** docs/rules.md §17.1: what pool tiles are drawn from; missing parts scale to the number of pool tiles. */
-export interface DiscoveryPool {
+/**
+ * docs/rules.md §17.1: what pool tiles are drawn from; missing parts scale to
+ * the number of pool tiles. `require` and `requireTokens` (§17.4) are drawn
+ * first, so a bag bigger than the tiles can still promise "two gold fields"
+ * or "at least one 6"; leaving a terrain or number out of the bag keeps it
+ * off the face-down tiles altogether.
+ */
+export interface DiscoveryBag {
   readonly terrains?: readonly Terrain[];
   /** Tokens for the producing terrains drawn; shuffled with them. */
   readonly tokens?: readonly number[];
+  /** Terrains that are always drawn (each must be in `terrains`). */
+  readonly require?: readonly Terrain[];
+  /** Numbers that are always dealt to the producing tiles drawn (each must be in `tokens`). */
+  readonly requireTokens?: readonly number[];
+}
+
+/** §17.4: an island's own bag; its pool tiles draw from it instead of the shared one. */
+export interface IslandDiscoveryBag extends DiscoveryBag {
+  /** The island's index (`landComponents` order, largest first). */
+  readonly island: number;
+}
+
+export interface DiscoveryPool extends DiscoveryBag {
+  readonly islands?: readonly IslandDiscoveryBag[];
+}
+
+/**
+ * docs/rules.md §13.3: where drawn harbours go. `count` is how many harbours a
+ * game has under Shuffle (auto-placed spots, or a random choice among the
+ * spots placed by hand); `islands` keeps auto-placed spots on those islands,
+ * `"start"` on a scenario's starting islands.
+ */
+export interface HarborPlacement {
+  readonly count?: number;
+  readonly islands?: readonly number[] | "start";
 }
 
 export interface HexDef {
@@ -79,6 +110,8 @@ export interface BoardDefinition {
   };
   /** docs/rules.md §17.1: the pool `discover: "pool"` tiles are drawn from. */
   readonly discovery?: DiscoveryPool;
+  /** docs/rules.md §13.3: how many harbours a game draws and on which islands; absent means the automatic count anywhere. */
+  readonly harborPlacement?: HarborPlacement;
   readonly presets?: {
     readonly terrainPool?: readonly Terrain[];
     readonly tokenPool?: readonly number[];
@@ -129,6 +162,14 @@ export function oasisHexes(def: BoardDefinition): HexDef[] {
   return def.hexes.filter((h) => h.kind === "land" && h.extras?.oasis === true);
 }
 
+function isBag(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return false;
+  const p = value as Record<string, unknown>;
+  const strings = (x: unknown) => x === undefined || (Array.isArray(x) && x.every((t) => typeof t === "string"));
+  const ints = (x: unknown) => x === undefined || (Array.isArray(x) && x.every((t) => Number.isInteger(t)));
+  return strings(p.terrains) && ints(p.tokens) && strings(p.require) && ints(p.requireTokens);
+}
+
 /** Structural check of untrusted JSON (shape only; rules live in `validateBoard`). */
 export function isBoardDefinition(value: unknown): value is BoardDefinition {
   if (typeof value !== "object" || value === null) return false;
@@ -140,9 +181,14 @@ export function isBoardDefinition(value: unknown): value is BoardDefinition {
   if (!g || !["fixed", "shuffle"].includes(String(g.terrain)) || !["fixed", "shuffle", "balanced"].includes(String(g.tokens)) || !["fixed", "shuffle"].includes(String(g.harbors))) return false;
   if (d.discovery !== undefined) {
     const p = d.discovery as Record<string, unknown> | null;
+    if (!isBag(p)) return false;
+    if (p.islands !== undefined && !(Array.isArray(p.islands) && p.islands.every((b: unknown) => isBag(b) && Number.isInteger((b as Record<string, unknown>).island)))) return false;
+  }
+  if (d.harborPlacement !== undefined) {
+    const p = d.harborPlacement as Record<string, unknown> | null;
     if (typeof p !== "object" || p === null) return false;
-    if (p.terrains !== undefined && !(Array.isArray(p.terrains) && p.terrains.every((t) => typeof t === "string"))) return false;
-    if (p.tokens !== undefined && !(Array.isArray(p.tokens) && p.tokens.every((t) => Number.isInteger(t)))) return false;
+    if (p.count !== undefined && !Number.isInteger(p.count)) return false;
+    if (p.islands !== undefined && p.islands !== "start" && !(Array.isArray(p.islands) && p.islands.every((i) => Number.isInteger(i)))) return false;
   }
   if (d.edges !== undefined) {
     if (!Array.isArray(d.edges)) return false;

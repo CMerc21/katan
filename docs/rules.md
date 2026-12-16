@@ -260,6 +260,15 @@ A game may be played on any board built in the editor: a set of land hexes (any 
 
 Up to six players may sit at a board whose seat cap allows it. Piece counts per player are unchanged. With five or six players, after a player ends their turn every other player, in seat order, gets a **special build**: they may build roads, settlements and cities and buy development cards at the usual prices. They may not trade or play development cards. When the last special builder is done, the next turn begins with its roll. Winning (§11) is checked after every build, including special builds.
 
+### §13.3 Harbour count and placement
+
+A board whose harbours are drawn (Shuffle) may set how many harbours each game has and which islands they may stand on (decided with the user, 2026-12-16):
+
+- With harbour spots placed by hand, that many spots are chosen at random from them each game (all of them when fewer are placed). Their kinds are drawn as usual.
+- With no spots placed, that many spots are spread evenly around the coast of the allowed islands: every island, the islands the designer picked, or the scenario's starting islands (§14.6). Their kinds come from the pool scaled to the count.
+
+Without a count, the number scales with the land (§13.1). Fixed harbours are exactly as placed and ignore both settings.
+
 ## §14 Tides (sea module)
 
 Tides is on when a scenario enables it. Without it nothing in this section applies.
@@ -284,9 +293,9 @@ When the scenario sets an island bonus, the first time a player builds a settlem
 
 The pirate is a second blocker that lives on sea hexes; a scenario may leave it out. On a seven or a knight the player moves either the robber to a land hex or the pirate to a different sea hex. No ship may be built on or moved to an edge of the pirate's hex, and ships on those edges may not move. After moving the pirate the player steals one random card from a player who has a ship on an edge of the pirate's hex, as in §7.3.
 
-### §14.6 Setup on the main island
+### §14.6 Setup on the starting islands
 
-When the scenario restricts setup to the main island, both setup settlements must touch a hex of that island. Later settlements may go anywhere the rules allow.
+When the scenario restricts setup to its starting islands (one or several, chosen by the designer), both setup settlements must touch a hex of one of them; the two may be on different starting islands. Later settlements may go anywhere the rules allow. (Several starting islands decided with the user, 2026-12-16.)
 
 ## §15 Wayfarers (variants module)
 
@@ -402,6 +411,17 @@ The player whose build revealed the tile takes one card from the bank for each t
 
 If the bank has none of that resource left, the player gets nothing for that tile (§6.2). The reward is also given in setup: a second settlement next to a just-revealed tile receives that tile's starting resource (§4.3) as well as the reward.
 
+### §17.4 Shaping the pool
+
+The designer may shape what lies under the pool tiles (decided with the user, 2026-12-16):
+
+- The pool is a **bag** of terrains and a bag of numbers. A terrain or number left out of its bag never appears on a pool tile ("no ore under the face-down tiles").
+- **Must draw**: terrains that are always among those drawn, as many times as listed ("exactly two gold fields": two gold in the bag, both required). Each must be in the bag. The rest of the tiles are drawn at random from what is left.
+- **Must deal**: numbers that always go on producing tiles drawn ("at least one 6"), the rest dealt at random. There must be at least that many producing tiles in every possible draw.
+- **By island**: an island may have a bag of its own. Its pool tiles draw only from it; pool tiles on other islands draw from the shared bag.
+
+Bags are drawn from the seed at game start (§12): the shared bag first, then each island's in island order. Numbers on pool tiles do not follow the 6/8 rule.
+
 ## §18 Banner & Blade (war module)
 
 Banner & Blade is on when a scenario enables it, and only together with Crown & Castle (§16). Every rule of §16 stays in force; this section adds to it. Decisions recorded 2026-12-15 (asked and answered).
@@ -475,3 +495,21 @@ Each battle honour is 1 victory point, added to §16.8. Points for buildings mov
 ### §18.11 Duels
 
 While war is open, the **displace** action of §16.5 may also be aimed at an opposing knight of the **same** level (a knight of a higher level is still out of reach). The two fight a duel: each side rolls one die (dice from the seed, §12), the higher die wins and a tie goes to the defender. If the challenger wins, the other knight is displaced exactly as in §16.5 (its owner moves it along their own roads or loses it). If the challenger loses, it stays on the vertex it came from. Either way the challenger has acted and becomes inactive. Nobody loses a level in a duel and no battle honour is earned.
+
+## §19 Turn timer
+
+A table option, off unless the host sets it (decided with the user, 2026-12-16; how a timeout plays out is Claude's call, to revisit if it feels wrong).
+
+### §19.1 The clock
+
+When the game is created the host may give each wait a time limit (30 seconds to 5 minutes; off by default). The clock starts whenever the game begins waiting on a player: a new turn, or a different player whose choice is needed (a setup placement, a discard, a gold choice, a trade answer, any prompt). It does not restart while the same player keeps acting in the same turn, so building does not buy more time. Bots are never timed.
+
+### §19.2 Running out
+
+When the clock runs out, the table plays the least it can for that player until the game no longer waits on them:
+
+- if they may end their turn (or finish a special build, or turn down or withdraw a trade), they do;
+- otherwise, if they have not rolled, they roll;
+- any other required choice (a setup placement, a discard, moving the robber, a steal, a gold or progress choice) is made the way a medium bot would make it.
+
+A timeout never spends resources on the player's behalf outside a required choice. The actions are ordinary actions in the log, so replay (§12) is unchanged. Online, any player at the table may ask the server to apply a timeout; the server checks the clock itself.

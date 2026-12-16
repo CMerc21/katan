@@ -151,6 +151,10 @@ export interface CanvasProps {
   topDown: boolean;
   quality: "high" | "medium" | "low";
   gridRadius: number;
+  /** Island labels (docs/rules.md §13.3, §14.6, §17.4): each island's hexes, drawn when the board has more than one. */
+  islands?: readonly (readonly string[])[];
+  /** Starting islands, marked with a star. */
+  startIslands?: readonly number[];
   /** Pointer down on a cell (shift held → rectangle start). */
   onCellDown: (at: HexCoord, shift: boolean, button: number) => void;
   /** Pointer entered a cell while a paint drag is active. */
@@ -171,7 +175,7 @@ function Table({ bounds, onTap }: { bounds: { cx: number; cz: number; radius: nu
 }
 
 export function EditorCanvas(props: CanvasProps) {
-  const { def, tool, selected, topDown, quality, gridRadius, onCellDown, onCellDrag, onCellUp, onEdge, onSelect } = props;
+  const { def, tool, selected, topDown, quality, gridRadius, onCellDown, onCellDrag, onCellUp, onEdge, onSelect, islands = [], startIslands = [] } = props;
   const preset = QUALITY_PRESETS[quality];
   const snapshot = useRef<CameraSnapshot | null>(null);
   const [camVersion, setCamVersion] = useState(0);
@@ -224,6 +228,17 @@ export function EditorCanvas(props: CanvasProps) {
       edges: coast.map((edge) => ({ edge, ...projectWorld(snap, edgeWorld(edge).mid, SLAB_HEIGHT + 0.02, v) })),
     };
   }, [cells, coast, camVersion]);
+
+  // One label per island at the screen centroid of its cells.
+  const islandLabels = useMemo(() => {
+    if (islands.length < 2) return [];
+    const at = new Map(projected.cells.filter((p) => p.visible).map((p) => [hexId(p.at), p]));
+    return islands.flatMap((comp, i) => {
+      const pts = comp.map((h) => at.get(h)).filter((p): p is NonNullable<typeof p> => p !== undefined);
+      if (pts.length === 0) return [];
+      return [{ i, x: pts.reduce((n, p) => n + p.x, 0) / pts.length, y: Math.min(...pts.map((p) => p.y)) - 18, start: startIslands.includes(i) }];
+    });
+  }, [islands, startIslands, projected]);
 
   useEffect(() => {
     const up = () => {
@@ -378,6 +393,13 @@ export function EditorCanvas(props: CanvasProps) {
       </Canvas>
 
       {/* Accessible overlay: one button per cell, and one per edge the current tool can act on. */}
+      <div className="pointer-events-none absolute inset-0" aria-hidden>
+        {islandLabels.map((l) => (
+          <span key={l.i} className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-2 py-0.5 text-[11px] font-semibold shadow ${l.start ? "bg-gilt text-ink" : "bg-ink/70 text-parchment"}`} style={{ left: l.x, top: l.y }} data-testid={`island-label-${l.i}`}>
+            {l.start ? "★ " : ""}Island {l.i + 1}
+          </span>
+        ))}
+      </div>
       <div className="pointer-events-none absolute inset-0" data-testid="editor-targets">
         {projected.cells
           .filter((p) => p.visible)

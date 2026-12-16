@@ -27,6 +27,7 @@ import {
   tidesOn,
 } from "./state";
 import type { Action, DevCardType, GameState, Hand, Player, PlayerId } from "./types";
+import { rulesStartIslands } from "./scenario";
 
 // ---------------------------------------------------------------------------
 // Placement rules
@@ -68,13 +69,15 @@ export function legalSetupSettlementVertices(state: GameState): VertexId[] {
   );
 }
 
-/** Scenario setup restriction (docs/phase9.md §5): `mainIslandOnly` keeps starting settlements on the main island. */
+/** Scenario setup restriction (docs/rules.md §14.6): `mainIslandOnly` keeps starting settlements on the starting islands. */
 export function setupAllowed(state: GameState, vertex: VertexId, geo: Geometry = boardGeometry(state.board)): boolean {
   const rules = state.scenario;
-  if (!rules || rules.setup !== "mainIslandOnly" || rules.mainIsland === null) return true;
-  const island = state.board.islands.find((i) => i.id === rules.mainIsland);
-  if (!island) return true;
-  return (geo.vertexHexes[vertex] ?? []).some((h) => island.hexes.includes(h));
+  if (!rules) return true;
+  const ids = rulesStartIslands(rules);
+  if (ids.length === 0) return true;
+  const islands = state.board.islands.filter((i) => ids.includes(i.id));
+  if (islands.length === 0) return true;
+  return (geo.vertexHexes[vertex] ?? []).some((h) => islands.some((island) => island.hexes.includes(h)));
 }
 
 /** §4.2: empty edges touching the just-placed settlement. */

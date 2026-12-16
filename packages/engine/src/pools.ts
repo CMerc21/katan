@@ -5,7 +5,8 @@
  * Largest-remainder rounding keeps totals exact.
  */
 
-import { RESOURCES, type PortKind, type Terrain } from "./board";
+import { RESOURCES, producesOnToken, type PortKind, type Terrain } from "./board";
+import type { DiscoveryBag } from "./definition";
 
 /** Per-19 proportions (§2.1). */
 export const TERRAIN_PROPORTIONS: readonly [Terrain, number][] = [
@@ -94,3 +95,32 @@ export function harborPool(count: number): PortKind[] {
 
 /** Pips (ways to roll) for a token. */
 export const PIPS: Readonly<Record<number, number>> = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
+
+/** A discovery bag with everything filled in: terrains, tokens (topped up), and what must be drawn (docs/rules.md §17.4). */
+export interface ResolvedBag {
+  readonly terrains: Terrain[];
+  readonly tokens: number[];
+  readonly require: Terrain[];
+  readonly requireTokens: number[];
+}
+
+/**
+ * docs/rules.md §17.1: fill a discovery bag for `n` tiles. Explicit terrains are
+ * used as given; missing ones scale like the main pool without its wasteland.
+ * Tokens are topped up to the producing terrains the bag could deal.
+ */
+export function fillDiscoveryBag(bag: DiscoveryBag | undefined, n: number): ResolvedBag {
+  let terrains: Terrain[];
+  if (bag?.terrains) {
+    terrains = [...bag.terrains];
+  } else {
+    const scaled = terrainPool(n + 1);
+    const desert = scaled.indexOf("wasteland");
+    if (desert >= 0) scaled.splice(desert, 1);
+    terrains = scaled.slice(0, n);
+  }
+  const producing = terrains.slice(0, Math.max(n, terrains.length)).filter(producesOnToken).length;
+  const tokens = bag?.tokens ? [...bag.tokens] : [];
+  if (tokens.length < producing) tokens.push(...tokenPool(producing - tokens.length));
+  return { terrains, tokens, require: [...(bag?.require ?? [])], requireTokens: [...(bag?.requireTokens ?? [])] };
+}

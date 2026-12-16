@@ -9,7 +9,7 @@
  */
 
 import { avatarFromSeed, isAvatarSpec, type AvatarSpec } from "@katan/avatars";
-import { botStep, generateBotName, isBotLevel, type BotLevel } from "@katan/bots";
+import { botStep, clockRestarts, generateBotName, isBotLevel, playTimeout, waitKey, type BotLevel } from "@katan/bots";
 import {
   applyActionWithEvents,
   createGame as engineCreateGame,
@@ -123,13 +123,16 @@ export async function refreshViews(tx: Tx, gameId: string, state: GameState, sea
     legal: state.phase.kind === "ended" ? [] : legalActions(state, seat.player_id),
   }));
   // One statement for every seat: each round trip to the database is felt on every action.
-  await tx`
-    insert into game_views (game_id, player_id, user_id, view, version, legal)
-    select ${gameId}, x.player_id, x.user_id, x.view, ${version}, x.legal
+  // `wait_since` (docs/rules.md §19) is copied from the game row so every client draws the same clock.
+  const written = await tx<{ player_id: string; wait_since: Date | null }[]>`
+    insert into game_views (game_id, player_id, user_id, view, version, legal, wait_since)
+    select ${gameId}, x.player_id, x.user_id, x.view, ${version}, x.legal, (select wait_since from games where id = ${gameId})
     from jsonb_to_recordset(${tx.json(rows as unknown as JSONValue)}) as x(player_id text, user_id uuid, view jsonb, legal jsonb)
     on conflict (game_id, player_id) do update
-      set view = excluded.view, user_id = excluded.user_id, version = excluded.version, legal = excluded.legal`;
-  return new Map(rows.map((r) => [r.player_id, { view: r.view, version, legal: r.legal }]));
+      set view = excluded.view, user_id = excluded.user_id, version = excluded.version, legal = excluded.legal, wait_since = excluded.wait_since
+    returning player_id, wait_since`;
+  const since = written[0]?.wait_since ?? null;
+  return new Map(rows.map((r) => [r.player_id, { view: r.view, version, legal: r.legal, wait_since: since ? new Date(since).toISOString() : null }]));
 }
 
 /** A player's redacted view as `game_views` holds it; apply-action hands the caller theirs directly. */
@@ -137,6 +140,8 @@ export interface ViewRow {
   view: ReturnType<typeof redact>;
   version: number;
   legal: Action[];
+  /** docs/rules.md §19: when the current wait began (ISO), or null. */
+  wait_since?: string | null;
 }
 
 export interface BotLoopResult {
@@ -193,20 +198,26 @@ export async function appendEvents(tx: Tx, gameId: string, events: readonly Game
 }
 
 /** Write the new state, its log and every seat's view; returns the new version and the views. */
-export async function persistWithViews(tx: Tx, game: GameRow, seats: SeatRow[], state: GameState, applied: Action[], events: readonly GameEvent[]): Promise<{ version: number; views: Map<PlayerId, ViewRow> }> {
+export async function persistWithViews(tx: Tx, game: GameRow, seats: SeatRow[], state: GameState, applied: Action[], events: readonly GameEvent[], forceClock = false): Promise<{ version: number; views: Map<PlayerId, ViewRow> }> {
   const version = game.version + applied.length;
   const status = state.phase.kind === "ended" ? "ended" : game.status;
   await appendActions(tx, game.id, game.version, applied);
   await appendEvents(tx, game.id, events);
+  // docs/rules.md §19.1: the clock restarts only when the wait changes (a new turn or another player).
+  const key = waitKey(state);
+  const before = (game as GameRow & { wait_key?: string | null }).wait_key ?? "";
+  const restart = forceClock || clockRestarts(before, applied, state);
   await tx`update games set state = ${tx.json(state as unknown as JSONValue)}, version = ${version},
-           status = ${status}, updated_at = now() where id = ${game.id}`;
+           status = ${status}, updated_at = now(),
+           wait_since = case when ${restart} or wait_since is null then now() else wait_since end, wait_key = ${key}
+           where id = ${game.id}`;
   await tx`update lobbies set status = ${status}, winner = ${state.winner}, updated_at = now() where game_id = ${game.id}`;
   const views = await refreshViews(tx, game.id, state, seats, version, events);
   return { version, views };
 }
 
-export async function persist(tx: Tx, game: GameRow, seats: SeatRow[], state: GameState, applied: Action[], events: readonly GameEvent[]): Promise<number> {
-  return (await persistWithViews(tx, game, seats, state, applied, events)).version;
+export async function persist(tx: Tx, game: GameRow, seats: SeatRow[], state: GameState, applied: Action[], events: readonly GameEvent[], forceClock = false): Promise<number> {
+  return (await persistWithViews(tx, game, seats, state, applied, events, forceClock)).version;
 }
 
 // ---------------------------------------------------------------------------
@@ -260,6 +271,43 @@ export async function applyActionForUser(sql: Db, input: ApplyInput): Promise<Ap
     const { version, views } = await persistWithViews(tx as Tx, game, seats, loop.state, applied, [...events, ...loop.events]);
     const view = views.get(seat.player_id);
     return { version, applied: applied.length, botCapHit: loop.hitCap, ...(view ? { view } : {}) };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// turn-timeout (docs/rules.md §19)
+
+export interface TimeoutInput {
+  gameId: string;
+  userId: string;
+  now?: Date;
+}
+
+/**
+ * docs/rules.md §19.2: any seated player may ask; the server checks the table
+ * has a timer, the waited-on seat is a human, and the clock has run out, then
+ * plays the timeout and lets any bots that follow play.
+ */
+export async function turnTimeout(sql: Db, input: TimeoutInput): Promise<{ version: number; applied: number }> {
+  const now = input.now ?? new Date();
+  return sql.begin(async (tx) => {
+    const game = (await lockGame(tx as Tx, input.gameId)) as GameRow & { wait_since?: Date | null; wait_key?: string | null };
+    const seats = await seatsOf(tx as Tx, game.id);
+    seatOfUser(seats, input.userId);
+    if (game.status !== "active") throw new ServiceError("GAME_NOT_ACTIVE", `game is ${game.status}`, 409);
+    const [lobby] = await tx<{ turn_seconds: number }[]>`select turn_seconds from lobbies where game_id = ${game.id}`;
+    const seconds = lobby?.turn_seconds ?? 0;
+    if (seconds <= 0) throw new ServiceError("BAD_REQUEST", "this table has no turn timer");
+    const actor = nextActor(game.state);
+    const seat = seats.find((s) => s.player_id === actor);
+    if (!seat || seat.kind !== "human") throw new ServiceError("NOT_YET", "the game is not waiting on a player", 409);
+    const since = game.wait_since ? new Date(game.wait_since).getTime() : null;
+    if (game.wait_key !== waitKey(game.state) || since === null || now.getTime() - since < seconds * 1000) throw new ServiceError("NOT_YET", "the clock has not run out", 409);
+    const timed = playTimeout(game.state, actor);
+    const loop = runBotLoop(timed.state, seats);
+    const applied = [...timed.actions, ...loop.actions];
+    const version = await persist(tx as Tx, game, seats, loop.state, applied, [...timed.events, ...loop.events], true);
+    return { version, applied: applied.length };
   });
 }
 

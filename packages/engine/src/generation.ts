@@ -6,12 +6,17 @@
  */
 
 import { TERRAIN_RESOURCE, producesOnToken, type Board, type HexTile, type Port, type PortKind, type Terrain } from "./board";
-import { discoverHexes, fishingGroundDefs, harborKind, landHexes, oasisHexes, poolHexes, resolvedLandHexes, riverEdges, type BoardDefinition, type EdgeDef, type HarborDef, type HexDef } from "./definition";
+import { discoverHexes, fishingGroundDefs, harborKind, landHexes, oasisHexes, poolHexes, resolvedLandHexes, riverEdges, type BoardDefinition, type DiscoveryBag, type EdgeDef, type HarborDef, type HexDef } from "./definition";
 import { RuleError } from "./errors";
 import { edgeMidpoint, edgeVerticesOf, geometryFor, hexId, parseEdgeId, type EdgeId, type Geometry, type HexId, type VertexId } from "./geometry";
-import { PIPS, harborCount, harborPool, terrainPool, tokenPool, trimPool } from "./pools";
+import { PIPS, fillDiscoveryBag as fillBag, harborCount, harborPool, terrainPool, tokenPool, trimPool, type ResolvedBag } from "./pools";
 import type { Rng } from "./rng";
 import { coastalEdges, hasErrors, landComponents, validateBoard, type ValidateOptions } from "./validation";
+
+/** What `resolveBoard` needs beyond validation: the scenario's starting islands (for `harborPlacement.islands: "start"`). */
+export interface ResolveOptions extends ValidateOptions {
+  readonly startIslands?: readonly number[];
+}
 
 export const MAX_TOKEN_ATTEMPTS = 10_000;
 export const BALANCED_ATTEMPTS = 400;
@@ -133,11 +138,40 @@ function resolveTokens(def: BoardDefinition, terrains: ReadonlyMap<HexId, Terrai
   return best;
 }
 
-/** Evenly spaced coastal edges that share no vertex, walking the coast by angle around the centre. */
-export function autoHarborEdges(def: BoardDefinition, count: number): EdgeId[] {
-  const coast = coastalEdges(def);
-  if (coast.length === 0) return [];
-  const land = landHexes(def);
+/**
+ * docs/rules.md §13.3: the islands harbours may be auto-placed on, or null for
+ * anywhere. `"start"` means the scenario's starting islands (anywhere when the
+ * game has none).
+ */
+export function harborIslands(def: BoardDefinition, startIslands?: readonly number[]): number[] | null {
+  const p = def.harborPlacement?.islands;
+  if (p === undefined) return null;
+  if (p === "start") return startIslands && startIslands.length > 0 ? [...startIslands] : null;
+  return [...p];
+}
+
+/** docs/rules.md §13.3: how many harbours the board's games draw (the designer's count, else scaled to the land). */
+export function harborTarget(def: BoardDefinition): number {
+  const count = def.harborPlacement?.count;
+  return count !== undefined ? Math.max(0, count) : harborCount(landHexes(def).length);
+}
+
+/**
+ * Evenly spaced coastal edges that share no vertex, walking the coast by angle
+ * around the centre. With `islands`, only coast of those islands is used
+ * (docs/rules.md §13.3).
+ */
+export function autoHarborEdges(def: BoardDefinition, count: number, islands: readonly number[] | null = null): EdgeId[] {
+  let coast = coastalEdges(def);
+  let land = landHexes(def);
+  if (islands !== null) {
+    const comps = landComponents(def);
+    const keep = new Set(islands.flatMap((i) => comps[i] ?? []));
+    const geo = geometryFor(land.map((h) => hexId(h.at)));
+    coast = coast.filter((e) => (geo.edgeHexes[e] ?? []).some((h) => keep.has(h)));
+    land = land.filter((h) => keep.has(hexId(h.at)));
+  }
+  if (coast.length === 0 || land.length === 0) return [];
   const cx = land.reduce((n, h) => n + h.at.q + h.at.r / 2, 0) / land.length;
   const cz = land.reduce((n, h) => n + h.at.r, 0) / land.length;
   const ordered = coast
@@ -173,13 +207,25 @@ export function autoHarborEdges(def: BoardDefinition, count: number): EdgeId[] {
   return out;
 }
 
-function resolveHarbors(def: BoardDefinition, rng: Rng): Port[] {
+function resolveHarbors(def: BoardDefinition, rng: Rng, options: ResolveOptions): Port[] {
   const land = landHexes(def).length;
   let edges: EdgeId[];
   let kinds: PortKind[];
   if (def.generation.harbors === "fixed") {
     edges = def.harbors.map((h) => h.edge);
     kinds = def.harbors.map(harborKind);
+  } else if (def.harborPlacement) {
+    // docs/rules.md §13.3: a chosen count (and islands). Placed spots are kept, or a random `count` of them chosen.
+    const count = harborTarget(def);
+    if (def.harbors.length > 0) {
+      const order = rng.shuffle(def.harbors.map((_, i) => i)).slice(0, Math.min(count, def.harbors.length)).sort((a, b) => a - b);
+      edges = order.map((i) => (def.harbors[i] as HarborDef).edge);
+    } else {
+      edges = autoHarborEdges(def, count, harborIslands(def, options.startIslands));
+    }
+    const pool = def.presets?.harborPool ? [...def.presets.harborPool] : def.harbors.length > 0 ? def.harbors.map(harborKind) : harborPool(edges.length);
+    while (pool.length < edges.length) pool.push("any");
+    kinds = rng.shuffle(pool).slice(0, edges.length);
   } else {
     edges = def.harbors.length > 0 ? def.harbors.map((h) => h.edge) : autoHarborEdges(def, harborCount(land));
     const pool = def.presets?.harborPool ? [...def.presets.harborPool] : def.harbors.length > 0 ? def.harbors.map(harborKind) : harborPool(edges.length);
@@ -189,27 +235,82 @@ function resolveHarbors(def: BoardDefinition, rng: Rng): Port[] {
   return edges.map((edge, i) => ({ edge, kind: kinds[i] as PortKind, vertices: edgeVerticesOf(edge) }));
 }
 
+/** docs/rules.md §17.4: island index → its pool tiles, in definition order. */
+function islandOfHexes(def: BoardDefinition): Map<HexId, number> {
+  const out = new Map<HexId, number>();
+  landComponents(def).forEach((comp, i) => {
+    for (const h of comp) out.set(h, i);
+  });
+  return out;
+}
+
+/** The islands that have a bag of their own (§17.4), ignoring repeats. */
+function islandBags(def: BoardDefinition): Map<number, DiscoveryBag> {
+  const out = new Map<number, DiscoveryBag>();
+  for (const b of def.discovery?.islands ?? []) if (!out.has(b.island)) out.set(b.island, b);
+  return out;
+}
+
 /**
- * docs/rules.md §17.1: the discovery pool for `def`. An explicit pool is used
- * as given (tokens topped up if short); a missing part scales to the number
- * of pool tiles like the main pools, without the wasteland the main pool
- * always carries.
+ * docs/rules.md §17.4: the pool tiles grouped by the bag they draw from —
+ * `null` for the shared bag, else the island's index.
  */
-export function discoveryPoolFor(def: BoardDefinition): { terrains: Terrain[]; tokens: number[] } {
-  const n = poolHexes(def).length;
-  let terrains: Terrain[];
-  if (def.discovery?.terrains) {
-    terrains = [...def.discovery.terrains];
-  } else {
-    const scaled = terrainPool(n + 1);
-    const desert = scaled.indexOf("wasteland");
-    if (desert >= 0) scaled.splice(desert, 1);
-    terrains = scaled.slice(0, n);
+export function poolGroups(def: BoardDefinition): Map<number | null, HexDef[]> {
+  const tiles = poolHexes(def);
+  const own = islandBags(def);
+  const islandOf = own.size > 0 ? islandOfHexes(def) : new Map<HexId, number>();
+  const out = new Map<number | null, HexDef[]>();
+  for (const h of tiles) {
+    const island = islandOf.get(hexId(h.at));
+    const key = island !== undefined && own.has(island) ? island : null;
+    const list = out.get(key) ?? [];
+    list.push(h);
+    out.set(key, list);
   }
-  const producing = terrains.slice(0, Math.max(n, terrains.length)).filter(producesOnToken).length;
-  const tokens = def.discovery?.tokens ? [...def.discovery.tokens] : [];
-  if (tokens.length < producing) tokens.push(...tokenPool(producing - tokens.length));
-  return { terrains, tokens };
+  return out;
+}
+
+/**
+ * docs/rules.md §17.1 / §17.4: the bag that `island`'s pool tiles draw from
+ * (the shared one when `island` is null or has no bag of its own). An explicit
+ * bag is used as given (tokens topped up if short); a missing part scales to
+ * the number of tiles drawing from it, like the main pools, without the
+ * wasteland the main pool always carries.
+ */
+export function discoveryPoolFor(def: BoardDefinition, island: number | null = null): ResolvedBag {
+  const own = island === null ? undefined : islandBags(def).get(island);
+  const key = own ? island : null;
+  const n = poolGroups(def).get(key)?.length ?? 0;
+  if (own) return fillBag(own, n);
+  return fillBag(def.discovery, n);
+}
+
+/** Take each of `want` out of `bag` (where present); returns [taken, rest]. */
+function takeOut<T>(bag: readonly T[], want: readonly T[]): [T[], T[]] {
+  const rest = bag.slice();
+  const taken: T[] = [];
+  for (const w of want) {
+    const i = rest.indexOf(w);
+    if (i < 0) continue;
+    rest.splice(i, 1);
+    taken.push(w);
+  }
+  return [taken, rest];
+}
+
+/** §17.4: draw `n` terrains with the required ones first, then deal tokens with the required ones first. */
+function drawBag(bag: ResolvedBag, tiles: readonly HexDef[], rng: Rng, out: Map<HexId, HexTile>): void {
+  const n = tiles.length;
+  const [must, rest] = takeOut(bag.terrains, bag.require.slice(0, n));
+  const drawn = rng.shuffle([...must, ...rng.shuffle(rest).slice(0, n - must.length)]);
+  const producing = drawn.filter(producesOnToken).length;
+  const [mustTokens, restTokens] = takeOut(bag.tokens, bag.requireTokens.slice(0, producing));
+  const tokens = rng.shuffle([...mustTokens, ...rng.shuffle(restTokens).slice(0, producing - mustTokens.length)]);
+  let t = 0;
+  tiles.forEach((h, i) => {
+    const terrain = drawn[i] ?? "meadow";
+    out.set(hexId(h.at), { terrain, token: producesOnToken(terrain) ? (tokens[t++] ?? null) : null });
+  });
 }
 
 /** Deal the shuffled pool onto the pool tiles (drawn after everything else, so boards without pool tiles resolve exactly as before). */
@@ -217,19 +318,27 @@ function resolvePool(def: BoardDefinition, rng: Rng): Map<HexId, HexTile> {
   const tiles = poolHexes(def);
   const out = new Map<HexId, HexTile>();
   if (tiles.length === 0) return out;
-  const pool = discoveryPoolFor(def);
-  const drawn = rng.shuffle(pool.terrains).slice(0, tiles.length);
-  const tokens = rng.shuffle(pool.tokens);
-  let t = 0;
-  tiles.forEach((h, i) => {
-    const terrain = drawn[i] ?? "meadow";
-    out.set(hexId(h.at), { terrain, token: producesOnToken(terrain) ? (tokens[t++] ?? null) : null });
-  });
+  const d = def.discovery;
+  const simple = !d?.require?.length && !d?.requireTokens?.length && !d?.islands?.length;
+  if (simple) {
+    // The original draw, kept step for step so existing boards resolve exactly as before.
+    const pool = discoveryPoolFor(def);
+    const drawn = rng.shuffle(pool.terrains).slice(0, tiles.length);
+    const tokens = rng.shuffle(pool.tokens);
+    let t = 0;
+    tiles.forEach((h, i) => {
+      const terrain = drawn[i] ?? "meadow";
+      out.set(hexId(h.at), { terrain, token: producesOnToken(terrain) ? (tokens[t++] ?? null) : null });
+    });
+    return out;
+  }
+  const groups = [...poolGroups(def).entries()].sort((a, b) => (a[0] ?? -1) - (b[0] ?? -1));
+  for (const [island, group] of groups) drawBag(discoveryPoolFor(def, island), group, rng, out);
   return out;
 }
 
 /** Resolve `def` with `rng`; throws `RuleError("INVALID_BOARD")` when validation reports errors. */
-export function resolveBoard(def: BoardDefinition, rng: Rng, options: ValidateOptions = {}): Board {
+export function resolveBoard(def: BoardDefinition, rng: Rng, options: ResolveOptions = {}): Board {
   const issues = validateBoard(def, options);
   if (hasErrors(issues)) {
     const first = issues.find((i) => i.severity === "error");
@@ -243,7 +352,7 @@ export function resolveBoard(def: BoardDefinition, rng: Rng, options: ValidateOp
     const terrain = terrains.get(id) as Terrain;
     hexes[id] = { terrain, token: !producesOnToken(terrain) ? null : (tokens.get(id) ?? null) };
   }
-  const ports = resolveHarbors(def, rng);
+  const ports = resolveHarbors(def, rng, options);
   for (const [id, tile] of resolvePool(def, rng)) hexes[id] = tile;
   const hidden = discoverHexes(def).map((h) => hexId(h.at));
   return {

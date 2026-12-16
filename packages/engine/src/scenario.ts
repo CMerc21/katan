@@ -32,9 +32,12 @@ export interface Scenario {
   readonly pirate?: boolean;
   /** VP per newly settled island (docs/rules.md §14.4); 0 or absent for none. */
   readonly islandBonus?: number;
-  /** `mainIslandOnly` restricts setup settlements to `mainIsland`. */
+  /** `mainIslandOnly` restricts setup settlements to the starting islands (docs/rules.md §14.6). */
   readonly setup?: ScenarioSetup;
+  /** The one starting island (older scenarios); `mainIslands` wins when both are set. */
   readonly mainIsland?: number;
+  /** Every starting island (§14.6): a setup settlement may touch any of them. */
+  readonly mainIslands?: readonly number[];
   /** Victory points to win (§11); default 10 (13 under Crown & Castle). */
   readonly victoryPoints: number;
   /** Free text shown in the lobby. */
@@ -51,7 +54,10 @@ export interface ScenarioRules {
   readonly pirate: boolean;
   readonly islandBonus: number;
   readonly setup: ScenarioSetup;
+  /** The first starting island (null when setup is not restricted). */
   readonly mainIsland: number | null;
+  /** Every starting island, present only when there are several (§14.6), so a one-island game's state is unchanged. */
+  readonly mainIslands?: readonly number[];
   readonly victoryPoints: number;
   readonly specialRules: readonly string[];
   /** Banner & Blade's mode; absent (not null) when the module is off, so other games' state is unchanged. */
@@ -72,9 +78,23 @@ export function variantFlags(s: Pick<Scenario, "variants">): VariantFlags {
   return out;
 }
 
+/** docs/rules.md §14.6: the scenario's starting islands (empty when setup is not restricted). */
+export function startIslandsOf(s: Pick<Scenario, "setup" | "mainIsland" | "mainIslands">): number[] {
+  if (s.setup !== "mainIslandOnly") return [];
+  const list = s.mainIslands && s.mainIslands.length > 0 ? s.mainIslands : [s.mainIsland ?? 0];
+  return [...new Set(list)].sort((a, b) => a - b);
+}
+
+/** The starting islands the engine keeps (§14.6); empty when setup is open. */
+export function rulesStartIslands(rules: Pick<ScenarioRules, "setup" | "mainIsland" | "mainIslands">): readonly number[] {
+  if (rules.setup !== "mainIslandOnly") return [];
+  return rules.mainIslands ?? (rules.mainIsland === null ? [] : [rules.mainIsland]);
+}
+
 export function scenarioRules(s: Scenario): ScenarioRules {
   const tides = s.modules.tides === true;
   const crown = s.modules.crown === true;
+  const start = startIslandsOf(s);
   return {
     id: s.id,
     name: s.name,
@@ -84,7 +104,8 @@ export function scenarioRules(s: Scenario): ScenarioRules {
     pirate: tides && s.pirate !== false,
     islandBonus: tides ? Math.max(0, Math.floor(s.islandBonus ?? 0)) : 0,
     setup: s.setup ?? "standard",
-    mainIsland: s.setup === "mainIslandOnly" ? (s.mainIsland ?? 0) : null,
+    mainIsland: start[0] ?? null,
+    ...(start.length > 1 ? { mainIslands: start } : {}),
     victoryPoints: s.victoryPoints,
     specialRules: [...(s.specialRules ?? [])],
     ...(crown && s.modules.banner !== undefined ? { banner: s.modules.banner } : {}),
@@ -116,6 +137,7 @@ export function isScenario(value: unknown): value is Scenario {
   if (s.islandBonus !== undefined && typeof s.islandBonus !== "number") return false;
   if (s.setup !== undefined && s.setup !== "standard" && s.setup !== "mainIslandOnly") return false;
   if (s.mainIsland !== undefined && !Number.isInteger(s.mainIsland)) return false;
+  if (s.mainIslands !== undefined && !(Array.isArray(s.mainIslands) && s.mainIslands.every((i) => Number.isInteger(i)))) return false;
   if (typeof s.victoryPoints !== "number" || !Number.isInteger(s.victoryPoints)) return false;
   if (s.specialRules !== undefined && (!Array.isArray(s.specialRules) || !s.specialRules.every((x) => typeof x === "string"))) return false;
   return true;
@@ -133,8 +155,8 @@ export function validateScenario(s: Scenario): ValidationIssue[] {
   if (s.setup === "mainIslandOnly") {
     if (!tides) error("SCENARIO_SETUP", "restricting setup to an island needs the Tides module");
     const n = islandCount(s.board);
-    const main = s.mainIsland ?? 0;
-    if (main < 0 || main >= n) error("SCENARIO_MAIN_ISLAND", `main island ${main} does not exist (the board has ${n})`);
+    for (const main of startIslandsOf(s)) if (main < 0 || main >= n) error("SCENARIO_MAIN_ISLAND", `main island ${main} does not exist (the board has ${n})`);
+    if (s.mainIslands !== undefined && s.mainIslands.length === 0) error("SCENARIO_MAIN_ISLAND", "pick at least one starting island");
   }
   if (!tides && s.board.hexes.some((h) => h.kind === "sea") && s.board.hexes.every((h) => h.kind !== "land")) error("SCENARIO_BOARD", "a scenario needs land");
   // docs/phase11.md: raiders and Crown & Castle both use knights; they never mix.

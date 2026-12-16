@@ -9,7 +9,7 @@
  */
 
 import { avatarFromSeed, type AvatarSpec } from "@katan/avatars";
-import { botStep, createBot, type BotLevel } from "@katan/bots";
+import { botStep, clockRestarts, createBot, playTimeout, waitKey, type BotLevel } from "@katan/bots";
 import {
   applyActionWithEvents,
   createGame,
@@ -23,7 +23,7 @@ import {
   type GameState,
   type PlayerId,
 } from "@katan/engine";
-import type { DriverError, GameDriver, RedactedState, Result, SeatInfo } from "./types";
+import type { DriverError, GameDriver, RedactedState, Result, SeatInfo, TurnClock } from "./types";
 
 /** Who must act next (docs/phase3.md §2); the rule lives in the engine. */
 export const actingPlayer = nextActor;
@@ -33,6 +33,8 @@ export interface HotseatOptions extends CreateGameOptions {
   readonly bots?: Readonly<Record<PlayerId, BotLevel>>;
   /** Player id → portrait; missing seats get one from the seed (docs/phase7.md §4). */
   readonly avatars?: Readonly<Record<PlayerId, AvatarSpec>>;
+  /** docs/rules.md §19: seconds per wait; 0 or absent is no timer. */
+  readonly turnSeconds?: number;
 }
 
 const BOT_CAP = 200;
@@ -46,17 +48,59 @@ export class HotseatDriver implements GameDriver {
   private readonly listeners = new Set<(view: RedactedState) => void>();
   /** Events since the previous emitted view (docs/phase7.md §1.2). */
   private pending: GameEvent[] = [];
+  /** docs/rules.md §19: the turn clock. */
+  private readonly turnSeconds: number;
+  private clockKey = "";
+  private clockSince = 0;
+  private clockTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(initial: GameState, bots: Readonly<Record<PlayerId, BotLevel>> = {}, avatars: Readonly<Record<PlayerId, AvatarSpec>> = {}) {
+  constructor(initial: GameState, bots: Readonly<Record<PlayerId, BotLevel>> = {}, avatars: Readonly<Record<PlayerId, AvatarSpec>> = {}, turnSeconds = 0) {
+    this.turnSeconds = Math.max(0, Math.floor(turnSeconds));
     this.bots = new Map(Object.entries(bots));
     this.avatars = new Map(Object.entries(avatars));
     for (const p of initial.players) if (!this.avatars.has(p.id)) this.avatars.set(p.id, avatarFromSeed(`${initial.seed}:${p.id}`));
     this.state = this.playBots(initial);
     this.acting = nextActor(this.state);
+    this.syncClock();
   }
 
   static create(options: HotseatOptions): HotseatDriver {
-    return new HotseatDriver(createGame(options), options.bots ?? {}, options.avatars ?? {});
+    return new HotseatDriver(createGame(options), options.bots ?? {}, options.avatars ?? {}, options.turnSeconds ?? 0);
+  }
+
+  turnClock(): TurnClock | null {
+    if (this.turnSeconds <= 0 || this.state.phase.kind === "ended" || this.bots.has(this.acting)) return null;
+    return { seconds: this.turnSeconds, since: this.clockSince, playerId: this.acting };
+  }
+
+  /** Restart the clock when the wait changes (a new turn or another player), and arm the timeout. */
+  private syncClock(restart = false): void {
+    if (this.turnSeconds <= 0) return;
+    const key = waitKey(this.state);
+    if (!restart && key === this.clockKey) return;
+    this.clockKey = key;
+    this.clockSince = Date.now();
+    if (this.clockTimer) clearTimeout(this.clockTimer);
+    this.clockTimer = null;
+    if (this.state.phase.kind === "ended" || this.bots.has(this.acting)) return;
+    this.clockTimer = setTimeout(() => this.timeout(key), this.turnSeconds * 1000);
+  }
+
+  /** docs/rules.md §19.2: play the least we can for the player who ran out of time. */
+  private timeout(key: string): void {
+    this.clockTimer = null;
+    if (key !== waitKey(this.state) || this.state.phase.kind === "ended") return;
+    const r = playTimeout(this.state, this.acting);
+    this.pending.push(...r.events);
+    this.state = this.playBots(r.state);
+    this.acting = nextActor(this.state);
+    this.syncClock(true);
+    this.emit();
+  }
+
+  close(): void {
+    if (this.clockTimer) clearTimeout(this.clockTimer);
+    this.clockTimer = null;
   }
 
   /** Seat metadata for the panels: who is a bot, and every portrait. Fires once; seats never change in hotseat. */
@@ -99,6 +143,7 @@ export class HotseatDriver implements GameDriver {
     }
     this.state = this.playBots(this.state);
     this.acting = nextActor(this.state);
+    this.syncClock(clockRestarts(this.clockKey, [action, ...this.botActions], this.state));
     this.emit();
     return { ok: true, value: undefined };
   }
@@ -115,6 +160,8 @@ export class HotseatDriver implements GameDriver {
 
   acknowledgeHandoff(): void {
     this.acknowledged = this.acting;
+    // The clock starts once the player has the device (docs/rules.md §19.1).
+    this.syncClock(true);
     this.emit();
   }
 
@@ -128,13 +175,19 @@ export class HotseatDriver implements GameDriver {
     return this.state;
   }
 
+  /** Actions bots played in the last `playBots` (for the turn clock). */
+  private botActions: Action[] = [];
+
   private playBots(state: GameState): GameState {
     let steps = 0;
+    this.botActions = [];
     while (state.phase.kind !== "ended" && steps < BOT_CAP) {
       const actor = nextActor(state);
       const level = this.bots.get(actor);
       if (!level) break;
-      const applied = applyActionWithEvents(state, botStep(state, actor, createBot(level)));
+      const action = botStep(state, actor, createBot(level));
+      const applied = applyActionWithEvents(state, action);
+      this.botActions.push(action);
       state = applied.state;
       this.pending.push(...applied.events);
       steps++;
