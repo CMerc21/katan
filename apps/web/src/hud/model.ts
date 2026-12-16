@@ -4,10 +4,10 @@
  * history. No React here so the unit tests can drive them directly.
  */
 
-import { COSTS, KNIGHTS_PER_LEVEL, MAX_PALISADES, MAX_WALLS, RESOURCES, isHiddenCount, isHiddenProgress, type Action, type EventDie, type Hand, type Resource } from "@katan/engine";
+import { COSTS, KNIGHTS_PER_LEVEL, MAX_LEVEL, MAX_PALISADES, MAX_WALLS, RESOURCES, TRACKS, TRACK_COMMODITY, isHiddenCount, isHiddenProgress, type Action, type Commodity, type EventDie, type Hand, type Resource, type Track } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
 import type { TargetMode } from "@/board3d/Interaction";
-import { COST_TEXT, KNIGHT_COST_TEXT, WALL_COST_TEXT, currentPlayerId, setupPiece } from "@/game/labels";
+import { COMMODITY_LABEL, COST_TEXT, KNIGHT_COST_TEXT, WALL_COST_TEXT, currentPlayerId, setupPiece } from "@/game/labels";
 import type { IconName } from "./icons";
 
 export type RedactedPlayer = RedactedState["players"][number];
@@ -249,6 +249,53 @@ export type TrayCard = Resource | "cloth" | "coin" | "paper";
 export const TRAY_CARDS: readonly TrayCard[] = ["wood", "clay", "wool", "grain", "ore", "cloth", "coin", "paper"];
 
 // ---------------------------------------------------------------------------
+// The improvement flip book in the HUD (docs/phase17.md §7)
+
+export interface ImprovementPage {
+  readonly track: Track;
+  readonly level: number;
+  /** What the next level costs in the track's commodity (one less with a crane). */
+  readonly cost: number;
+  readonly commodity: Commodity;
+  readonly held: number;
+  /** The engine lists the improvement as legal: one click builds it. */
+  readonly ready: boolean;
+  readonly complete: boolean;
+  /** Who holds the track's metropolis, from the viewer's side. */
+  readonly metropolis: "mine" | "theirs" | null;
+  /** Why it cannot be built now; null when it can. */
+  readonly reason: string | null;
+}
+
+/** One page per track for `me`, or none outside Crown & Castle. */
+export function improvementPages(view: RedactedState, me: string, legal: readonly Action[]): ImprovementPage[] {
+  const c = view.crown;
+  const cp = c?.players[me];
+  const player = view.players.find((p) => p.id === me);
+  if (!view.scenario?.crown || !c || !cp || !player) return [];
+  return TRACKS.map((track) => {
+    const level = cp.tracks[track];
+    const commodity = TRACK_COMMODITY[track];
+    const complete = level >= MAX_LEVEL;
+    const next = level + 1;
+    const cost = cp.crane ? Math.max(1, next - 1) : next;
+    const held = cp.commodities[commodity];
+    const ready = legal.some((a) => a.type === "BUILD_IMPROVEMENT" && a.track === track);
+    const holder = c.metropolis[track];
+    const reason = ready
+      ? null
+      : complete
+        ? "This track is complete"
+        : view.phase.kind !== "action" || currentPlayerId(view) !== me
+          ? "Only on your turn, after rolling"
+          : player.cities.length === 0
+            ? "You need a city first"
+            : `Needs ${cost} ${COMMODITY_LABEL[commodity].toLowerCase()}`;
+    return { track, level, cost, commodity, held, ready, complete, metropolis: holder === null ? null : holder === me ? "mine" : "theirs", reason };
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Status line
 
 /** docs/phase5.md §3: always say who the game is waiting for, and for what. */
@@ -281,9 +328,4 @@ export function waitingText(view: RedactedState, me: string, waitingOn: string |
     default:
       return null;
   }
-}
-
-/** End turn is the only thing left: no build, buy, play, trade or move is legal (docs/phase12.md §5). */
-export function onlyEndTurnLeft(legal: readonly Action[]): boolean {
-  return legal.some((a) => a.type === "END_TURN") && legal.every((a) => a.type === "END_TURN" || a.type === "CANCEL_TRADE" || a.type === "REJECT_TRADE");
 }

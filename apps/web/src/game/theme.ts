@@ -51,14 +51,20 @@ export const RESOURCE_COLOR: Record<Resource, string> = {
   ore: TERRAIN_FILL.mountain,
 };
 
-/** Heraldic tinctures: gules, azure, or, argent (and vert, tenné for 5–6 players). */
+/**
+ * Seat colours. None of them is the colour of a hex (docs/phase17.md §7): a
+ * yellow town vanished on the fields, a white one on the mountains and a green
+ * one in the woods. The ids are still the engine's (and the database's check
+ * constraint); only what is drawn changed: `orange` was a wheat gold and is
+ * now a true orange, `white` is purple, `green` is black and `brown` is rose.
+ */
 export const PLAYER_FILL: Record<PlayerColor, string> = {
-  red: "#a12a1e",
-  blue: "#2a4d8f",
-  orange: "#d9a21b",
-  white: "#e8e4d8",
-  green: "#2f6b3a",
-  brown: "#7a4a1f",
+  red: "#b3261a",
+  blue: "#2456b0",
+  orange: "#f27a12",
+  white: "#7d3c98",
+  green: "#2a2730",
+  brown: "#d94f8c",
 };
 
 /** Text colour that reads on each player colour. */
@@ -66,9 +72,19 @@ export const PLAYER_TEXT: Record<PlayerColor, string> = {
   red: "#ffffff",
   blue: "#ffffff",
   orange: INK,
-  white: INK,
+  white: "#ffffff",
   green: "#ffffff",
-  brown: "#ffffff",
+  brown: INK,
+};
+
+/** The name a seat's colour is called by, where the interface has to say it. */
+export const PLAYER_COLOR_NAME: Record<PlayerColor, string> = {
+  red: "Red",
+  blue: "Blue",
+  orange: "Orange",
+  white: "Purple",
+  green: "Black",
+  brown: "Rose",
 };
 
 export const HOT_TOKEN = "#c8412b";

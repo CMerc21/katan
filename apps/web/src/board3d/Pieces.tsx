@@ -48,6 +48,32 @@ export function BaseRing({ color, radius = 0.11, ghost = false, shadows = true, 
   );
 }
 
+/**
+ * The ground a town stands on (docs/phase17.md §1): a low disc in the owner's
+ * colour with a pale rim, wider than the piece, so whose corner it is reads
+ * from across the board whatever the model's own colours and whatever
+ * terrain is behind it. A touch of its own light keeps it from going dark in
+ * a mountain's shadow.
+ */
+export const SETTLEMENT_PLINTH = 0.3;
+export const CITY_PLINTH = 0.37;
+export const WALLED_PLINTH = 0.45;
+
+export function Plinth({ color, radius, ghost = false, shadows = true }: { color: string; radius: number; ghost?: boolean; shadows?: boolean }) {
+  return (
+    <group name="plinth">
+      <mesh position={[0, 0.012, 0]} receiveShadow={shadows}>
+        <cylinderGeometry args={[radius, radius + 0.012, 0.024, 28]} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.3} roughness={0.7} transparent={ghost} opacity={ghost ? 0.4 : 1} depthWrite={!ghost} />
+      </mesh>
+      <mesh position={[0, 0.0255, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[radius - 0.035, radius - 0.012, 28]} />
+        <meshBasicMaterial color={P.PLINTH_RIM} transparent opacity={ghost ? 0.3 : 0.85} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
 const FLAG_SHAPE = (() => {
   const s = new THREE.Shape();
   s.moveTo(0, 0);
@@ -112,6 +138,7 @@ export function SettlementFigure({ vertex, color, fresh = false, seq = null, gho
   const model = usePiece("settlement", { color: colorOf(color), neutral: P.WALL_PLASTER, ghost, castShadow: cast, receiveShadow: shadows });
   return (
     <group ref={group} position={[p.x, SLAB_HEIGHT, p.z]} name={`settlement:${vertex}`}>
+      <Plinth color={colorOf(color)} radius={SETTLEMENT_PLINTH} ghost={ghost} shadows={shadows} />
       {model ? (
         <primitive object={model} />
       ) : (
@@ -187,6 +214,7 @@ export function CityFigure({ vertex, color, fresh = false, seq = null, ghost = f
   const model = usePiece("city", cityPieceOptions(color, ghost, cast, shadows));
   return (
     <group ref={group} position={[p.x, SLAB_HEIGHT, p.z]} name={`city:${vertex}`}>
+      <Plinth color={colorOf(color)} radius={CITY_PLINTH} ghost={ghost} shadows={shadows} />
       {model ? (
         <primitive object={model} />
       ) : (

@@ -16,9 +16,10 @@ import { usePropModel } from "./propModels";
 import { DETAIL_GAIN } from "./loadPiece";
 import type { HexId } from "@katan/engine";
 import { box, cone, cyl, dodeca, facetedCone, halfSphere, ico, merge, octa, part, prism, sphere, torus } from "./geo";
-import { SEA_HEIGHT, SLAB_HEIGHT, hexWorld } from "./layout3d";
+import { AIRBORNE_LAYER, SEA_HEIGHT, SLAB_HEIGHT, hexWorld } from "./layout3d";
 import * as P from "./palette";
-import { INSTANCED_KINDS, PROP_SCALE, propsForHex, type PropInstance, type PropKind, type PropTerrain } from "./props";
+import { clearAround, type Clearing, type Placed } from "./clearings";
+import { INSTANCED_KINDS, PROP_SCALE, propsForHex, type PropKind, type PropTerrain } from "./props";
 import { reliefField } from "./slab";
 
 /** Build the merged geometry for one prop kind. Base sits at y = 0. */
@@ -181,12 +182,6 @@ export function buildPropGeometry(kind: PropKind): THREE.BufferGeometry {
 const SWAYING: ReadonlySet<PropKind> = new Set(["wheat"]);
 const BOBBING: ReadonlySet<PropKind> = new Set(["sheep"]);
 
-interface Placed extends PropInstance {
-  readonly hex: HexId;
-  readonly wx: number;
-  readonly wy: number;
-  readonly wz: number;
-}
 
 export interface PropHex {
   readonly id: HexId;
@@ -423,11 +418,11 @@ function Gull({ x, y, z, seed, idle }: { x: number; y: number; z: number; seed: 
   });
   return (
     <group ref={group} name="gull">
-      <mesh ref={left} position={[0, 0, 0]}>
+      <mesh ref={left} position={[0, 0, 0]} layers={AIRBORNE_LAYER}>
         <boxGeometry args={[0.06, 0.004, 0.012]} />
         <meshStandardMaterial color={P.WOOL} />
       </mesh>
-      <mesh ref={right} position={[0, 0, 0]}>
+      <mesh ref={right} position={[0, 0, 0]} layers={AIRBORNE_LAYER}>
         <boxGeometry args={[0.06, 0.004, 0.012]} />
         <meshStandardMaterial color={P.WOOL} />
       </mesh>
@@ -492,8 +487,12 @@ function PropGlow({ kind, items }: { kind: PropKind; items: Placed[] }) {
   return <instancedMesh ref={ref} args={[geometry, material, Math.max(1, items.length)]} frustumCulled={false} />;
 }
 
-export function Props({ hexes, density, idle, shadows }: { hexes: readonly PropHex[]; density: number; idle: boolean; shadows: boolean }) {
-  const groups = useMemo(() => layoutProps(hexes, density), [hexes, density]);
+const NO_CLEARINGS: readonly Clearing[] = [];
+
+/** `clear` (docs/phase17.md §1): the spots the pieces stand on, where no scenery is drawn. */
+export function Props({ hexes, density, idle, shadows, clear = NO_CLEARINGS }: { hexes: readonly PropHex[]; density: number; idle: boolean; shadows: boolean; clear?: readonly Clearing[] }) {
+  const laidOut = useMemo(() => layoutProps(hexes, density), [hexes, density]);
+  const groups = useMemo(() => clearAround(laidOut, clear), [laidOut, clear]);
   const windmills = groups.get("windmill") ?? [];
   const kilns = groups.get("kiln") ?? [];
   const gulls = groups.get("gull") ?? [];

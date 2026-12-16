@@ -6,9 +6,10 @@
  * way the fleet's tiles attach to a real board, seven markers from the open
  * sea at the far end to a stone landing on the hex against the board, a
  * barbarian longship (docs/props.md §5) that eases (600 ms) one marker per
- * fleet step, and a pill group anchored in screen space above the far end:
- * the fleet's step, active knights and barbarian strength. The DOM pills
- * carry the `fleet-track` attributes the specs read.
+ * fleet step, and one threat card anchored in screen space above the far
+ * end: the fleet's seven steps as pips, the barbarians' strength against the
+ * active knights, and whether the realm would hold. The card carries the
+ * `fleet-track` attributes the specs read.
  */
 
 import { Html } from "@react-three/drei";
@@ -39,7 +40,7 @@ const TILE_INSET = 0.985;
  */
 /** Room the pill block needs; the longest is "Active knights NN (+NN inactive)". */
 const PILL_WIDTH = 236;
-const PILL_HEIGHT = 112;
+const PILL_HEIGHT = 124;
 /** Clear of the left rail (80) and the top band (`--hud-top` + `--hud-margin`). */
 const GUTTER_LEFT = 96;
 const GUTTER_TOP = 124;
@@ -116,9 +117,14 @@ function Landing({ x, z, shadows }: { x: number; z: number; shadows: boolean }) 
   );
 }
 
-/** On open water the track's hexes are a pale shoal standing a little proud of the sea, or they would vanish into it. */
-const SHOAL_TOP = "#8FD6D2";
-const SHOAL_SIDE = "#D9C894";
+/**
+ * On open water the track's hexes are a lane of dark, deep water standing a
+ * hair proud of the sea: the pale shoal they used to be read as swimming-pool
+ * tiles laid on the bay (docs/phase17.md §7). The markers are bone on it and
+ * turn gold as the fleet passes.
+ */
+const SHOAL_TOP = "#123a5c";
+const SHOAL_SIDE = "#0d2c47";
 const SHOAL_LIFT = 0.03;
 
 export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }: { view: RedactedState; bounds: Bounds; shadows?: boolean; /** The board stands on open water (docs/phase15.md §5). */ outdoor?: boolean }) {
@@ -162,32 +168,48 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
         );
       })}
       <FleetShip from={from} to={to} key_={c.fleet} />
-      {/* The pills hang below the chain's far hex, off the table to the left of the board, where nothing else is drawn. */}
-      {/* Outdoors the camera sits lower and that spot falls across the chain, so there they stand to its left. */}
-      <Html position={outdoor ? [layout.start.x - 3.4, 0.2, layout.start.z + 0.5] : [layout.start.x - 0.4, 0.2, layout.start.z + 1.25]} zIndexRange={[5, 0]} calculatePosition={pillPosition} style={{ pointerEvents: "none" }}>
+      {/* The threat card stands on the open water left of the landing, below the chain: with the land framed (docs/phase17.md §1)
+          the chain's far end is at the frame's corner, and a card anchored there lay across the tiles and the ship.
+          The clamp in `pillPosition` holds it against the left gutter. */}
+      <Html position={[layout.end.x - 6, 0.2, layout.end.z + 0.1]} zIndexRange={[5, 0]} calculatePosition={pillPosition} style={{ pointerEvents: "none" }}>
         <div
-          className="flex w-max flex-col items-start gap-1"
+          className="hud-threat"
           role="group"
           aria-label={`Barbarian fleet at step ${c.fleet} of ${FLEET_STEPS}; ${c.attacks} attacks so far`}
           title={`${HUD_COPY.table.barbarians} Strength ${strength} (cities) against defence ${defence} (active knights).${asleep > 0 ? ` ${asleep} more in inactive knights will not count unless they are activated.` : ""} A defence equal to the strength holds.`}
           data-testid="fleet-track"
           data-position={c.fleet}
           data-attacks={c.attacks}
+          data-holds={holds ? "true" : "false"}
         >
-          <span className="hud-scene-pill">
-            <Icon name="sail" size={12} /> Barbarian fleet <b>{c.fleet}</b>/{FLEET_STEPS}
-          </span>
-          <span className="hud-scene-pill">
-            <Icon name="knight" size={12} /> Active knights <b>{defence}</b>
-            {asleep > 0 && <span data-testid="fleet-asleep"> (+{asleep} inactive)</span>}
-          </span>
-          <span className="hud-scene-pill">
-            <Icon name="sail" size={12} /> Barbarian strength <b>{strength}</b>
-          </span>
-          {strength > 0 && (
-            <span className="hud-scene-pill" data-testid="fleet-verdict" data-holds={holds ? "true" : "false"} style={holds ? undefined : { color: "#ffb4a2" }}>
-              {holds ? "The realm would hold" : `${strength - defence} more needed to hold`}
+          <div className="hud-threat-head">
+            <Icon name="sail" size={14} />
+            <span>Barbarians</span>
+            <span className="hud-threat-steps" aria-hidden>
+              {Array.from({ length: FLEET_STEPS }, (_, i) => (
+                <i key={i} data-on={i < c.fleet ? "true" : undefined} data-last={i === FLEET_STEPS - 1 ? "true" : undefined} />
+              ))}
             </span>
+            <span className="hud-threat-count">
+              <b>{c.fleet}</b>/{FLEET_STEPS}
+            </span>
+          </div>
+          <div className="hud-threat-odds">
+            <span className="hud-threat-side" data-side="fleet" title="Barbarian strength: one for every city on the board">
+              <Icon name="sail" size={16} />
+              <b>{strength}</b>
+            </span>
+            <span className="hud-threat-vs">vs</span>
+            <span className="hud-threat-side" data-side="knights" title="Active knights, by level">
+              <Icon name="knight" size={16} />
+              <b>{defence}</b>
+            </span>
+            {asleep > 0 && <span className="hud-threat-asleep" data-testid="fleet-asleep">(+{asleep} inactive)</span>}
+          </div>
+          {strength > 0 && (
+            <div className="hud-threat-verdict" data-testid="fleet-verdict" data-holds={holds ? "true" : "false"}>
+              {holds ? "The realm would hold" : `${strength - defence} more needed to hold`}
+            </div>
           )}
           {c.fleet > 0 && <span className="sr-only" data-testid="fleet-ship">the fleet is at sea</span>}
           <span className="sr-only" data-testid="fleet-odds">
@@ -197,9 +219,9 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
             {c.attacks} attack{c.attacks === 1 ? "" : "s"}
           </span>
           {c.lastEvent && (
-            <span className="hud-scene-pill" data-testid="last-event-die" title={`Event die: ${EVENT_DIE_LABEL[c.lastEvent]}`}>
-              {EVENT_DIE_LABEL[c.lastEvent]}
-            </span>
+            <div className="hud-threat-event" data-testid="last-event-die" title={`Event die: ${EVENT_DIE_LABEL[c.lastEvent]}`}>
+              Event die: {EVENT_DIE_LABEL[c.lastEvent]}
+            </div>
           )}
         </div>
       </Html>

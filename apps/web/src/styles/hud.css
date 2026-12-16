@@ -699,6 +699,8 @@
   /* `.hud-round-label` hangs 15px below its button; without this the labels
      sit on the viewport edge and read as clipped. */
   padding-bottom: 18px;
+  /* As tall as the Roll button, so what stands above the row (the flip book) does not jump when Roll gives way to End turn. */
+  min-height: 126px;
 }
 .hud-round {
   position: relative;
@@ -720,6 +722,61 @@
 .hud-round[data-size="small"] {
   width: 46px;
   height: 46px;
+}
+/* The Roll button (docs/phase17.md §7): the start of every turn, so it is the
+   largest thing in the corner and looks like what it does. */
+.hud-round[data-size="hero"] {
+  width: 104px;
+  height: 104px;
+  border-width: 4px;
+  background: radial-gradient(circle at 35% 28%, #f3cf6f 0%, #d9a437 46%, #a8771d 100%);
+  border-color: #fff1c4;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.55),
+    inset 0 -6px 12px rgba(90, 54, 6, 0.45),
+    inset 0 3px 6px rgba(255, 246, 214, 0.6);
+}
+.hud-round[data-size="hero"][data-enabled="true"] {
+  border-color: #fff1c4;
+}
+.hud-round[data-size="hero"][data-enabled="true"]:hover {
+  transform: translateY(-3px) scale(1.04);
+}
+.hud-round[data-size="hero"][data-enabled="true"]:hover .hud-roll-dice {
+  transform: rotate(-8deg) scale(1.06);
+}
+.hud-round[data-size="hero"] .hud-round-label {
+  bottom: -19px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--hud-text);
+}
+.hud-round .hud-roll-dice {
+  width: 78%;
+  height: 78%;
+  fill: none;
+  transition: transform 160ms;
+}
+.hud-round[data-size="hero"][data-pulse="true"] {
+  animation: hud-pulse-hero 1.4s ease-in-out infinite;
+}
+@keyframes hud-pulse-hero {
+  0%,
+  100% {
+    box-shadow:
+      0 10px 24px rgba(0, 0, 0, 0.55),
+      inset 0 -6px 12px rgba(90, 54, 6, 0.45),
+      inset 0 3px 6px rgba(255, 246, 214, 0.6),
+      0 0 0 0 rgba(243, 207, 111, 0.75);
+  }
+  50% {
+    box-shadow:
+      0 10px 24px rgba(0, 0, 0, 0.55),
+      inset 0 -6px 12px rgba(90, 54, 6, 0.45),
+      inset 0 3px 6px rgba(255, 246, 214, 0.6),
+      0 0 0 16px rgba(243, 207, 111, 0);
+  }
 }
 .hud-round svg {
   width: 44%;
@@ -1282,9 +1339,60 @@
   display: flex;
   flex-direction: column-reverse;
   gap: 1px;
-  width: 7px;
-  height: 19px;
+  width: 8px;
+  height: 21px;
   border-radius: 2px;
+}
+/*
+ * With four seats or fewer the tracks leave the ribbon and stand as a block of
+ * their own down the banner's right side, three times the size: where each
+ * player's city stands is the race in Crown & Castle, and it was a 19 px
+ * smudge (docs/phase17.md §7).
+ */
+.hud-banner[data-tracks="wide"] {
+  grid-template-columns: 60px minmax(0, 1fr) auto;
+  flex-basis: 286px;
+  min-width: 286px;
+  max-width: 352px;
+}
+.hud-banner[data-tracks="wide"] .hud-tracks {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+  margin: 0 8px 8px 0;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(212, 173, 74, 0.3);
+}
+.hud-banner[data-tracks="wide"] .hud-tracks > span {
+  width: 13px;
+  height: 52px;
+  gap: 2px;
+  border-radius: 3px;
+}
+.hud-banner[data-tracks="wide"] .hud-tracks > span > i {
+  height: auto;
+  flex: 1 1 0;
+  border-radius: 2px;
+}
+.hud-banner[data-tracks="wide"] .hud-tracks > span[data-metropolis="true"] {
+  box-shadow: 0 0 0 2px var(--hud-accent);
+}
+.hud-banner[data-tracks="wide"] .hud-tracks > span[data-metropolis="true"]::after {
+  content: "♛";
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 1;
+  color: #ffe08a;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+}
+.hud-banners[data-compact="true"] .hud-banner[data-tracks="wide"] .hud-tracks {
+  display: none;
 }
 .hud-tracks > span[data-metropolis="true"] {
   box-shadow: 0 0 0 1.5px var(--hud-accent);
@@ -1346,6 +1454,297 @@
   font-size: 14px;
 }
 
+/* --- The improvement flip book above the action buttons (docs/phase17.md §7) --- */
+
+.hud-actions-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+}
+.hud-book {
+  position: relative;
+  pointer-events: auto;
+  padding: 13px 8px 8px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(74, 47, 28, 0.96), rgba(38, 24, 14, 0.97));
+  border: 1px solid rgba(212, 173, 74, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 190, 0.14),
+    0 8px 20px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 200ms;
+}
+.hud-book[data-ready="true"] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 190, 0.14),
+    0 0 0 2px rgba(243, 207, 111, 0.55),
+    0 0 22px rgba(243, 207, 111, 0.4),
+    0 8px 20px rgba(0, 0, 0, 0.5);
+}
+/* The ring binding along the top edge. */
+.hud-book-rings {
+  position: absolute;
+  top: -6px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.hud-book-rings i {
+  width: 7px;
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #8d8f96, #e8e9ee 45%, #6f7178);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.hud-book-title {
+  display: block;
+  width: 100%;
+  padding: 0 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--hud-text);
+  font-family: var(--hud-font);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.hud-book-title:hover {
+  color: #fff1c4;
+}
+.hud-book-pages {
+  display: flex;
+  gap: 6px;
+}
+.hud-book-page {
+  position: relative;
+  width: 88px;
+  padding: 0 0 6px;
+  border: 1px solid rgba(60, 40, 20, 0.6);
+  border-radius: 6px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #f3e8cf, #e2d3b0);
+  color: #2a1c0c;
+  font-family: var(--hud-font);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition:
+    transform 140ms,
+    box-shadow 200ms,
+    filter 200ms;
+}
+.hud-book-page[data-ready="false"] {
+  filter: saturate(0.75) brightness(0.86);
+}
+.hud-book-page:hover {
+  filter: none;
+  transform: translateY(-2px);
+}
+.hud-book-page[data-ready="true"] {
+  box-shadow:
+    0 0 0 2px #f3cf6f,
+    0 0 14px rgba(243, 207, 111, 0.75);
+  animation: hud-book-ready 1.5s ease-in-out infinite;
+}
+@keyframes hud-book-ready {
+  50% {
+    box-shadow:
+      0 0 0 2px #fff1c4,
+      0 0 22px rgba(255, 233, 160, 0.95);
+  }
+}
+.hud-book-name {
+  width: 100%;
+  padding: 4px 0 3px;
+  background: var(--track);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+}
+.hud-book-crown {
+  margin-left: 4px;
+  color: #ffe08a;
+}
+.hud-book-pips {
+  display: flex;
+  gap: 3px;
+}
+.hud-book-pips i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: rgba(42, 28, 12, 0.12);
+  border: 1px solid rgba(42, 28, 12, 0.35);
+}
+.hud-book-pips i[data-unlock="true"] {
+  border-color: #b8860b;
+  border-width: 2px;
+}
+.hud-book-pips i[data-on="true"] {
+  background: var(--track);
+  border-color: rgba(0, 0, 0, 0.45);
+}
+.hud-book-pips i[data-next="true"] {
+  background: repeating-linear-gradient(135deg, #f3cf6f 0 3px, #fff6d6 3px 6px);
+  border-color: #b8860b;
+}
+.hud-book-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  font-size: 13px;
+  line-height: 1;
+}
+.hud-book-cost b {
+  font-size: 17px;
+}
+.hud-book-cost[data-short="true"] b {
+  color: #9b2226;
+}
+.hud-book-go {
+  min-height: 18px;
+  padding: 2px 8px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(42, 28, 12, 0.6);
+}
+.hud-book-page[data-ready="true"] .hud-book-go {
+  background: linear-gradient(180deg, #d9a437, #a8771d);
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
+}
+@media (max-width: 1279px), (max-height: 719px) {
+  .hud-book-page {
+    width: 64px;
+  }
+  .hud-book-pips i {
+    width: 8px;
+    height: 8px;
+  }
+  .hud-book-go {
+    display: none;
+  }
+}
+
+/* The barbarians' threat card beside their track (docs/phase17.md §7). */
+.hud-threat {
+  width: max-content;
+  min-width: 210px;
+  padding: 8px 12px 9px;
+  font-family: var(--hud-font);
+  color: var(--hud-text);
+  background: var(--hud-panel);
+  border: 1px solid var(--hud-border);
+  border-left: 3px solid #b3261a;
+  border-radius: 8px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+.hud-threat[data-holds="true"] {
+  border-left-color: #5fa35a;
+}
+.hud-threat-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hud-text-dim);
+}
+.hud-threat-head svg {
+  fill: currentColor;
+}
+.hud-threat-steps {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 4px;
+}
+.hud-threat-steps i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(244, 241, 234, 0.16);
+  border: 1px solid rgba(244, 241, 234, 0.28);
+}
+.hud-threat-steps i[data-on="true"] {
+  background: var(--hud-accent);
+  border-color: #fff1c4;
+  box-shadow: 0 0 6px rgba(217, 164, 55, 0.7);
+}
+.hud-threat-steps i[data-last="true"] {
+  border-radius: 3px;
+  border-color: #e0685c;
+}
+.hud-threat-count {
+  margin-left: auto;
+  font-size: 12px;
+}
+.hud-threat-count b {
+  color: #fff;
+  font-size: 15px;
+}
+.hud-threat-odds {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-top: 5px;
+}
+.hud-threat-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.hud-threat-side svg {
+  fill: currentColor;
+}
+.hud-threat-side b {
+  font-size: 26px;
+  line-height: 1;
+  color: #fff;
+}
+.hud-threat-side[data-side="fleet"] {
+  color: #ff9d8c;
+}
+.hud-threat-side[data-side="knights"] {
+  color: #a9d6ff;
+}
+.hud-threat-vs {
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--hud-text-dim);
+}
+.hud-threat-asleep {
+  font-size: 12px;
+  color: var(--hud-text-dim);
+}
+.hud-threat-verdict {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #ffb4a2;
+}
+.hud-threat-verdict[data-holds="true"] {
+  color: #b5e3a8;
+}
+.hud-threat-event {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--hud-text-dim);
+}
+
 @media (max-width: 1279px), (max-height: 719px) {
   .hud-banners .hud-banner {
     flex-basis: 80px;
@@ -1367,17 +1766,14 @@
   .hud-toast,
   .hud-tip,
   .hud-round[data-pulse="true"],
+  .hud-round[data-size="hero"][data-pulse="true"],
+  .hud-book-page[data-ready="true"],
   .hud-progress {
     animation: none;
   }
   .hud-turn-banner {
     animation: hud-turn 2600ms step-end both;
   }
-}
-
-:root {
-  --player-brown: #7a4a1f;
-  --player-silver: #8d8a80;
 }
 
 /* --- Cards panel (docs/card-art.md §6) ----------------------------------- */
@@ -1479,4 +1875,388 @@
 .siege-die-landed { animation: siege-die-land 0.22s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .siege-die-rolling, .siege-die-landed { animation: none; }
+}
+
+/* ---------------------------------------------------------------------------
+ * Phase 17: the stage (docs/phase17.md §2). One moment at a time in the
+ * middle of the screen, timed to its step in the animation queue
+ * (--stage-ms). Nothing here takes input.
+ */
+.stage {
+  position: fixed;
+  z-index: 35;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  font-family: var(--hud-font);
+  color: var(--hud-text);
+}
+@keyframes stage-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  14% { opacity: 1; transform: scale(1.06); }
+  22% { transform: scale(1); }
+  86% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.94) translateY(-10px); }
+}
+.stage-roll,
+.stage-panel {
+  animation: stage-pop var(--stage-ms) ease-out both;
+}
+.stage-roll {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55));
+}
+.stage-dice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.stage-total {
+  margin-left: 6px;
+  min-width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--hud-panel-solid);
+  border: 3px solid var(--hud-accent);
+  font-size: 46px;
+  line-height: 1;
+}
+.stage-name {
+  display: inline-block;
+  padding: 2px 12px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+.stage-panel {
+  padding: 16px 26px 18px;
+  border-radius: 14px;
+  min-width: 420px;
+  text-align: center;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+.stage-title {
+  font-size: 15px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--hud-text-dim);
+  margin-bottom: 10px;
+}
+.stage-versus {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 26px;
+}
+.stage-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 130px;
+  font-size: 14px;
+  color: var(--hud-text-dim);
+}
+.stage-side b {
+  font-size: 58px;
+  line-height: 1;
+  color: var(--hud-text);
+}
+.stage-side svg { fill: currentColor; }
+.stage-home svg { color: #cfd8e6; }
+.stage-foe { color: #e58b7a; }
+.stage-foe b { color: #ffb4a4; }
+@keyframes stage-from-left { from { opacity: 0; transform: translateX(-160px); } to { opacity: 1; transform: none; } }
+@keyframes stage-from-right { from { opacity: 0; transform: translateX(160px); } to { opacity: 1; transform: none; } }
+@keyframes stage-stamp { 0% { opacity: 0; transform: scale(2.2); } 60% { opacity: 1; transform: scale(0.94); } 100% { opacity: 1; transform: scale(1); } }
+.stage-foe { animation: stage-from-left calc(var(--stage-ms) * 0.2) cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--stage-ms) * 0.06) both; }
+.stage-home { animation: stage-from-right calc(var(--stage-ms) * 0.2) cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--stage-ms) * 0.24) both; }
+.stage-vs {
+  align-self: center;
+  font-size: 22px;
+  color: var(--hud-text-dim);
+  animation: stage-stamp calc(var(--stage-ms) * 0.1) ease-out calc(var(--stage-ms) * 0.24) both;
+}
+.stage-pips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+  max-width: 220px;
+}
+.stage-pip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.stage-verdict {
+  margin-top: 12px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  animation: stage-stamp calc(var(--stage-ms) * 0.12) ease-out calc(var(--stage-ms) * 0.46) both;
+}
+.stage-verdict[data-tone="good"] { color: #9fe08a; }
+.stage-verdict[data-tone="bad"] { color: #ff9a86; }
+.stage-verdict small {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--hud-text);
+}
+
+/* The Defender's medal: shown in the middle, then flown to its owner's banner (--tx, --ty). */
+@keyframes stage-medal {
+  0% { opacity: 0; transform: scale(0.3) rotate(-25deg); }
+  16% { opacity: 1; transform: scale(1.12) rotate(4deg); }
+  24% { transform: scale(1) rotate(0); }
+  62% { opacity: 1; transform: translate(0, 0) scale(1); }
+  96% { opacity: 1; transform: translate(var(--tx), var(--ty)) scale(0.22); }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.2); }
+}
+@keyframes stage-caption {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  58% { opacity: 1; }
+  70% { opacity: 0; }
+  100% { opacity: 0; }
+}
+.stage-defender {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.stage-medal {
+  animation: stage-medal var(--stage-ms) cubic-bezier(0.4, 0, 0.2, 1) both;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.6));
+  color: var(--hud-accent);
+}
+.stage-medal svg[data-icon] { fill: currentColor; }
+.stage-defender-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  background: var(--hud-panel);
+  animation: stage-caption var(--stage-ms) linear both;
+}
+.stage-defender-text b {
+  font-size: 24px;
+  letter-spacing: 0.04em;
+}
+.stage-defender-text span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stage-defender-text em {
+  font-style: normal;
+  font-weight: 700;
+  color: #9fe08a;
+}
+
+/* A trade: both sides' cards cross between the two names. */
+.stage-trade-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.stage-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 230px;
+}
+.stage-lane {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  min-height: 20px;
+}
+@keyframes stage-lane-out { 0% { opacity: 0; transform: translateX(-90px); } 25% { opacity: 1; } 100% { opacity: 1; transform: translateX(70px); } }
+@keyframes stage-lane-back { 0% { opacity: 0; transform: translateX(90px); } 25% { opacity: 1; } 100% { opacity: 1; transform: translateX(-70px); } }
+.stage-lane-out { animation: stage-lane-out calc(var(--stage-ms) * 0.62) cubic-bezier(0.3, 0.7, 0.3, 1) calc(var(--stage-ms) * 0.12) both; }
+.stage-lane-back { animation: stage-lane-back calc(var(--stage-ms) * 0.62) cubic-bezier(0.3, 0.7, 0.3, 1) calc(var(--stage-ms) * 0.12) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-roll, .stage-panel, .stage-foe, .stage-home, .stage-vs, .stage-verdict, .stage-lane-out, .stage-lane-back, .stage-defender-text { animation: none; }
+  .stage-medal { animation: none; }
+}
+
+/* A produced card (docs/phase17.md §2): up off its tile at full size, a beat to read it, then to its owner. */
+@keyframes flight-rise {
+  0% { opacity: 0; transform: translate(var(--fx), var(--fy)) scale(0.3); }
+  16% { opacity: 1; transform: translate(var(--fx), calc(var(--fy) - 30px)) scale(1.06); }
+  22% { transform: translate(var(--fx), calc(var(--fy) - 30px)) scale(1); }
+  46% { opacity: 1; transform: translate(var(--fx), calc(var(--fy) - 30px)) scale(1); }
+  94% { opacity: 1; transform: translate(var(--tx), var(--ty)) scale(0.6); }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.55); }
+}
+.flight-rise {
+  animation: flight-rise 800ms cubic-bezier(0.4, 0, 0.3, 1) both;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5));
+}
+
+/* The narration line beside the dice (docs/phase17.md §4). */
+.hud-story {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  max-width: min(620px, 46vw);
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.25;
+  pointer-events: none;
+  border-left: 3px solid var(--hud-border);
+}
+.hud-story[data-tone="good"] { border-left-color: #9fe08a; }
+.hud-story[data-tone="bad"] { border-left-color: #ff9a86; }
+.hud-story-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  animation: hud-story-in 180ms ease-out both;
+}
+@keyframes hud-story-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+/* Anything else that sits above the tray's middle rides above the line. */
+.hud-above-story {
+  bottom: calc(100% + 68px);
+}
+
+/* The tray while cards are being chosen from it (docs/phase17.md §3). */
+.hud-tray[data-picking] {
+  box-shadow: 0 0 0 2px var(--hud-accent), 0 0 22px rgba(217, 164, 55, 0.45);
+}
+.hud-tray[data-picking="discard"] {
+  box-shadow: 0 0 0 2px #ff9a86, 0 0 22px rgba(255, 120, 96, 0.5);
+}
+.hud-tray[data-picking] .hud-cell[data-clickable="true"] .hud-cell-card {
+  transform: translateY(-4px);
+}
+/* The discard bar and the card rows of the trade form. */
+.hud-discard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.hud-discard-title {
+  font-family: var(--hud-font);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.hud-discard-hint {
+  font-size: 12px;
+  color: var(--hud-text-dim);
+  white-space: normal;
+  max-width: 230px;
+}
+.hud-pick-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-height: 62px;
+}
+.hud-pick {
+  position: relative;
+  border-radius: 6px;
+  line-height: 0;
+  transition: transform 120ms ease-out;
+}
+.hud-pick:hover:not(:disabled) {
+  transform: translateY(-3px);
+}
+.hud-pick:disabled {
+  opacity: 0.35;
+}
+.hud-pick[data-on="false"] {
+  opacity: 0.55;
+}
+.hud-pick[data-on="false"]:hover {
+  opacity: 1;
+}
+.hud-pick-count {
+  position: absolute;
+  right: -5px;
+  top: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--hud-accent);
+  color: #1d1510;
+  font: 700 13px/20px var(--hud-font);
+  text-align: center;
+}
+.hud-pick-less {
+  position: absolute;
+  left: -5px;
+  top: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: #3a2c24;
+  border: 1px solid var(--hud-border);
+  color: var(--hud-text);
+  font: 700 14px/18px var(--hud-font);
+  text-align: center;
+}
+.hud-pick-empty {
+  align-self: center;
+  font-size: 13px;
+  color: var(--hud-text-dim);
+}
+
+/* Robber targets say who they would hit (docs/phase17.md §3): one pip per player, the number is their hand. */
+.robber-mark {
+  display: flex;
+  gap: 3px;
+  transform: translate(-50%, 16px);
+  padding: 3px 4px;
+  border-radius: 999px;
+  background: rgba(24, 18, 14, 0.82);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.robber-mark[data-empty="true"] {
+  opacity: 0.6;
+}
+.robber-mark-pip {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 11px;
+  font: 700 14px/22px var(--hud-font);
+  text-align: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+}
+.robber-mark-none {
+  padding: 0 6px;
+  font: 500 11px/18px var(--hud-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hud-text-dim);
 }

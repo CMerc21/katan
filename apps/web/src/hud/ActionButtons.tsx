@@ -3,10 +3,13 @@
 /**
  * The round buttons bottom right (docs/phase12.md §5): Cards (small), Trade
  * and End turn, each with a gold ring when enabled. During the roll phase
- * the End turn slot rolls the dice instead; End turn pulses when it is the
+ * the End turn slot becomes the Roll button: half again as large, solid
+ * gold, with two dice on it. End turn pulses when it is the
  * only thing left to do. While the animation queue drains the slot becomes
  * Skip.
  */
+
+import type { ReactNode } from "react";
 
 import { HUD_COPY } from "./hudCopy";
 import { Icon, type IconName } from "./icons";
@@ -18,7 +21,44 @@ export interface RoundAction {
   readonly onClick: () => void;
 }
 
-function Round({ icon, label, help, action, testId, size = "large", pulse = false, count, pressed }: { icon: IconName; label: string; help: string; action: RoundAction; testId: string; size?: "large" | "small"; pulse?: boolean; count?: number | undefined; pressed?: boolean | undefined }) {
+/**
+ * Two dice mid-tumble for the Roll button: the one thing on screen that has
+ * to say "this is how your turn starts" without being read (docs/phase17.md
+ * §7). One is red under Crown & Castle, as on the table.
+ */
+function RollDice({ red }: { red: boolean }) {
+  const die = (fill: string, pip: string, pips: readonly (readonly [number, number])[]) => (
+    <>
+      <rect x={-21} y={-21} width={42} height={42} rx={9} fill="rgba(0,0,0,0.28)" transform="translate(2.5 3.5)" />
+      <rect x={-21} y={-21} width={42} height={42} rx={9} fill={fill} stroke="#2a1c0c" strokeWidth={2.5} />
+      {pips.map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r={4.2} fill={pip} />
+      ))}
+    </>
+  );
+  return (
+    <svg viewBox="0 0 100 100" className="hud-roll-dice" aria-hidden>
+      <g transform="translate(35 60) rotate(-14)">
+        {die(red ? "#b3261a" : "#f6efdd", red ? "#f6efdd" : "#2a1c0c", [
+          [-10, -10],
+          [10, -10],
+          [0, 0],
+          [-10, 10],
+          [10, 10],
+        ])}
+      </g>
+      <g transform="translate(66 38) rotate(16)">
+        {die("#f6efdd", "#2a1c0c", [
+          [-10, -10],
+          [0, 0],
+          [10, 10],
+        ])}
+      </g>
+    </svg>
+  );
+}
+
+function Round({ icon, label, help, action, testId, size = "large", pulse = false, count, pressed, art }: { icon: IconName; label: string; help: string; action: RoundAction; testId: string; size?: "large" | "small" | "hero"; pulse?: boolean; count?: number | undefined; pressed?: boolean | undefined; art?: ReactNode }) {
   const tip = useTipHandlers(
     <>
       <b>{label}</b>
@@ -43,7 +83,7 @@ function Round({ icon, label, help, action, testId, size = "large", pulse = fals
       onClick={action.onClick}
       {...tip}
     >
-      <Icon name={icon} />
+      {art ?? <Icon name={icon} />}
       <span className="hud-round-label" aria-hidden>
         {label}
       </span>
@@ -67,10 +107,12 @@ export interface ActionButtonsProps {
   specialBuildDone: RoundAction | null;
   draining: boolean;
   onSkip: () => void;
+  /** Crown & Castle rolls a red die: the Roll button shows one. */
+  redDie?: boolean;
 }
 
 export function ActionButtons(props: ActionButtonsProps) {
-  const { roll, undo, endTurn, endTurnPulse, trade, cards, cardCount, cardsOpen, specialBuildDone, draining, onSkip } = props;
+  const { roll, undo, endTurn, endTurnPulse, trade, cards, cardCount, cardsOpen, specialBuildDone, draining, onSkip, redDie = false } = props;
   if (draining) {
     return (
       <div className="hud-actions" aria-label="Actions">
@@ -84,7 +126,7 @@ export function ActionButtons(props: ActionButtonsProps) {
       <Round icon="cards" label={HUD_COPY.actions.cards.label} help={HUD_COPY.actions.cards.help} action={cards} testId="cards" size="small" count={cardCount} pressed={cardsOpen} />
       <Round icon="trade" label={HUD_COPY.actions.trade.label} help={HUD_COPY.actions.trade.help} action={trade} testId="trade" />
       {roll ? (
-        <Round icon="dice" label={HUD_COPY.actions.roll.label} help={HUD_COPY.actions.roll.help} action={roll} testId="roll" pulse />
+        <Round icon="dice" label={HUD_COPY.actions.roll.label} help={HUD_COPY.actions.roll.help} action={roll} testId="roll" size="hero" art={<RollDice red={redDie} />} pulse />
       ) : specialBuildDone ? (
         <Round icon="hourglass" label="Done" help="Finish your special build." action={specialBuildDone} testId="special-build-done" pulse />
       ) : (

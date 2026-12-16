@@ -440,7 +440,9 @@ def _dilate(img, mask, rounds=8):
     return img
 
 
-def bake(piece, size=1024, scale=1.0, ao_samples=24, ao_strength=0.75, bump=1.0):
+# The occlusion is kept soft (0.5, it was 0.75): at play size a piece is some 50 px tall, and deep baked shade in every
+# crease added up to a dark, dirty model on the board, however good it looked close up.
+def bake(piece, size=1024, scale=1.0, ao_samples=24, ao_strength=0.5, bump=1.0):
     """Unwrap `piece`, paint its detail and normal maps, and return them as Blender images (detail sRGB, normal non-colour)."""
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"

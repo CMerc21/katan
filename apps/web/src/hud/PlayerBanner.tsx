@@ -34,7 +34,7 @@ import {
   TRACK_LABEL,
   WAGON_GOOD_LABEL,
 } from "@/game/labels";
-import { GOOD_COLOR, TRACK_COLOR } from "@/game/theme";
+import { GOOD_COLOR, PLAYER_FILL, TRACK_COLOR } from "@/game/theme";
 import { useAnchor } from "@/components/anim/anchors";
 import { Avatar } from "@/components/Avatar";
 import { AwardCardFace, VictoryEmblem } from "@/components/cards";
@@ -49,15 +49,8 @@ import { bannerStats, type RedactedPlayer } from "./model";
 import { BotifyButton } from "./panels";
 import { Numeral } from "./primitives";
 
-/** Banner tints match the pieces on the table; argent gets a slate ribbon so white text reads. */
-export const HUD_PLAYER_COLOR: Record<PlayerColor, string> = {
-  red: "var(--player-red)",
-  blue: "var(--player-blue)",
-  orange: "var(--player-gold)",
-  white: "var(--player-silver)",
-  green: "var(--player-green)",
-  brown: "var(--player-brown)",
-};
+/** Banner tints are the pieces' own colours (docs/phase17.md §7). */
+export const HUD_PLAYER_COLOR: Record<PlayerColor, string> = PLAYER_FILL;
 
 export interface PlayerBannerProps {
   p: RedactedPlayer;
@@ -436,12 +429,15 @@ export function PlayerBanner({
     p.islandChips.length > 0 ||
     (botifiable && onBotify) ||
     away !== null;
+  // Up to four seats there is room for the improvement tracks at three times the size, in a block of their own.
+  const wideTracks = cp !== undefined && cp !== null && view.players.length <= 4;
   return (
     <div
       className="hud-banner hud-panel"
       style={{ "--player": HUD_PLAYER_COLOR[p.color] } as CSSProperties}
       data-testid={`player-row-${p.id}`}
       data-me={p.id === me ? "true" : undefined}
+      data-tracks={wideTracks ? "wide" : undefined}
       aria-current={acting ? "true" : undefined}
       aria-label={`${p.name}${p.id === me ? " (you)" : ""}, ${stats.vp} victory points`}
       {...tip}
@@ -521,7 +517,7 @@ export function PlayerBanner({
             data-testid={`presence-${p.id}`}
           />
         )}
-        {cp && <TriTrack cp={cp} id={p.id} />}
+        {cp && !wideTracks && <TriTrack cp={cp} id={p.id} />}
         {thinking !== null && (
           <span
             className="hud-progress"
@@ -531,6 +527,8 @@ export function PlayerBanner({
           />
         )}
       </div>
+
+      {cp && wideTracks && <TriTrack cp={cp} id={p.id} />}
 
       <div
         className="hud-stats"

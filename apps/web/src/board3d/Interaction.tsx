@@ -12,7 +12,7 @@ import { useRef, useState } from "react";
 import * as THREE from "three";
 import type { Action, EdgeId, HexId, PlayerColor, ProgressCard, VertexId } from "@katan/engine";
 import { PLAYER_FILL } from "@/game/theme";
-import { SLAB_HEIGHT, edgeWorld, hexWorld, vertexWorld } from "./layout3d";
+import { SLAB_HEIGHT, TARGET_LAYER, edgeWorld, hexWorld, vertexWorld } from "./layout3d";
 import { CityFigure, PirateFigure, RobberFigure, SettlementFigure, ShipFigure, pirateOffset, robberOffset } from "./Pieces";
 import { CastleFigure, GuardFigure, WagonFigure, guardOffset } from "./Wayfarers3d";
 import { CrownCityFigure, KnightFigure, MerchantFigure, merchantOffset } from "./Crown3d";
@@ -56,7 +56,7 @@ export interface Targets {
   readonly picks: { readonly vertices: ReadonlySet<VertexId>; readonly edges: ReadonlySet<EdgeId>; readonly hexes: ReadonlySet<HexId> };
 }
 
-export const INTERACTION_LAYER = 1;
+export const INTERACTION_LAYER = TARGET_LAYER;
 
 /** The `data-target` name of an overlay button for `action` (tests and assistive tech read it). */
 export function targetName(action: Action): string {

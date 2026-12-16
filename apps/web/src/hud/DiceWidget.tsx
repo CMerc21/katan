@@ -19,7 +19,7 @@ import { useTipHandlers } from "./HelpTip";
 import type { Roll } from "./model";
 
 
-function Die({ n, rolling, delay, red = false }: { n: number; rolling: boolean; delay: number; red?: boolean }) {
+export function Die({ n, rolling, delay, red = false, size = 40 }: { n: number; rolling: boolean; delay: number; red?: boolean; size?: number }) {
   const pips: Record<number, [number, number][]> = {
     1: [[50, 50]],
     2: [
@@ -54,7 +54,7 @@ function Die({ n, rolling, delay, red = false }: { n: number; rolling: boolean; 
     ],
   };
   return (
-    <svg viewBox="0 0 100 100" width={40} height={40} className={rolling ? "die-tumble" : "die-settle"} style={{ animationDelay: `${delay}ms` }} aria-label={`${red ? "red die" : "die"} ${n}`} data-testid={red ? "red-die" : undefined}>
+    <svg viewBox="0 0 100 100" width={size} height={size} className={rolling ? "die-tumble" : "die-settle"} style={{ animationDelay: `${delay}ms` }} aria-label={`${red ? "red die" : "die"} ${n}`} data-testid={red ? "red-die" : undefined}>
       <rect x="6" y="6" width="88" height="88" rx="16" fill={red ? PLAYER_FILL.red : BONE} stroke={INK} strokeWidth={4} />
       {(pips[n] ?? []).map(([x, y], i) => (
         <circle key={i} cx={x} cy={y} r={8} fill={red ? BONE : INK} />
@@ -64,10 +64,10 @@ function Die({ n, rolling, delay, red = false }: { n: number; rolling: boolean; 
 }
 
 /** Crown & Castle's event die (docs/rules.md §16.2): a black sail for the fleet, the track's commodity colour otherwise. */
-function EventDieFace({ event, rolling, delay }: { event: EventDie; rolling: boolean; delay: number }) {
+export function EventDieFace({ event, rolling, delay, size = 40 }: { event: EventDie; rolling: boolean; delay: number; size?: number }) {
   const fill = event === "fleet" ? FLEET_COLOR : COMMODITY_COLOR[event === "trade" ? "cloth" : event === "politics" ? "coin" : "paper"];
   return (
-    <svg viewBox="0 0 100 100" width={40} height={40} className={rolling ? "die-tumble" : "die-settle"} style={{ animationDelay: `${delay}ms` }} aria-label={`event die ${EVENT_DIE_LABEL[event]}`} data-testid="event-die" data-event={event}>
+    <svg viewBox="0 0 100 100" width={size} height={size} className={rolling ? "die-tumble" : "die-settle"} style={{ animationDelay: `${delay}ms` }} aria-label={`event die ${EVENT_DIE_LABEL[event]}`} data-testid="event-die" data-event={event}>
       <rect x="6" y="6" width="88" height="88" rx="16" fill={BONE} stroke={INK} strokeWidth={4} />
       {event === "fleet" ? (
         <>

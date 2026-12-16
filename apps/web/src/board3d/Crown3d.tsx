@@ -25,7 +25,7 @@ import { easeOutBack, easeOutCubic, progress } from "./geo";
 import { SLAB_HEIGHT, hexWorld, vertexWorld } from "./layout3d";
 import { PIECES, PIECE_COLORS, dimColor, usePiece, type PieceName } from "./loadPiece";
 import * as P from "./palette";
-import { BaseRing, Mat, PIECE_SCALE, ProceduralCity, cityPieceOptions, useEntrance } from "./Pieces";
+import { BaseRing, CITY_PLINTH, Mat, PIECE_SCALE, Plinth, ProceduralCity, WALLED_PLINTH, cityPieceOptions, useEntrance } from "./Pieces";
 
 // ---------------------------------------------------------------------------
 // Knights
@@ -252,6 +252,7 @@ export function CrownCityFigure({ vertex, color, walled, metropolis, fresh = fal
   const model = usePiece(name, cityPieceOptions(color, ghost, cast, shadows));
   return (
     <group ref={group} position={[p.x, SLAB_HEIGHT, p.z]} name={`city:${vertex}`}>
+      <Plinth color={PLAYER_FILL[color]} radius={walled ? WALLED_PLINTH : CITY_PLINTH} ghost={ghost} shadows={shadows} />
       {model ? (
         <primitive object={model} />
       ) : (
