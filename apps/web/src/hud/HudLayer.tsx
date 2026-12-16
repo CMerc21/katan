@@ -22,6 +22,7 @@ import { EVENT_CARD_HELP, EVENT_CARD_LABEL, MODE_HINT, bannerText, currentPlayer
 import type { CrownPick, TargetMode } from "@/board3d/Interaction";
 import { CounterOffers, TradeResponse } from "@/components/dialogs";
 import { ActionButtons } from "./ActionButtons";
+import { ImprovementDock } from "./ImprovementDock";
 import { BuildCostCard } from "./BuildCostCard";
 import { CardsPanel } from "./CardsPanel";
 import { DiceWidget } from "./DiceWidget";
@@ -388,7 +389,9 @@ export function HudLayer(props: HudLayerProps) {
             </div>
             <ResourceTray hand={hand} commodities={commodities} crown={crown} picking={tradePicking} />
           </div>
-          <ActionButtons
+          <div className="hud-actions-col">
+            {crown && revealed && !ended && <ImprovementDock view={view} me={me} legal={interactive && !draining ? legal : []} onDispatch={onDispatch} onOpen={onImprove} />}
+            <ActionButtons
             roll={interactive && phase.kind === "roll" && isCurrent ? { enabled: has("ROLL"), reason: "Finish the current step first", onClick: () => onDispatch({ type: "ROLL", playerId: me }) } : null}
             undo={undoEnabled ? { enabled: true, onClick: () => onDispatch({ type: "UNDO_BUILD", playerId: me }) } : null}
             endTurn={{ enabled: endTurnEnabled, reason: acting ? "Finish the current step first" : "Not your turn", onClick: () => onDispatch({ type: "END_TURN", playerId: me }) }}
@@ -400,7 +403,9 @@ export function HudLayer(props: HudLayerProps) {
             specialBuildDone={specialBuild ? { enabled: has("SPECIAL_BUILD_DONE"), onClick: () => onDispatch({ type: "SPECIAL_BUILD_DONE", playerId: me }) } : null}
             draining={draining}
             onSkip={onSkip}
-          />
+            redDie={crown}
+            />
+          </div>
         </div>
 
         <div className="hud-status hud-panel" aria-live="polite">

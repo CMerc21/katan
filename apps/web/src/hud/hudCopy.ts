@@ -132,6 +132,19 @@ export const HUD_COPY = {
     march: "Once war is open, knights may march along other players' roads that join yours. A palisade stops them.",
     safe: "A metropolis cannot be attacked.",
   },
+  /** The improvement flip book above the action buttons (docs/phase17.md §7). */
+  book: {
+    title: "City improvements",
+    open: "Open the improvement sheet: abilities, metropolises and costs",
+    upgrade: "Upgrade",
+    level: "Level",
+    complete: "Complete",
+    clickToBuild: "Click to build it now",
+    metropolisMine: "You hold this track's metropolis",
+    metropolisTheirs: "Another player holds this track's metropolis",
+    next: (level: number, cost: number, commodity: string) => `Level ${level} costs ${cost} ${commodity}`,
+    held: (n: number, commodity: string) => `you hold ${n} ${commodity}`,
+  },
   table: {
     barbarians: "The barbarian fleet advances on a black sail. When it lands, the realm's active knights face the cities' strength.",
     bank: "The bank's cards. Hover a stack for its count.",

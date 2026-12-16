@@ -143,6 +143,51 @@ function AutoClear({ on }: { on: boolean }) {
   return null;
 }
 
+/** How many frames the contact shadows are redrawn for after anything on the board changes. */
+export const CONTACT_FRAMES = 120;
+
+/**
+ * Grounding for the pieces and props on High: the plane sits just clear of
+ * the tops' relief, so the slabs themselves never darken it.
+ *
+ * The pass draws the whole scene a second time, which on High was half again
+ * as many draw calls every frame for shadows that only change when a piece
+ * does. So it runs for `CONTACT_FRAMES` and then holds its picture: drei
+ * restarts the count whenever the component renders again, which happens on
+ * every change of the game (this renders with `Board3D`) and when a model
+ * finishes loading (the bump below). Gulls and smoke no longer drag a blob
+ * across the tiles either.
+ */
+function GroundShadows({ landBounds }: { landBounds: Bounds }) {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const manager = THREE.DefaultLoadingManager;
+    const before = manager.onLoad;
+    manager.onLoad = () => {
+      before?.();
+      bump((n) => n + 1);
+    };
+    return () => {
+      manager.onLoad = before;
+    };
+  }, []);
+  return (
+    <>
+      <AutoClear on />
+      <ContactShadows
+        position={[landBounds.cx, SLAB_HEIGHT + CONTACT_LIFT, landBounds.cz]}
+        scale={(landBounds.radius + SHADOW_MARGIN) * 2}
+        resolution={1024}
+        far={0.9}
+        blur={2.4}
+        opacity={0.5}
+        frames={CONTACT_FRAMES}
+      />
+      <AutoClear on={false} />
+    </>
+  );
+}
+
 /**
  * Atmospheric depth. Without fog the table (or the sea) runs to a hard
  * horizon, which flattens the scene into a single plane; the fog colour is
@@ -229,7 +274,10 @@ function Lights({ shadows, shadowMap, bounds, landBounds, environment, config }:
     <>
       <primitive object={target} />
       <hemisphereLight args={[config.fill.sky, config.fill.ground, environment ? config.fill.intensity : config.fill.noEnv]} />
+      {/* Keyed on the map size: three never resizes a light's shadow map once it exists, so going from Medium to High
+          in Settings drew a 2048 viewport into the 1024 map and threw a blown-up quarter of the shadows across the sea. */}
       <directionalLight
+        key={shadowMap}
         position={lightPosition(landBounds.cx, landBounds.cz, KEY_AZIMUTH, config.key.elevation, d)}
         target={target}
         intensity={config.key.intensity}
@@ -737,23 +785,7 @@ export function Board3D(props: Board3DProps) {
         <group name="board">
           <Tiles tiles={tiles} robberHex={view.robberHex} rolled={rolled} rollKey={rollKey} blockedHex={blockedHex} shadows={preset.shadows} idle={preset.idleMotion} glow={glow} />
           {(hidden.length > 0 || view.board.hidden) && <FaceDownTiles hidden={hidden} shadows={preset.shadows} />}
-          {preset.contactShadows && (
-            /* Grounding for the pieces and props: the plane sits just clear of the
-               tops' relief, so the slabs themselves never darken it. */
-            <>
-              <AutoClear on />
-              <ContactShadows
-                position={[landBounds.cx, SLAB_HEIGHT + CONTACT_LIFT, landBounds.cz]}
-                scale={(landBounds.radius + SHADOW_MARGIN) * 2}
-                resolution={1024}
-                far={0.9}
-                blur={2.4}
-                opacity={0.5}
-                frames={Infinity}
-              />
-              <AutoClear on={false} />
-            </>
-          )}
+          {preset.contactShadows && <GroundShadows landBounds={landBounds} />}
           <Props hexes={propHexes} density={preset.propDensity} idle={preset.idleMotion} shadows={preset.shadows} clear={cleared} />
           <Foam land={landSet} sea={seaSet} centre={centre} />
           {view.board.ports.map((port) => (

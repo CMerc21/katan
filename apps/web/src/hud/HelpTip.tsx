@@ -28,10 +28,12 @@ const TipContext = createContext<TipApi | null>(null);
 export function HelpTipProvider({ children }: { children: ReactNode }) {
   const [tip, setTip] = useState<TipState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const anchor = useRef<Element | null>(null);
   const api = useMemo<TipApi>(
     () => ({
       show(el, content, delay = 0) {
         if (timer.current) clearTimeout(timer.current);
+        anchor.current = el;
         const r = el.getBoundingClientRect();
         const next = { content, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
         if (delay <= 0) setTip(next);
@@ -46,6 +48,22 @@ export function HelpTipProvider({ children }: { children: ReactNode }) {
     [],
   );
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  // A tip must not outlive what it describes. A button that is replaced when it is pressed (Roll becomes End turn,
+  // Skip goes when the queue drains) never gets its mouseleave or blur, and its tip used to hang over the board
+  // until the pointer found another one. So a press anywhere closes the tip, and so does its element leaving the page.
+  const shown = tip !== null;
+  useEffect(() => {
+    if (!shown) return;
+    const close = () => api.hide();
+    const watch = setInterval(() => {
+      if (!anchor.current?.isConnected) close();
+    }, 200);
+    document.addEventListener("pointerdown", close, true);
+    return () => {
+      clearInterval(watch);
+      document.removeEventListener("pointerdown", close, true);
+    };
+  }, [shown, api]);
   return (
     <TipContext.Provider value={api}>
       {children}
@@ -67,7 +85,10 @@ export function useTipHandlers(content: ReactNode, delay = 0) {
     () => ({
       onMouseEnter: (e: { currentTarget: Element }) => tip.show(e.currentTarget, content, delay),
       onMouseLeave: () => tip.hide(),
-      onFocus: (e: { currentTarget: Element }) => tip.show(e.currentTarget, content, 0),
+      // Keyboard focus only: a click focuses a button too, and that brought its tip straight back after the press closed it.
+      onFocus: (e: { currentTarget: Element }) => {
+        if (e.currentTarget.matches(":focus-visible")) tip.show(e.currentTarget, content, 0);
+      },
       onBlur: () => tip.hide(),
     }),
     [tip, content, delay],

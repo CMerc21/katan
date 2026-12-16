@@ -106,8 +106,9 @@ export const PIECES: Record<PieceName, PieceConfig> = {
   // Every piece is Blender-built from a script in tools/models/ and carries named parts (see the header).
   // Hooded and cloaked, pale eyes in the shadow of the hood (tools/models/robber.py).
   robber: { zones: null, parts: true, fit: { height: 0.5 } },
-  // Timber-framed cottage with a shingled gable roof: roof and plinth in the player's colour.
-  settlement: { zones: null, parts: true, fit: { height: 0.2 * FIGURE_SCALE } },
+  // A tall timber-framed house under a steep shingled roof: roof and plinth in the player's colour. Taller than it was
+  // (0.40) with the model's new proportions, so its pale walls show under the roof from the playing camera (docs/phase17.md §7).
+  settlement: { zones: null, parts: true, fit: { height: 0.24 * FIGURE_SCALE } },
   // A small stone castle, so it cannot be mistaken for the cottage: a keep under a steep roof, two round towers with
   // pointed roofs, a gatehouse and a banner. Roofs, banner and plinth in the player's colour; wider than a settlement.
   city: { zones: null, parts: true, fit: { width: 0.56, height: CITY_HEIGHT, length: 0.56 } },

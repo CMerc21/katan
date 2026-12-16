@@ -321,7 +321,10 @@ describe("docs/phase7-5.md §6 quality", () => {
     expect(resolveDpr("medium", 2)).toBe(2);
     expect(resolveDpr("medium", 1.25)).toBe(1.25);
     expect(resolveDpr("high", 3)).toBe(2);
-    expect(resolveDpr("low", 2)).toBe(1);
+    // Low renders at up to 1.5: capped at 1 it was upscaled, and blurred, on every scaled display (docs/phase17.md §7).
+    expect(resolveDpr("low", 2)).toBe(1.5);
+    expect(resolveDpr("low", 1.25)).toBe(1.25);
+    expect(resolveDpr("low", 1)).toBe(1);
     expect(resolveDpr("high", 0.5)).toBe(1);
     expect(resolveDpr("high", Number.NaN)).toBe(1);
     expect(QUALITY_PRESETS.low.postfx).toBe(false);

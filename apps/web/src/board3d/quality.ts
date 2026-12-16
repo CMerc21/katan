@@ -41,7 +41,9 @@ export const QUALITY_PRESETS: Record<Quality, QualityPreset> = {
   // No environment on Low: it is the preset auto-detection picks for software
   // renderers and weak mobile, which is exactly where the per-fragment cost
   // hurts. `Lights` raises the hemisphere fill to make up the ambient.
-  low: { shadows: false, postfx: false, propDensity: 0.4, dpr: 1, idleMotion: false, shadowMap: 0, envIntensity: 0, contactShadows: false, bloom: false },
+  // The pixel ratio is capped at 1.5, not 1: at 1 the canvas was upscaled on
+  // any display with scaling on, and the whole board looked out of focus.
+  low: { shadows: false, postfx: false, propDensity: 0.4, dpr: 1.5, idleMotion: false, shadowMap: 0, envIntensity: 0, contactShadows: false, bloom: false },
 };
 
 /** Where the active preset came from: the user's setting, auto-detection, or a watchdog step-down. */

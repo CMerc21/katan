@@ -578,14 +578,16 @@ def export(name, pivot="centre", out=None, texture=1024, scale=1.0):
 
 # The neutral palette shared by every piece (docs/art-direction.md).
 def palette():
+    # Stone and plaster are pale and warm. At play size a castle in mid grey went near black once its small faces took the
+    # baked shading and the low sun's shadow side; pale limestone keeps its shape readable and sets off the player's roofs.
     return {
         "player": mat("player", "#a12a1e", 0.7),
-        "plaster": mat("plaster", "#efe3c8"),
+        "plaster": mat("plaster", "#f7efdc"),
         "timber": mat("timber", "#5e3f27"),
         "wood": mat("wood", "#8b6a45"),
-        "stone": mat("stone", "#b3b4b3"),
-        "stone_dark": mat("stone_dark", "#8a8c8e"),
-        "stone_light": mat("stone_light", "#cfd0ce"),
+        "stone": mat("stone", "#d9d3c5"),
+        "stone_dark": mat("stone_dark", "#aea797"),
+        "stone_light": mat("stone_light", "#efe9dc"),
         "door": mat("door", "#4a2f1c"),
         "glow": mat("glow", "#ffc96b", 0.5, 3.0),
         "pole": mat("pole", "#3b2a1e"),

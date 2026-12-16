@@ -7,7 +7,7 @@ A two-minute recording of a Crown & Castle game showed why a turn felt like a ch
 * **Framing.** `cameraBounds` (`board3d/layout3d.ts`) frames the land alone: `landBounds.radius + CAMERA_LAND_MARGIN` (0.3, room for the harbours), the framed centre pushed `CAMERA_HUD_SHIFT` (0.35) toward the camera so the board sits between the banners and the hand. The land now fills about two thirds of the screen's height at the default view. It used to frame a ring of sea and the whole table as well. The bank, the piece piles and the fleet's track have not moved: they stand round the board at the edges of the frame or just past them, and the camera pulls back `CAMERA_PULL_BACK` (3.2) default distances to take in all of them. Card flights to the bank and the deck simply leave by that edge.
 * **Clearings.** `board3d/clearings.ts` (pure): every settlement, city, knight and road clears the scenery that stands on its spot (`TOWN_CLEARING` 0.4 round a corner, three `ROAD_CLEARING` 0.2 spots along an edge). The seeded layout is unchanged; props inside a clearing are not drawn (`Props` takes `clear`). The sea's crests and gulls are never cleared.
 * **Coloured ground.** `Plinth` (`Pieces.tsx`): a low disc in the owner's colour with a pale rim under every settlement and city (`SETTLEMENT_PLINTH` 0.3, `CITY_PLINTH` 0.37, `WALLED_PLINTH` 0.45), a little self-lit so it does not go dark in a mountain's shadow. Ownership reads from across the board whatever the model's own colours.
-* **The sixth seat is purple.** The seat id is still `brown` (the engine's, and the database's check constraint), but `PLAYER_FILL.brown` and `--player-brown` are `#7d3c98`. Tenné was the colour of every jetty, log pile and fence.
+* **No seat is brown.** Tenné was the colour of every jetty, log pile and fence, so the sixth seat's pieces could not be told from the scenery. The seat id is still `brown` (the engine's, and the database's check constraint); what each seat is drawn as is in §7.
 
 ## 2. Big moments play in the middle
 
@@ -48,9 +48,25 @@ It replaces the corner toasts for the roll, the robber, the pirate, islands, rai
 
 The camera used to bump a state on `Board3D` every frame it moved, to keep the DOM overlay in step, so each frame of a drag, a zoom or the load-in swoop reconciled the whole scene. The moves now go through a small store (`createCameraStore`) that only `BoardOverlay` subscribes to (the accessible target buttons, the robber marks, the port chip and the caller's popover). `Projector` compares the camera numerically instead of building a string every frame. Zooming goes toward the cursor (`zoomToCursor`).
 
-## 7. Tests
+## 7. Second pass, from a clip of the result
+
+A second recording of the new build brought this list.
+
+* **Seat colours.** No seat is the colour of a hex any more: a yellow town vanished on the fields, a white one on the mountains. The ids are still the engine's; what is drawn is red, blue, a true orange (`#f27a12`, which stands off both the brick and the wheat), purple, then black and rose for the fifth and sixth seats (`PLAYER_FILL`, `PLAYER_COLOR_NAME`). The banners use the same values as the pieces.
+* **The Roll button** is half again as large as the others, solid gold, with two dice on it (one red under Crown & Castle): `Round` with `size="hero"` in `ActionButtons`.
+* **The improvement flip book** (`hud/ImprovementDock.tsx`, `improvementPages` in `hud/model.ts`) stands above the action buttons under Crown & Castle: one page per track with its level as pips and the commodity the next level costs against what is held. A page lights up when the engine lists the improvement as legal and one click builds it; any other click opens the full sheet. The on-table chart stays, but it lay at the frame's edge and took two steps.
+* **Banner tracks.** With four seats or fewer the three improvement tracks leave the ribbon and stand as a block of their own down the banner's right side at three times the size (`data-tracks="wide"`); with five or six they stay in the ribbon.
+* **The barbarians' track** is a lane of dark, deep water (it was a pale shoal that read as pool tiles), and its five pills are one threat card: the fleet's seven steps as pips, strength against active knights, and whether the realm would hold. The card stands on the open water left of the landing.
+* **Graphics settings.**
+  * Going from Medium to High in Settings threw a blown-up quarter of the shadows across the sea: three never resizes a light's shadow map once it exists, so the 2048 viewport was drawn into the 1024 map. The key light is keyed on the map size.
+  * High's contact-shadow pass drew the whole scene a second time every frame. It now runs for `CONTACT_FRAMES` after anything on the board changes and then holds its picture (`GroundShadows`). Things in the air are on `AIRBORNE_LAYER`, which that pass does not see, so a gull leaves no blob behind.
+  * Low capped the pixel ratio at 1, so on any display with scaling the canvas was upscaled and the board looked out of focus. The cap is 1.5.
+* **Help tips** close when anything is pressed and when their element leaves the page (Roll becoming End turn, Skip going when the queue drains), and a click's focus no longer brings one back.
+* **Pieces at play size** (`tools/models/`). On the board a piece is some 50 px tall and seen from about 50 degrees up, and the models were built to be looked at close: the cottage showed as a flat tile of roof, the castle went near black, the road was a ladder of nine nailed planks. The settlement is now a taller house under a steeper roof with short eaves, so its pale walls show (and it stands 0.48 tall, not 0.40); stone and plaster are pale and warm; the road is five broad boards; and the baked occlusion is softer (0.5, not 0.75).
+
+## 8. Tests
 
 * `test/story.test.ts`: the narration sentences, the stage moments, the playable-card count, the robber marks.
 * `test/board3d.test.ts`: the framing (`docs/phase17.md §1`), the clearings.
-* `test/hud.test.ts`: `nothingToBuild`.
+* `test/hud.test.ts`: `nothingToBuild`, the flip book's pages (`improvementPages`).
 * The Playwright specs discard through the tray; the visual baselines were regenerated for the new framing.

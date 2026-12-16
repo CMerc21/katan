@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { HexId } from "@katan/engine";
 import { AMBIENT, WIND_DIR, gustAt } from "./ambient";
-import { SLAB_HEIGHT, hexWorld, type Bounds, type World } from "./layout3d";
+import { AIRBORNE_LAYER, SLAB_HEIGHT, hexWorld, type Bounds, type World } from "./layout3d";
 import { SEA_SLAB_HEIGHT } from "./slab";
 import { SMOKE } from "./palette";
 
@@ -86,7 +86,7 @@ function ChimneySmoke({ chimneys }: { chimneys: readonly Chimney[] }) {
     mesh.count = chimneys.length * PUFFS;
     mesh.instanceMatrix.needsUpdate = true;
   });
-  return <instancedMesh key={count} ref={ref} args={[geometry, material, count]} frustumCulled={false} name="chimney-smoke" />;
+  return <instancedMesh key={count} ref={ref} args={[geometry, material, count]} frustumCulled={false} layers={AIRBORNE_LAYER} name="chimney-smoke" />;
 }
 
 /* ------------------------------------------------------------------ birds */
@@ -181,9 +181,9 @@ function Birds({ bounds, shadows }: { bounds: Bounds; shadows: boolean }) {
           }}
         >
           {/* Wings along the bird's local Z (left / right of a heading on +X). */}
-          <mesh geometry={wing} material={material} rotation={[0, -Math.PI / 2, 0]} castShadow={shadows} />
-          <mesh geometry={wing} material={material} rotation={[0, Math.PI / 2, 0]} castShadow={shadows} />
-          <mesh material={material} position={[0.01, 0, 0]} castShadow={shadows}>
+          <mesh geometry={wing} material={material} rotation={[0, -Math.PI / 2, 0]} castShadow={shadows} layers={AIRBORNE_LAYER} />
+          <mesh geometry={wing} material={material} rotation={[0, Math.PI / 2, 0]} castShadow={shadows} layers={AIRBORNE_LAYER} />
+          <mesh material={material} position={[0.01, 0, 0]} castShadow={shadows} layers={AIRBORNE_LAYER}>
             <boxGeometry args={[0.09, 0.018, 0.022]} />
           </mesh>
         </group>

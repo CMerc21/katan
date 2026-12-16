@@ -12,7 +12,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type ComponentRef } from "react";
 import * as THREE from "three";
 import { easeInOut } from "./geo";
-import { CAMERA_PULL_BACK, framingDistance, type Bounds, type World } from "./layout3d";
+import { AIRBORNE_LAYER, CAMERA_PULL_BACK, TARGET_LAYER, framingDistance, type Bounds, type World } from "./layout3d";
 
 /**
  * The table view is the same for every seat: squarely in front of the board
@@ -130,7 +130,8 @@ export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = 
   const target = useMemo(() => new THREE.Vector3(bounds.cx, 0, bounds.cz), [bounds]);
 
   useEffect(() => {
-    camera.layers.enable(1);
+    camera.layers.enable(TARGET_LAYER);
+    camera.layers.enable(AIRBORNE_LAYER);
   }, [camera]);
 
   const startMove = (toPos: THREE.Vector3, toTarget: THREE.Vector3, ms: number, ease: (k: number) => number = easeInOut) => {

@@ -1,4 +1,4 @@
-"""Settlement: a timber-framed cottage on a round plinth, with a shingled gable roof, a stone chimney, a barrel and a bush by the wall. Roof and plinth take the player's colour."""
+"""Settlement: a tall timber-framed house on a round plinth, with a steep shingled gable roof, a stone chimney, a barrel and a bush by the wall. Roof and plinth take the player's colour."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import math
@@ -8,9 +8,11 @@ reset()
 P = palette()
 cyl(0.50, 0.07, (0, 0, 0.035), P["player"], 12, 0.018)
 cyl(0.45, 0.03, (0, 0, 0.085), P["grass"], 12, 0.01)
-W, D, H, RH, z0 = 0.56, 0.42, 0.34, 0.28, 0.10
+# Tall walls under a steep roof with short eaves: from the playing camera (about 50 degrees up) the old low cottage was
+# all roof, a flat tile of the player's colour. These proportions leave the pale walls in view below it.
+W, D, H, RH, z0 = 0.5, 0.4, 0.46, 0.4, 0.10
 box(W + 0.03, D + 0.03, 0.05, (0, 0, z0 + 0.025), P["stone"], 0.01)
-gable_house(0, 0, z0, W, D, H, RH, P["plaster"], P["player_roof"], P["timber"], glow=P["glow"], door=P["door"])
+gable_house(0, 0, z0, W, D, H, RH, P["plaster"], P["player_roof"], P["timber"], glow=P["glow"], door=P["door"], overhang=0.05)
 # Cross braces on the long walls, windows on the gable end
 for y in (-D / 2, D / 2):
     box(0.035, 0.03, H * 0.85, (W * 0.25 * (1 if y > 0 else -1), y, z0 + H / 2), P["timber"], 0.004, (0, 0.6, 0))

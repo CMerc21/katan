@@ -699,6 +699,8 @@
   /* `.hud-round-label` hangs 15px below its button; without this the labels
      sit on the viewport edge and read as clipped. */
   padding-bottom: 18px;
+  /* As tall as the Roll button, so what stands above the row (the flip book) does not jump when Roll gives way to End turn. */
+  min-height: 126px;
 }
 .hud-round {
   position: relative;
@@ -720,6 +722,61 @@
 .hud-round[data-size="small"] {
   width: 46px;
   height: 46px;
+}
+/* The Roll button (docs/phase17.md §7): the start of every turn, so it is the
+   largest thing in the corner and looks like what it does. */
+.hud-round[data-size="hero"] {
+  width: 104px;
+  height: 104px;
+  border-width: 4px;
+  background: radial-gradient(circle at 35% 28%, #f3cf6f 0%, #d9a437 46%, #a8771d 100%);
+  border-color: #fff1c4;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.55),
+    inset 0 -6px 12px rgba(90, 54, 6, 0.45),
+    inset 0 3px 6px rgba(255, 246, 214, 0.6);
+}
+.hud-round[data-size="hero"][data-enabled="true"] {
+  border-color: #fff1c4;
+}
+.hud-round[data-size="hero"][data-enabled="true"]:hover {
+  transform: translateY(-3px) scale(1.04);
+}
+.hud-round[data-size="hero"][data-enabled="true"]:hover .hud-roll-dice {
+  transform: rotate(-8deg) scale(1.06);
+}
+.hud-round[data-size="hero"] .hud-round-label {
+  bottom: -19px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--hud-text);
+}
+.hud-round .hud-roll-dice {
+  width: 78%;
+  height: 78%;
+  fill: none;
+  transition: transform 160ms;
+}
+.hud-round[data-size="hero"][data-pulse="true"] {
+  animation: hud-pulse-hero 1.4s ease-in-out infinite;
+}
+@keyframes hud-pulse-hero {
+  0%,
+  100% {
+    box-shadow:
+      0 10px 24px rgba(0, 0, 0, 0.55),
+      inset 0 -6px 12px rgba(90, 54, 6, 0.45),
+      inset 0 3px 6px rgba(255, 246, 214, 0.6),
+      0 0 0 0 rgba(243, 207, 111, 0.75);
+  }
+  50% {
+    box-shadow:
+      0 10px 24px rgba(0, 0, 0, 0.55),
+      inset 0 -6px 12px rgba(90, 54, 6, 0.45),
+      inset 0 3px 6px rgba(255, 246, 214, 0.6),
+      0 0 0 16px rgba(243, 207, 111, 0);
+  }
 }
 .hud-round svg {
   width: 44%;
@@ -1282,9 +1339,60 @@
   display: flex;
   flex-direction: column-reverse;
   gap: 1px;
-  width: 7px;
-  height: 19px;
+  width: 8px;
+  height: 21px;
   border-radius: 2px;
+}
+/*
+ * With four seats or fewer the tracks leave the ribbon and stand as a block of
+ * their own down the banner's right side, three times the size: where each
+ * player's city stands is the race in Crown & Castle, and it was a 19 px
+ * smudge (docs/phase17.md §7).
+ */
+.hud-banner[data-tracks="wide"] {
+  grid-template-columns: 60px minmax(0, 1fr) auto;
+  flex-basis: 286px;
+  min-width: 286px;
+  max-width: 352px;
+}
+.hud-banner[data-tracks="wide"] .hud-tracks {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+  margin: 0 8px 8px 0;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(212, 173, 74, 0.3);
+}
+.hud-banner[data-tracks="wide"] .hud-tracks > span {
+  width: 13px;
+  height: 52px;
+  gap: 2px;
+  border-radius: 3px;
+}
+.hud-banner[data-tracks="wide"] .hud-tracks > span > i {
+  height: auto;
+  flex: 1 1 0;
+  border-radius: 2px;
+}
+.hud-banner[data-tracks="wide"] .hud-tracks > span[data-metropolis="true"] {
+  box-shadow: 0 0 0 2px var(--hud-accent);
+}
+.hud-banner[data-tracks="wide"] .hud-tracks > span[data-metropolis="true"]::after {
+  content: "♛";
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 1;
+  color: #ffe08a;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+}
+.hud-banners[data-compact="true"] .hud-banner[data-tracks="wide"] .hud-tracks {
+  display: none;
 }
 .hud-tracks > span[data-metropolis="true"] {
   box-shadow: 0 0 0 1.5px var(--hud-accent);
@@ -1346,6 +1454,297 @@
   font-size: 14px;
 }
 
+/* --- The improvement flip book above the action buttons (docs/phase17.md §7) --- */
+
+.hud-actions-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+}
+.hud-book {
+  position: relative;
+  pointer-events: auto;
+  padding: 13px 8px 8px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(74, 47, 28, 0.96), rgba(38, 24, 14, 0.97));
+  border: 1px solid rgba(212, 173, 74, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 190, 0.14),
+    0 8px 20px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 200ms;
+}
+.hud-book[data-ready="true"] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 190, 0.14),
+    0 0 0 2px rgba(243, 207, 111, 0.55),
+    0 0 22px rgba(243, 207, 111, 0.4),
+    0 8px 20px rgba(0, 0, 0, 0.5);
+}
+/* The ring binding along the top edge. */
+.hud-book-rings {
+  position: absolute;
+  top: -6px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.hud-book-rings i {
+  width: 7px;
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #8d8f96, #e8e9ee 45%, #6f7178);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.hud-book-title {
+  display: block;
+  width: 100%;
+  padding: 0 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--hud-text);
+  font-family: var(--hud-font);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.hud-book-title:hover {
+  color: #fff1c4;
+}
+.hud-book-pages {
+  display: flex;
+  gap: 6px;
+}
+.hud-book-page {
+  position: relative;
+  width: 88px;
+  padding: 0 0 6px;
+  border: 1px solid rgba(60, 40, 20, 0.6);
+  border-radius: 6px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #f3e8cf, #e2d3b0);
+  color: #2a1c0c;
+  font-family: var(--hud-font);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition:
+    transform 140ms,
+    box-shadow 200ms,
+    filter 200ms;
+}
+.hud-book-page[data-ready="false"] {
+  filter: saturate(0.75) brightness(0.86);
+}
+.hud-book-page:hover {
+  filter: none;
+  transform: translateY(-2px);
+}
+.hud-book-page[data-ready="true"] {
+  box-shadow:
+    0 0 0 2px #f3cf6f,
+    0 0 14px rgba(243, 207, 111, 0.75);
+  animation: hud-book-ready 1.5s ease-in-out infinite;
+}
+@keyframes hud-book-ready {
+  50% {
+    box-shadow:
+      0 0 0 2px #fff1c4,
+      0 0 22px rgba(255, 233, 160, 0.95);
+  }
+}
+.hud-book-name {
+  width: 100%;
+  padding: 4px 0 3px;
+  background: var(--track);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+}
+.hud-book-crown {
+  margin-left: 4px;
+  color: #ffe08a;
+}
+.hud-book-pips {
+  display: flex;
+  gap: 3px;
+}
+.hud-book-pips i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: rgba(42, 28, 12, 0.12);
+  border: 1px solid rgba(42, 28, 12, 0.35);
+}
+.hud-book-pips i[data-unlock="true"] {
+  border-color: #b8860b;
+  border-width: 2px;
+}
+.hud-book-pips i[data-on="true"] {
+  background: var(--track);
+  border-color: rgba(0, 0, 0, 0.45);
+}
+.hud-book-pips i[data-next="true"] {
+  background: repeating-linear-gradient(135deg, #f3cf6f 0 3px, #fff6d6 3px 6px);
+  border-color: #b8860b;
+}
+.hud-book-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  font-size: 13px;
+  line-height: 1;
+}
+.hud-book-cost b {
+  font-size: 17px;
+}
+.hud-book-cost[data-short="true"] b {
+  color: #9b2226;
+}
+.hud-book-go {
+  min-height: 18px;
+  padding: 2px 8px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(42, 28, 12, 0.6);
+}
+.hud-book-page[data-ready="true"] .hud-book-go {
+  background: linear-gradient(180deg, #d9a437, #a8771d);
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
+}
+@media (max-width: 1279px), (max-height: 719px) {
+  .hud-book-page {
+    width: 64px;
+  }
+  .hud-book-pips i {
+    width: 8px;
+    height: 8px;
+  }
+  .hud-book-go {
+    display: none;
+  }
+}
+
+/* The barbarians' threat card beside their track (docs/phase17.md §7). */
+.hud-threat {
+  width: max-content;
+  min-width: 210px;
+  padding: 8px 12px 9px;
+  font-family: var(--hud-font);
+  color: var(--hud-text);
+  background: var(--hud-panel);
+  border: 1px solid var(--hud-border);
+  border-left: 3px solid #b3261a;
+  border-radius: 8px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+.hud-threat[data-holds="true"] {
+  border-left-color: #5fa35a;
+}
+.hud-threat-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hud-text-dim);
+}
+.hud-threat-head svg {
+  fill: currentColor;
+}
+.hud-threat-steps {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 4px;
+}
+.hud-threat-steps i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(244, 241, 234, 0.16);
+  border: 1px solid rgba(244, 241, 234, 0.28);
+}
+.hud-threat-steps i[data-on="true"] {
+  background: var(--hud-accent);
+  border-color: #fff1c4;
+  box-shadow: 0 0 6px rgba(217, 164, 55, 0.7);
+}
+.hud-threat-steps i[data-last="true"] {
+  border-radius: 3px;
+  border-color: #e0685c;
+}
+.hud-threat-count {
+  margin-left: auto;
+  font-size: 12px;
+}
+.hud-threat-count b {
+  color: #fff;
+  font-size: 15px;
+}
+.hud-threat-odds {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-top: 5px;
+}
+.hud-threat-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.hud-threat-side svg {
+  fill: currentColor;
+}
+.hud-threat-side b {
+  font-size: 26px;
+  line-height: 1;
+  color: #fff;
+}
+.hud-threat-side[data-side="fleet"] {
+  color: #ff9d8c;
+}
+.hud-threat-side[data-side="knights"] {
+  color: #a9d6ff;
+}
+.hud-threat-vs {
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--hud-text-dim);
+}
+.hud-threat-asleep {
+  font-size: 12px;
+  color: var(--hud-text-dim);
+}
+.hud-threat-verdict {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #ffb4a2;
+}
+.hud-threat-verdict[data-holds="true"] {
+  color: #b5e3a8;
+}
+.hud-threat-event {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--hud-text-dim);
+}
+
 @media (max-width: 1279px), (max-height: 719px) {
   .hud-banners .hud-banner {
     flex-basis: 80px;
@@ -1367,17 +1766,14 @@
   .hud-toast,
   .hud-tip,
   .hud-round[data-pulse="true"],
+  .hud-round[data-size="hero"][data-pulse="true"],
+  .hud-book-page[data-ready="true"],
   .hud-progress {
     animation: none;
   }
   .hud-turn-banner {
     animation: hud-turn 2600ms step-end both;
   }
-}
-
-:root {
-  --player-brown: #7d3c98; /* the sixth seat is drawn purple (docs/phase17.md §1) */
-  --player-silver: #8d8a80;
 }
 
 /* --- Cards panel (docs/card-art.md §6) ----------------------------------- */

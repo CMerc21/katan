@@ -223,8 +223,8 @@ describe("fit and lift", () => {
     }
   });
 
-  it("height-only pieces scale uniformly to world height (settlement 0.40, robber 0.50, knights 0.45-0.71, palisade 0.36)", () => {
-    const expected = { settlement: 0.2 * 2, robber: 0.5, knight_1: 0.49, knight_2: 0.45, knight_3: 0.49, knight_4: 0.71, palisade: 0.36, merchant: 0.46, port_sign: 0.4 } as const;
+  it("height-only pieces scale uniformly to world height (settlement 0.48, robber 0.50, knights 0.45-0.71, palisade 0.36)", () => {
+    const expected = { settlement: 0.24 * 2, robber: 0.5, knight_1: 0.49, knight_2: 0.45, knight_3: 0.49, knight_4: 0.71, palisade: 0.36, merchant: 0.46, port_sign: 0.4 } as const;
     for (const name of Object.keys(expected) as (keyof typeof expected)[]) {
       const g = prepareGeometry(meshyBox(0.9, 1, 0.9), PIECES[name]);
       const { scale } = pieceFit(PIECES[name], g);

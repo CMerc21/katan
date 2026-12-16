@@ -16,7 +16,7 @@ import { usePropModel } from "./propModels";
 import { DETAIL_GAIN } from "./loadPiece";
 import type { HexId } from "@katan/engine";
 import { box, cone, cyl, dodeca, facetedCone, halfSphere, ico, merge, octa, part, prism, sphere, torus } from "./geo";
-import { SEA_HEIGHT, SLAB_HEIGHT, hexWorld } from "./layout3d";
+import { AIRBORNE_LAYER, SEA_HEIGHT, SLAB_HEIGHT, hexWorld } from "./layout3d";
 import * as P from "./palette";
 import { clearAround, type Clearing, type Placed } from "./clearings";
 import { INSTANCED_KINDS, PROP_SCALE, propsForHex, type PropKind, type PropTerrain } from "./props";
@@ -418,11 +418,11 @@ function Gull({ x, y, z, seed, idle }: { x: number; y: number; z: number; seed: 
   });
   return (
     <group ref={group} name="gull">
-      <mesh ref={left} position={[0, 0, 0]}>
+      <mesh ref={left} position={[0, 0, 0]} layers={AIRBORNE_LAYER}>
         <boxGeometry args={[0.06, 0.004, 0.012]} />
         <meshStandardMaterial color={P.WOOL} />
       </mesh>
-      <mesh ref={right} position={[0, 0, 0]}>
+      <mesh ref={right} position={[0, 0, 0]} layers={AIRBORNE_LAYER}>
         <boxGeometry args={[0.06, 0.004, 0.012]} />
         <meshStandardMaterial color={P.WOOL} />
       </mesh>

@@ -27,16 +27,16 @@ The tokens below are the DOM's and the 2D thumbnails'. The 3D diorama follows th
 | water | `#4a7d8c` / deep `#3b6674` | sea, lakes |
 | hot token | `#c8412b` | 6 and 8 numerals |
 
-Player colours are heraldic tinctures:
+Player colours. None is the colour of a hex (docs/phase17.md §7), and the seat ids are still the engine's:
 
-| Seat colour | Name | Hex | Text on it |
+| Seat id | Drawn as | Hex | Text on it |
 |---|---|---|---|
-| red | gules | `#a12a1e` | white |
-| blue | azure | `#2a4d8f` | white |
-| orange | or | `#d9a21b` | ink |
-| white | argent | `#e8e4d8` | ink |
-| green | vert | `#2f6b3a` | white |
-| brown | purpure (the seat id is still `brown`; tenné matched the scenery, docs/phase17.md §1) | `#7d3c98` | white |
+| red | red | `#b3261a` | white |
+| blue | blue | `#2456b0` | white |
+| orange | orange (it was a wheat gold) | `#f27a12` | ink |
+| white | purple | `#7d3c98` | white |
+| green | black | `#2a2730` | white |
+| brown | rose | `#d94f8c` | ink |
 
 ## §2 Type
 

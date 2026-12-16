@@ -175,3 +175,13 @@ export function cameraBounds(bounds: Bounds, landBounds: Bounds): Bounds {
   const radius = Math.min(bounds.radius, landBounds.radius) + CAMERA_LAND_MARGIN;
   return { ...landBounds, cz: landBounds.cz + CAMERA_HUD_SHIFT, radius };
 }
+
+/** The raycast targets' layer (`Interaction`): seen by the camera, never drawn into a shadow or picked up as scenery. */
+export const TARGET_LAYER = 1;
+/**
+ * Things in the air (gulls, birds, chimney smoke). The camera sees this layer
+ * and the sun's shadow pass follows the camera, but the contact-shadow camera
+ * only sees layer 0, so nothing that flies leaves a blob on the ground when
+ * that pass holds its picture (`GroundShadows` in Board3D).
+ */
+export const AIRBORNE_LAYER = 2;
