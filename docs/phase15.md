@@ -105,7 +105,7 @@ The numbers are from the dev container's software renderer, where counts are mea
 
 ## §8 Three designs of every piece
 
-Every player piece was rebuilt from scratch as a chunky board-game miniature on a thick round base in its owner's colour, in three designs that differ in shape and not in shade. The player picks one per kind under Settings → Pieces (`settings.pieces`, kept on the device with the other settings); the choice is the viewer's own, so two players at one table can look at different sets.
+Every player piece was rebuilt from scratch as a chunky board-game miniature on a thick round base in its owner's colour, in three designs that differ in shape and not in shade. The player picks one per kind under Settings → Pieces (a section that opens on a click, so the settings sheet stays short; `settings.pieces`, kept on the device with the other settings); the choice is the viewer's own, so two players at one table can look at different sets.
 
 | Kind (`PieceKind`) | A | B | C |
 |---|---|---|---|

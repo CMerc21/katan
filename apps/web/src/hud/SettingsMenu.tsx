@@ -75,9 +75,12 @@ export function SettingsBody({ showGraphics = false, activeQuality }: { showGrap
             </div>
             <p className="mt-1 text-xs text-ink-soft">{SCENES[settings.scene].blurb}</p>
           </fieldset>
-          <fieldset className="mt-3">
-            <legend className="font-semibold">Pieces</legend>
-            <p className="text-xs text-ink-soft">Each kind of piece comes in three designs. Yours is what you see; other players choose their own.</p>
+          {/* Closed by default: six rows of choices would push the lobby's settings sheet over its Play button. */}
+          <details className="mt-3" data-testid="pieces-section">
+            <summary className="cursor-pointer select-none font-semibold" data-testid="pieces-toggle">
+              Pieces <span className="text-xs font-normal text-ink-soft">three designs of each, pick yours</span>
+            </summary>
+            <p className="mt-1 text-xs text-ink-soft">Yours is what you see; other players choose their own.</p>
             {PIECE_KINDS.map((kind) => (
               <div key={kind} className="mt-1.5" role="radiogroup" aria-label={PIECE_DESIGN_LABELS[kind].title}>
                 <div className="text-xs text-ink-soft">{PIECE_DESIGN_LABELS[kind].title}</div>
@@ -90,7 +93,7 @@ export function SettingsBody({ showGraphics = false, activeQuality }: { showGrap
                 </div>
               </div>
             ))}
-          </fieldset>
+          </details>
           <label className="mt-3 flex items-center gap-2">
             <input type="checkbox" checked={settings.followTurns} onChange={(e) => update({ followTurns: e.target.checked })} data-testid="follow-turns" />
             Follow turns with the camera

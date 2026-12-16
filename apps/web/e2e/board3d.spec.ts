@@ -94,6 +94,7 @@ test("Settings → Pieces picks a design per kind and keeps it (docs/phase15.md 
   });
   await startGame(page, "off");
   await page.getByTestId("settings").click();
+  await page.getByTestId("pieces-toggle").click();
   await expect(page.getByTestId("piece-settlement-a")).toHaveAttribute("aria-checked", "true");
   await page.getByTestId("piece-settlement-c").click();
   await expect(page.getByTestId("piece-settlement-c")).toHaveAttribute("aria-checked", "true");
