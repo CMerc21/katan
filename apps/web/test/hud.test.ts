@@ -4,7 +4,8 @@ import { boardBounds, hexWorld } from "@/board3d/layout3d";
 import type { RedactedState } from "@/driver/types";
 import { TRACK_TILES, bankLayout, barbarianTrackLayout, cardLayout, pileLayout, pileSlot, seatFrom } from "@/board/props/layout";
 import { HUD_COPY } from "@/hud/hudCopy";
-import { bannerStats, costRows, handSize, onlyEndTurnLeft, pushRoll, rollHistogram, waitingText } from "@/hud/model";
+import { bannerStats, costRows, handSize, pushRoll, rollHistogram, waitingText } from "@/hud/model";
+import { nothingToBuild } from "@/hud/story";
 
 const PLAYERS = [
   { id: "a", name: "Ada" },
@@ -80,10 +81,13 @@ describe("docs/phase12.md §4 build cost card rows", () => {
 });
 
 describe("docs/phase12.md §5 end turn pulse and the status line", () => {
-  it("pulses only when nothing but END_TURN is left", () => {
-    expect(onlyEndTurnLeft([{ type: "END_TURN", playerId: "a" }])).toBe(true);
-    expect(onlyEndTurnLeft([{ type: "END_TURN", playerId: "a" }, { type: "BUILD_ROAD", playerId: "a", edge: "e" }])).toBe(false);
-    expect(onlyEndTurnLeft([])).toBe(false);
+  it("docs/phase17.md §5: pulses when the turn can end and nothing can be built, bought, played or moved; a trade does not count", () => {
+    const hand = { wood: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
+    expect(nothingToBuild([{ type: "END_TURN", playerId: "a" }])).toBe(true);
+    expect(nothingToBuild([{ type: "END_TURN", playerId: "a" }, { type: "OFFER_TRADE", playerId: "a", give: { ...hand, wood: 1 }, receive: { ...hand, ore: 1 } }, { type: "MARITIME_TRADE", playerId: "a", give: "wood", giveCount: 4, receive: "ore" }])).toBe(true);
+    expect(nothingToBuild([{ type: "END_TURN", playerId: "a" }, { type: "BUILD_ROAD", playerId: "a", edge: "e" }])).toBe(false);
+    expect(nothingToBuild([{ type: "END_TURN", playerId: "a" }, { type: "PLAY_KNIGHT", playerId: "a" }])).toBe(false);
+    expect(nothingToBuild([])).toBe(false);
   });
 
   it("names who the game waits for", () => {

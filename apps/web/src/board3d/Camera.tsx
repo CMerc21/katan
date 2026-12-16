@@ -241,6 +241,7 @@ export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = 
         target={target}
         enablePan
         panSpeed={0.6}
+        zoomToCursor
         touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         onChange={() => onMoved?.()}
         onStart={() => {

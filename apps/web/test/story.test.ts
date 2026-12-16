@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { GEOMETRY, builtInScenario, createGame, redact, type GameEvent, type Hand } from "@katan/engine";
+import { GEOMETRY, builtInScenario, createGame, hexVerticesOf, parseHexId, redact, type GameEvent, type Hand } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
-import { narrate, playableCards, stageMoment, type Story } from "@/hud/story";
+import { narrate, playableCards, robberMarks, stageMoment, type Story } from "@/hud/story";
 
 const PLAYERS = [
   { id: "a", name: "Ada" },
@@ -36,6 +36,16 @@ describe("docs/phase17.md §4 the narration line", () => {
     );
     expect(story?.text).toBe("You rolled 5: Bo gets 1 wool and 1 cloth");
     expect(story?.tone).toBe("plain");
+  });
+
+  it("the fleet's step rides on the roll that moved it, whichever of the two the production follows", () => {
+    const roll = ev({ kind: "diceRolled", playerId: "a", dice: [1, 2], red: 1, event: "fleet" });
+    const fleet = ev({ kind: "fleetAdvanced", position: 2 }, 2);
+    const gain = ev({ kind: "produced", gains: [{ playerId: "a", hex: hex(), resource: "ore", count: 1 }] }, 3);
+    expect(tell([roll, fleet], crown())?.text).toBe("You rolled 3 · barbarians 2 of 7");
+    expect(tell([roll, fleet, gain], crown())?.text).toBe("You rolled 3: you get 1 ore · barbarians 2 of 7");
+    expect(tell([roll, gain, fleet], crown())?.text).toBe("You rolled 3: you get 1 ore · barbarians 2 of 7");
+    expect(tell([fleet], crown())?.text).toBe("The barbarian fleet sails closer (2 of 7)");
   });
 
   it("a bot's build, trade and steal are told, with the card named only to the two involved", () => {
@@ -89,5 +99,25 @@ describe("docs/phase17.md §5 the Cards badge", () => {
     expect(playableCards([])).toBe(0);
     expect(playableCards([{ type: "END_TURN", playerId: "a" }])).toBe(0);
     expect(playableCards([{ type: "PLAY_KNIGHT", playerId: "a" }, { type: "PLAY_MONOPOLY", playerId: "a", resource: "ore" }, { type: "PLAY_MONOPOLY", playerId: "a", resource: "wool" }])).toBe(2);
+  });
+});
+
+describe("docs/phase17.md §3 robber marks", () => {
+  it("lists who a tile would rob, with their hand size, never the viewer", () => {
+    const state = createGame({ seed: "story", players: PLAYERS, board: "beginner" });
+    const hexId = Object.keys(state.board.hexes)[0]!;
+    const corners = parseHexId(hexId);
+    const vs = hexVerticesOf(corners);
+    state.players[1]!.settlements.push(vs[0]!);
+    state.players[1]!.hand.wood = 3;
+    state.players[2]!.cities.push(vs[2]!);
+    state.players[0]!.settlements.push(vs[4]!);
+    const marks = robberMarks(redact(state, "a"), hexId, "a");
+    expect(marks).toEqual([
+      { playerId: "b", color: state.players[1]!.color, cards: 3 },
+      { playerId: "c", color: state.players[2]!.color, cards: 0 },
+    ]);
+    const empty = Object.keys(state.board.hexes).find((h) => robberMarks(redact(state, "a"), h, "a").length === 0);
+    expect(empty).toBeDefined();
   });
 });

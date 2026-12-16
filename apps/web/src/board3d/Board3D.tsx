@@ -11,7 +11,7 @@
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, Vignette } from "@react-three/postprocessing";
 import { ContactShadows } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import * as THREE from "three";
 import type { Action, EdgeId, HexId, PlayerColor, Terrain, VertexId } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
@@ -38,7 +38,8 @@ import { woodTexture } from "./textures";
 import { bankLayout } from "@/board/props/layout";
 import { Icon } from "@/hud/icons";
 import { cardLabel, portLabel } from "@/game/labels";
-import { PLAYER_FILL } from "@/game/theme";
+import { PLAYER_FILL, PLAYER_TEXT } from "@/game/theme";
+import { robberMarks, type RobberMark } from "@/hud/story";
 import { Tiles, type TileInfo } from "./Tiles";
 import { FaceDownTiles } from "./Discovery3d";
 import { WayfarersBoard, wayfarersPieceList } from "./Wayfarers3d";
@@ -323,109 +324,60 @@ function Detector({ onDetected }: { onDetected: (q: Quality) => void }) {
   return null;
 }
 
-export function Board3D(props: Board3DProps) {
-  const { view, legal, mode, moveFrom = null, onPickShip, wagonPath = [], onPickStep, crownPick = NO_PICK, siege = null, onPickKnight, onPick, meColor, highlight = null, onAction, step = null, onSkip, onCancelMode, quality, onDegrade, onDetected, followTurns = false, overlay = null, children, tableProps, tableBounds, scene = DEFAULT_SCENE, introHeld = false } = props;
-  const config = SCENES[scene];
-  const outdoor = config.outdoor;
-  // Outdoors the table's props stand on rafts, so everything that rests on the table rides at the deck's height.
-  const tableLift = config.outdoor ? RAFT_DECK : 0;
-  useEffect(() => setSeaTint(...config.seaTint), [config.seaTint]);
-  const sun = useMemo(() => new THREE.Vector3(...lightPosition(0, 0, KEY_AZIMUTH, config.key.elevation, 1)), [config.key.elevation]);
-  const preset = QUALITY_PRESETS[quality];
-  const anchors = useAnchors();
-  const [resetToken, setResetToken] = useState(0);
-  const snapshot = useRef<CameraSnapshot | null>(null);
-  const [camVersion, setCamVersion] = useState(0);
-  const bumpCamera = useCallback(() => setCamVersion((v) => v + 1), []);
+/**
+ * A counter that ticks whenever the camera moves or the canvas resizes
+ * (docs/phase17.md §6). The DOM overlay subscribes to it; `Board3D` does not.
+ * The camera used to bump a state on `Board3D` itself, so every frame of a
+ * drag, a zoom or the load-in swoop reconciled the whole scene (every tile,
+ * prop and piece) and the picture stuttered while it moved.
+ */
+interface CameraStore {
+  readonly bump: () => void;
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly version: () => number;
+}
 
-  const hexIds = useMemo(() => Object.keys(view.board.hexes) as HexId[], [view.board]);
-  // docs/rules.md §17: face-down tiles show their back, no terrain relief and no props.
-  const hidden = useMemo(() => view.discovery?.hidden ?? [], [view.discovery]);
-  /*
-   * Land that touches neither sea nor frame (every coast of the classic
-   * boards) is dressed with a ring of open water, so the island sits in an
-   * ocean like a physical board instead of ending at the table top.
-   * Decoration only (`ringAround`): the engine never sees these cells.
-   */
-  const allSea = useMemo(
-    () => [...view.board.sea, ...ringAround(hexIds, new Set<HexId>([...hexIds, ...view.board.sea, ...view.board.frame]), 1)],
-    [hexIds, view.board.sea, view.board.frame],
-  );
-  const tiles: TileInfo[] = useMemo(
-    () => [
-      ...hexIds.map((id) => {
-        const t = view.board.hexes[id]!;
-        return hidden.includes(id) ? { id, kind: "land" as const, terrain: null, token: null } : { id, kind: "land" as const, terrain: t.terrain as Terrain, token: t.token };
-      }),
-      // Outdoors the ocean itself is the water round the coast, so the decorative ring is not drawn.
-      ...(outdoor ? view.board.sea : allSea).map((id) => ({ id, kind: "sea" as const, terrain: null, token: null })),
-      ...view.board.frame.map((id) => ({ id, kind: "frame" as const, terrain: null, token: null })),
-    ],
-    [hexIds, view.board, hidden, allSea, outdoor],
-  );
-  const propHexes = useMemo<PropHex[]>(() => tiles.filter((t) => (t.kind === "land" && t.terrain) || t.kind === "sea").map((t) => ({ id: t.id, terrain: t.kind === "sea" ? "sea" : (t.terrain as Terrain) })), [tiles]);
-  const robberCentred = view.board.hexes[view.robberHex]?.token === null;
-  const cityUpgrades = useMemo(() => crownCityUpgrades(view), [view]);
-  const landSet = useMemo(() => new Set(hexIds), [hexIds]);
-  const seaSet = useMemo(() => new Set(allSea), [allSea]);
-  /**
-   * A tile's interior rides its terrain's centre lift (`TERRAIN_LIFT`), so
-   * everything standing at the middle of a hex has to rise with it. Sea and
-   * frame cells are not in `board.hexes`, so they fall through to 0.
-   */
-  const liftOf = useCallback((hex: HexId) => (view.board.hexes[hex]?.terrain ? TERRAIN_LIFT[view.board.hexes[hex]!.terrain as Terrain] : 0), [view.board.hexes]);
-  const bounds = useMemo(() => boardBounds([...hexIds, ...allSea]), [hexIds, allSea]);
-  // The shadow frustum and the contact-shadow plane are fitted to the land alone.
-  const landBounds = useMemo(() => boardBounds(hexIds), [hexIds]);
-  const framed = useMemo(() => cameraBounds(bounds, landBounds), [bounds, landBounds]);
-  // The hovered target, for the port chip.
-  const [hover, setHover] = useState<{ kind: string; id: string } | null>(null);
-  const hoveredPort = useMemo(() => {
-    if (!hover || hover.kind !== "vertex") return null;
-    const port = view.board.ports.find((pt) => pt.vertices.includes(hover.id));
-    return port ? { vertex: hover.id, kind: port.kind } : null;
-  }, [hover, view.board.ports]);
-  const highlighted = useMemo(() => (highlight ? (view.players.find((p) => p.id === highlight) ?? null) : null), [highlight, view.players]);
-  const centre = useMemo<World>(() => ({ x: bounds.cx, z: bounds.cz }), [bounds]);
-  const targets = useMemo(() => computeTargets(legal, view.phase.kind, mode, moveFrom, wagonPath, crownPick), [legal, view.phase.kind, mode, moveFrom, wagonPath, crownPick]);
+function createCameraStore(): CameraStore {
+  let version = 0;
+  const listeners = new Set<() => void>();
+  return {
+    bump: () => {
+      version += 1;
+      for (const l of listeners) l();
+    },
+    subscribe: (l) => {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+    version: () => version,
+  };
+}
 
-  // Anchors: hex/vertex/edge → viewport through the camera (flying cards).
-  useEffect(() => {
-    anchors.setProjector((key) => {
-      const snap = snapshot.current;
-      if (!snap) return null;
-      // The bank and the deck are props on the table (docs/phase12.md §7): flights aim at their layout spots.
-      if (key === "bank" || key === "deck") {
-        const layout = bankLayout(bounds, view.scenario?.crown ? 8 : 5);
-        const p = projectWorld(snap, key === "bank" ? layout.centre : layout.deck, 0.2 + tableLift);
-        return p.visible ? { x: snap.rect.left + p.x, y: snap.rect.top + p.y } : null;
-      }
-      const [kind, id] = key.split(":", 2);
-      if (!id) return null;
-      const world = kind === "hex" ? hexWorld(id) : kind === "vertex" ? vertexWorld(id) : kind === "edge" ? edgeWorld(id).mid : null;
-      if (!world) return null;
-      const p = projectWorld(snap, world, SLAB_HEIGHT + 0.2);
-      return p.visible ? { x: snap.rect.left + p.x, y: snap.rect.top + p.y } : null;
-    });
-    return () => anchors.setProjector(null);
-  }, [anchors, bounds, view.scenario?.crown, tableLift]);
+interface OverlayPoint {
+  readonly key: string;
+  readonly world: World;
+  readonly y: number;
+}
 
-  // Overlay buttons for every target (accessibility and tests).
-  const points = useMemo(() => {
-    const out: { key: string; world: World; y: number }[] = [];
-    for (const v of targets.vertices.keys()) out.push({ key: `target-vertex-${v}`, world: vertexWorld(v), y: SLAB_HEIGHT + 0.1 });
-    for (const e of targets.edges.keys()) out.push({ key: `target-edge-${e}`, world: edgeWorld(e).mid, y: SLAB_HEIGHT + 0.05 });
-    for (const h of targets.hexes.keys()) out.push({ key: `target-hex-${h}`, world: hexWorld(h), y: SLAB_HEIGHT + 0.1 });
-    for (const e of targets.ships) out.push({ key: `target-ship-${e}`, world: edgeWorld(e).mid, y: SLAB_HEIGHT + 0.2 });
-    for (const v of targets.steps) out.push({ key: `target-step-${v}`, world: vertexWorld(v), y: SLAB_HEIGHT + 0.1 });
-    // Crown & Castle (docs/phase11.md §11)
-    for (const v of targets.knights) out.push({ key: `target-knight-${v}`, world: vertexWorld(v), y: SLAB_HEIGHT + 0.3 });
-    for (const v of targets.picks.vertices) out.push({ key: `target-pick-${v}`, world: vertexWorld(v), y: SLAB_HEIGHT + 0.1 });
-    for (const e of targets.picks.edges) out.push({ key: `target-pick-${e}`, world: edgeWorld(e).mid, y: SLAB_HEIGHT + 0.05 });
-    for (const h of targets.picks.hexes) out.push({ key: `target-pick-${h}`, world: hexWorld(h), y: SLAB_HEIGHT + 0.1 });
-    if (overlay) out.push({ key: "overlay", world: "hex" in overlay ? hexWorld(overlay.hex) : vertexWorld(overlay.vertex), y: SLAB_HEIGHT + 0.3 });
-    return out;
-  }, [targets, overlay]);
+interface BoardOverlayProps {
+  camera: CameraStore;
+  snapshot: { current: CameraSnapshot | null };
+  points: readonly OverlayPoint[];
+  targets: ReturnType<typeof computeTargets>;
+  view: RedactedState;
+  mode: TargetMode;
+  hoveredPort: { vertex: VertexId; kind: Board3DProps["view"]["board"]["ports"][number]["kind"] } | null;
+  overlay: Board3DProps["overlay"];
+  onAction: (action: Action) => void;
+  onPickShip: Board3DProps["onPickShip"];
+  onPickKnight: Board3DProps["onPickKnight"];
+  onPick: Board3DProps["onPick"];
+  onPickStep: Board3DProps["onPickStep"];
+}
+
+/** Everything drawn in the DOM over the canvas at a board position: the accessible target buttons, the robber marks, the port chip and the caller's popover. */
+function BoardOverlay({ camera, snapshot, points, targets, view, mode, hoveredPort, overlay, onAction, onPickShip, onPickKnight, onPick, onPickStep }: BoardOverlayProps) {
+  const camVersion = useSyncExternalStore(camera.subscribe, camera.version, camera.version);
   // Synchronous projection: overlay buttons change in the same render as the legal targets.
   const projected = useMemo(() => {
     const snap = snapshot.current;
@@ -433,7 +385,7 @@ export function Board3D(props: Board3DProps) {
     if (!snap) return [];
     const v = new THREE.Vector3();
     return points.map((p) => ({ key: p.key, ...projectWorld(snap, p.world, p.y, v) }));
-  }, [points, camVersion]);
+  }, [points, camVersion, snapshot]);
   const actionFor = useCallback(
     (key: string): Action | null => {
       if (key.startsWith("target-vertex-")) return targets.vertices.get(key.slice("target-vertex-".length)) ?? null;
@@ -443,205 +395,18 @@ export function Board3D(props: Board3DProps) {
     },
     [targets],
   );
-
-  // Animation cues.
-  const event = step?.kind === "event" ? step.event : null;
-  const justBuilt = event?.kind === "built" ? event : null;
-  const freshShip = event?.kind === "shipBuilt" ? { at: event.at, seq: event.seq } : event?.kind === "shipMoved" ? { at: event.to, seq: event.seq } : null;
-  const rolled = event?.kind === "diceRolled" ? event.dice[0] + event.dice[1] : null;
-  const rollKey = event?.kind === "diceRolled" ? event.seq : null;
-  const blockedHex = event?.kind === "productionBlocked" ? event.hex : null;
-  // docs/phase17.md §2: the rolled number's tiles stay lit from the dice landing until the last card has left them.
-  const [glow, setGlow] = useState<number | null>(null);
-  useEffect(() => {
-    if (event?.kind === "diceRolled") setGlow(event.card ? event.card.total : event.dice[0] + event.dice[1]);
-    else if (!(event?.kind === "produced" || event?.kind === "commoditiesProduced" || event?.kind === "productionBlocked" || event?.kind === "bankShort")) setGlow(null);
-  }, [event]);
-  // Crown & Castle (docs/phase11.md §11): a knight that just arrived pops in; the event die lands with the number dice.
-  const freshKnight = event?.kind === "knightBuilt" ? event.vertex : event?.kind === "knightMoved" || event?.kind === "knightDisplaced" ? event.to : event?.kind === "knightRetreated" ? event.to : null;
-  const eventDie = view.scenario?.crown ? (view.crown?.lastEvent ?? null) : null;
-  const focus = useMemo<World | null>(() => {
-    if (!followTurns || event?.kind !== "turnStarted" || event.playerId === view.viewer) return null;
-    const p = view.players.find((x) => x.id === event.playerId);
-    if (!p) return null;
-    const spots = [...p.settlements, ...p.cities].map(vertexWorld);
-    if (spots.length === 0) return null;
-    return { x: spots.reduce((n, s) => n + s.x, 0) / spots.length, z: spots.reduce((n, s) => n + s.z, 0) / spots.length };
-  }, [followTurns, event, view]);
-  const hero = useMemo<World | null>(() => {
-    if (view.phase.kind !== "ended" || !view.winner) return null;
-    const p = view.players.find((x) => x.id === view.winner);
-    const spots = p ? [...p.settlements, ...p.cities].map(vertexWorld) : [];
-    if (spots.length === 0) return null;
-    return { x: spots.reduce((n, s) => n + s.x, 0) / spots.length, z: spots.reduce((n, s) => n + s.z, 0) / spots.length };
-  }, [view]);
-
-  const me = view.players.find((p) => p.id === view.viewer);
-  const myVertices = useMemo(() => new Set([...(me?.settlements ?? []), ...(me?.cities ?? [])]), [me]);
-  const layers = useMemo(() => {
-    const l = new THREE.Layers();
-    l.set(INTERACTION_LAYER);
-    return l;
-  }, []);
-
-  // docs/phase17.md §1: no scenery where a piece stands. Keyed on the occupied spots, so the props are only laid out again when one is added.
-  const occupied = useMemo(() => {
-    const vertices = [...view.players.flatMap((p) => [...p.settlements, ...p.cities]), ...(view.crown?.knights.map((k) => k.at) ?? [])];
-    const edges = view.players.flatMap((p) => p.roads);
-    return JSON.stringify([vertices, edges]);
-  }, [view.players, view.crown?.knights]);
-  const cleared = useMemo(() => {
-    const [vertices, edges] = JSON.parse(occupied) as [string[], string[]];
-    return clearings(vertices, edges);
-  }, [occupied]);
-
+  const robberTargets = useMemo(() => {
+    const out: { hex: HexId; marks: RobberMark[]; x: number; y: number }[] = [];
+    for (const [hex, action] of targets.hexes) {
+      if (action.type !== "MOVE_ROBBER" || action.target === "pirate") continue;
+      const at = projected.find((p) => p.key === `target-hex-${hex}`);
+      if (at?.visible) out.push({ hex, marks: robberMarks(view, hex, view.viewer), x: at.x, y: at.y });
+    }
+    return out;
+  }, [targets, projected, view]);
   const overlayPos = projected.find((p) => p.key === "overlay");
-  // Life on the board (Atmosphere): smoke from every town, butterflies over the fields.
-  const chimneys = useMemo<Chimney[]>(() => view.players.flatMap((p) => [...p.settlements.map((v) => ({ at: vertexWorld(v), city: false })), ...p.cities.map((v) => ({ at: vertexWorld(v), city: true }))]), [view.players]);
-  const fields = useMemo(() => hexIds.filter((h) => !hidden.includes(h) && (view.board.hexes[h]?.terrain === "meadow" || view.board.hexes[h]?.terrain === "farmland")), [hexIds, hidden, view.board.hexes]);
-  // The load-in swoop runs once per mount, on presets with idle motion, unless the player asked for reduced motion.
-  const [intro] = useState(() => preset.idleMotion && !prefersReducedMotion());
-
   return (
-    <div className="relative h-full w-full" data-testid="board3d" data-quality={quality}>
-      <Canvas
-        shadows={preset.shadows ? { type: THREE.PCFSoftShadowMap } : false}
-        dpr={[1, preset.dpr]}
-        raycaster={{ layers }}
-        gl={{ antialias: quality !== "low", powerPreference: "high-performance", toneMapping: THREE.NeutralToneMapping, toneMappingExposure: config.exposure }}
-        onPointerMissed={() => {
-          if (onSkip) onSkip();
-          else onCancelMode?.();
-        }}
-        style={{ touchAction: "none" }}
-      >
-        <color attach="background" args={[config.backdrop]} />
-        <Exposure value={config.exposure} />
-        <DepthFog bounds={bounds} config={config} />
-        <AmbientClock enabled={preset.idleMotion} />
-        <CameraRig bounds={framed} resetToken={resetToken} focus={focus} hero={hero} intro={intro} introHeld={introHeld} introFrom={config.intro} minElevation={config.minElevation} elevation={config.elevation} />
-        {intro && config.intro.dusk && <IntroLight held={introHeld} exposure={config.exposure} />}
-        <Lights shadows={preset.shadows} shadowMap={preset.shadowMap} bounds={bounds} landBounds={landBounds} environment={preset.envIntensity > 0} config={config} />
-        <DioramaEnvironment intensity={preset.envIntensity} keyAzimuth={KEY_AZIMUTH} keyElevation={config.key.elevation} colours={config.env} />
-        {config.outdoor ? (
-          <>
-            {config.sky && <Sky sky={config.sky} sun={sun} />}
-            <Ocean bounds={bounds} shadows={preset.shadows} onTap={() => (onSkip ? onSkip() : onCancelMode?.())} onDoubleTap={() => setResetToken((t) => t + 1)} />
-            {scene === "bay" && <Mountains bounds={bounds} trees={preset.propDensity >= 0.7} />}
-            <Rafts propBounds={tableBounds ?? bounds} bounds={bounds} seats={view.players.length} crown={view.scenario?.crown === true} tides={view.scenario?.tides === true} shadows={preset.shadows} />
-          </>
-        ) : (
-          <Table bounds={bounds} shadows={preset.shadows} onTap={() => (onSkip ? onSkip() : onCancelMode?.())} onDoubleTap={() => setResetToken((t) => t + 1)} />
-        )}
-        <group name="board">
-          <Tiles tiles={tiles} robberHex={view.robberHex} rolled={rolled} rollKey={rollKey} blockedHex={blockedHex} shadows={preset.shadows} idle={preset.idleMotion} glow={glow} />
-          {(hidden.length > 0 || view.board.hidden) && <FaceDownTiles hidden={hidden} shadows={preset.shadows} />}
-          {preset.contactShadows && (
-            /* Grounding for the pieces and props: the plane sits just clear of the
-               tops' relief, so the slabs themselves never darken it. */
-            <>
-              <AutoClear on />
-              <ContactShadows
-                position={[landBounds.cx, SLAB_HEIGHT + CONTACT_LIFT, landBounds.cz]}
-                scale={(landBounds.radius + SHADOW_MARGIN) * 2}
-                resolution={1024}
-                far={0.9}
-                blur={2.4}
-                opacity={0.5}
-                frames={Infinity}
-              />
-              <AutoClear on={false} />
-            </>
-          )}
-          <Props hexes={propHexes} density={preset.propDensity} idle={preset.idleMotion} shadows={preset.shadows} clear={cleared} />
-          <Foam land={landSet} sea={seaSet} centre={centre} />
-          {view.board.ports.map((port) => (
-            <Harbor key={port.edge} port={port} centre={centre} owned={port.vertices.some((v) => myVertices.has(v))} shadows={preset.shadows} land={landSet} />
-          ))}
-          <group name="pieces">
-            {view.players.flatMap((p) => [
-              ...p.roads.map((e) => <RoadFigure key={`r:${e}`} edge={e} color={p.color} fresh={justBuilt?.piece === "road" && justBuilt.at === e} seq={justBuilt?.seq ?? null} shadows={preset.shadows} />),
-              ...p.settlements.map((v) => <SettlementFigure key={`s:${v}`} vertex={v} color={p.color} fresh={justBuilt?.piece === "settlement" && justBuilt.at === v} seq={justBuilt?.seq ?? null} shadows={preset.shadows} />),
-              ...p.cities.map((v) => {
-                const up = cityUpgrades.get(v);
-                const fresh = justBuilt?.piece === "city" && justBuilt.at === v;
-                return up ? (
-                  <CrownCityFigure key={`c:${v}`} vertex={v} color={p.color} walled={up.walled} metropolis={up.metropolis} fresh={fresh} seq={justBuilt?.seq ?? null} shadows={preset.shadows} />
-                ) : (
-                  <CityFigure key={`c:${v}`} vertex={v} color={p.color} fresh={fresh} seq={justBuilt?.seq ?? null} shadows={preset.shadows} />
-                );
-              }),
-              ...p.ships.map((e) => <ShipFigure key={`sh:${e}`} edge={e} color={p.color} fresh={freshShip?.at === e} seq={freshShip?.seq ?? null} shadows={preset.shadows} />),
-            ])}
-          </group>
-          <WayfarersBoard view={view} shadows={preset.shadows} idle={preset.idleMotion} centre={centre} land={landSet} />
-          <CrownBoard view={view} shadows={preset.shadows} freshKnight={freshKnight} liftOf={liftOf} />
-          {preset.idleMotion && <Atmosphere bounds={bounds} chimneys={chimneys} sea={allSea} fields={fields} shadows={preset.shadows} />}
-          <BannerBoard view={view} shadows={preset.shadows} idle={preset.idleMotion} siege={siege} />
-          <AnimatedRobber hex={view.robberHex} shadows={preset.shadows} centred={robberCentred} liftOf={liftOf} />
-          {view.pirateHex !== null && <AnimatedPirate hex={view.pirateHex} shadows={preset.shadows} />}
-          {highlighted && <PlayerHighlight player={highlighted} idle={preset.idleMotion} />}
-          <InteractionLayer targets={targets} color={meColor} onAction={onAction} onHover={setHover} idle={preset.idleMotion} subtle={mode === null} liftOf={liftOf} {...(onPickShip ? { onPickShip } : {})} {...(onPickStep ? { onPickStep } : {})} {...(onPickKnight ? { onPickKnight } : {})} {...(onPick ? { onPick } : {})} />
-          <group position={[0, tableLift, 0]} name="table-props">
-            <DiceTray3D bounds={bounds} dice={view.lastRoll} rollKey={rollKey} shadows={preset.shadows} eventDie={eventDie} redDie={view.scenario?.crown === true} />
-            {tableProps}
-          </group>
-          {children}
-        </group>
-        <Projector snapshot={snapshot} onChange={bumpCamera} />
-        {onDetected && <Detector onDetected={onDetected} />}
-        {onDegrade && <Watchdog onDegrade={() => onDegrade(quality)} />}
-        {preset.postfx && (
-          <EffectComposer enabled multisampling={0}>
-            {/* Only the lit openings clear this threshold; the board's own
-                highlights stay under it, so the bloom reads as lamplight
-                rather than a haze over everything. */}
-            {preset.bloom ? <Bloom intensity={0.8} luminanceThreshold={0.9} luminanceSmoothing={0.2} mipmapBlur radius={0.65} /> : <></>}
-            {/* No tilt-shift: the blur it laid over the top and bottom of the
-                frame softened the banners' side of the board and the near
-                piles, and the miniature read came out as an out-of-focus one.
-                The vignette alone shades the corners without touching the board. */}
-            {/* A light grade: a touch more colour and contrast, so the late sun reads as warm light and not a beige wash. */}
-            <HueSaturation saturation={0.14} />
-            <BrightnessContrast contrast={0.08} />
-            <Vignette offset={0.5} darkness={config.vignette} />
-          </EffectComposer>
-        )}
-      </Canvas>
-
-      {/* A text summary of the pieces for assistive tech (and the specs count them here). */}
-      <ul className="sr-only" data-testid="board" aria-label="Pieces on the board">
-        {view.players.flatMap((p) => [
-          ...p.roads.map((e) => (
-            <li key={`r:${e}`} data-piece="road" data-color={p.color}>
-              {p.name} road on {e}
-            </li>
-          )),
-          ...p.settlements.map((v) => (
-            <li key={`s:${v}`} data-piece="settlement" data-color={p.color}>
-              {p.name} settlement at {v}
-            </li>
-          )),
-          ...p.cities.map((v) => (
-            <li key={`c:${v}`} data-piece="city" data-color={p.color}>
-              {p.name} city at {v}
-            </li>
-          )),
-          ...p.ships.map((e) => (
-            <li key={`sh:${e}`} data-piece="ship" data-color={p.color}>
-              {p.name} ship on {e}
-            </li>
-          )),
-        ])}
-        <li data-piece="robber">Robber on {view.robberHex}</li>
-        {view.pirateHex !== null && <li data-piece="pirate">Pirate on {view.pirateHex}</li>}
-        {[...wayfarersPieceList(view), ...crownPieceList(view), ...bannerPieceList(view)].map((item) => (
-          <li key={item.key} data-piece={item.piece} data-color={item.color}>
-            {item.text}
-          </li>
-        ))}
-      </ul>
-
+    <>
       {/* Accessible targets over the canvas: same actions as the raycast layer. */}
       <div className="pointer-events-none absolute inset-0" data-testid="targets">
         {projected
@@ -740,6 +505,21 @@ export function Board3D(props: Board3DProps) {
           })}
       </div>
 
+      {/* docs/phase17.md §3: every tile the robber could move to says whose buildings it would hit and how many cards they hold. */}
+      {robberTargets.map(({ hex, marks, x, y }) => (
+        <div key={hex} className="robber-mark pointer-events-none absolute z-10" style={{ left: x, top: y }} data-testid={`robber-mark-${hex}`} data-empty={marks.length === 0 ? "true" : undefined}>
+          {marks.length === 0 ? (
+            <span className="robber-mark-none">nobody</span>
+          ) : (
+            marks.map((m) => (
+              <span key={m.playerId} className="robber-mark-pip" style={{ background: PLAYER_FILL[m.color], color: PLAYER_TEXT[m.color] }} title={`${view.players.find((p) => p.id === m.playerId)?.name ?? ""}: ${m.cards} cards`}>
+                {m.cards}
+              </span>
+            ))
+          )}
+        </div>
+      ))}
+
       {/* A settlement target on a port: the port's ratio, where the sign is too small to read. */}
       {hoveredPort &&
         (() => {
@@ -759,6 +539,311 @@ export function Board3D(props: Board3DProps) {
           {overlay.node}
         </div>
       )}
+    </>
+  );
+}
+
+export function Board3D(props: Board3DProps) {
+  const { view, legal, mode, moveFrom = null, onPickShip, wagonPath = [], onPickStep, crownPick = NO_PICK, siege = null, onPickKnight, onPick, meColor, highlight = null, onAction, step = null, onSkip, onCancelMode, quality, onDegrade, onDetected, followTurns = false, overlay = null, children, tableProps, tableBounds, scene = DEFAULT_SCENE, introHeld = false } = props;
+  const config = SCENES[scene];
+  const outdoor = config.outdoor;
+  // Outdoors the table's props stand on rafts, so everything that rests on the table rides at the deck's height.
+  const tableLift = config.outdoor ? RAFT_DECK : 0;
+  useEffect(() => setSeaTint(...config.seaTint), [config.seaTint]);
+  const sun = useMemo(() => new THREE.Vector3(...lightPosition(0, 0, KEY_AZIMUTH, config.key.elevation, 1)), [config.key.elevation]);
+  const preset = QUALITY_PRESETS[quality];
+  const anchors = useAnchors();
+  const [resetToken, setResetToken] = useState(0);
+  const snapshot = useRef<CameraSnapshot | null>(null);
+  // The camera's moves are published to the overlay alone (docs/phase17.md §6); the board itself does not render again for them.
+  const cameraStore = useMemo(createCameraStore, []);
+
+  const hexIds = useMemo(() => Object.keys(view.board.hexes) as HexId[], [view.board]);
+  // docs/rules.md §17: face-down tiles show their back, no terrain relief and no props.
+  const hidden = useMemo(() => view.discovery?.hidden ?? [], [view.discovery]);
+  /*
+   * Land that touches neither sea nor frame (every coast of the classic
+   * boards) is dressed with a ring of open water, so the island sits in an
+   * ocean like a physical board instead of ending at the table top.
+   * Decoration only (`ringAround`): the engine never sees these cells.
+   */
+  const allSea = useMemo(
+    () => [...view.board.sea, ...ringAround(hexIds, new Set<HexId>([...hexIds, ...view.board.sea, ...view.board.frame]), 1)],
+    [hexIds, view.board.sea, view.board.frame],
+  );
+  const tiles: TileInfo[] = useMemo(
+    () => [
+      ...hexIds.map((id) => {
+        const t = view.board.hexes[id]!;
+        return hidden.includes(id) ? { id, kind: "land" as const, terrain: null, token: null } : { id, kind: "land" as const, terrain: t.terrain as Terrain, token: t.token };
+      }),
+      // Outdoors the ocean itself is the water round the coast, so the decorative ring is not drawn.
+      ...(outdoor ? view.board.sea : allSea).map((id) => ({ id, kind: "sea" as const, terrain: null, token: null })),
+      ...view.board.frame.map((id) => ({ id, kind: "frame" as const, terrain: null, token: null })),
+    ],
+    [hexIds, view.board, hidden, allSea, outdoor],
+  );
+  const propHexes = useMemo<PropHex[]>(() => tiles.filter((t) => (t.kind === "land" && t.terrain) || t.kind === "sea").map((t) => ({ id: t.id, terrain: t.kind === "sea" ? "sea" : (t.terrain as Terrain) })), [tiles]);
+  const robberCentred = view.board.hexes[view.robberHex]?.token === null;
+  const cityUpgrades = useMemo(() => crownCityUpgrades(view), [view]);
+  const landSet = useMemo(() => new Set(hexIds), [hexIds]);
+  const seaSet = useMemo(() => new Set(allSea), [allSea]);
+  /**
+   * A tile's interior rides its terrain's centre lift (`TERRAIN_LIFT`), so
+   * everything standing at the middle of a hex has to rise with it. Sea and
+   * frame cells are not in `board.hexes`, so they fall through to 0.
+   */
+  const liftOf = useCallback((hex: HexId) => (view.board.hexes[hex]?.terrain ? TERRAIN_LIFT[view.board.hexes[hex]!.terrain as Terrain] : 0), [view.board.hexes]);
+  const bounds = useMemo(() => boardBounds([...hexIds, ...allSea]), [hexIds, allSea]);
+  // The shadow frustum and the contact-shadow plane are fitted to the land alone.
+  const landBounds = useMemo(() => boardBounds(hexIds), [hexIds]);
+  const framed = useMemo(() => cameraBounds(bounds, landBounds), [bounds, landBounds]);
+  // The hovered target, for the port chip.
+  const [hover, setHover] = useState<{ kind: string; id: string } | null>(null);
+  const hoveredPort = useMemo(() => {
+    if (!hover || hover.kind !== "vertex") return null;
+    const port = view.board.ports.find((pt) => pt.vertices.includes(hover.id));
+    return port ? { vertex: hover.id, kind: port.kind } : null;
+  }, [hover, view.board.ports]);
+  const highlighted = useMemo(() => (highlight ? (view.players.find((p) => p.id === highlight) ?? null) : null), [highlight, view.players]);
+  const centre = useMemo<World>(() => ({ x: bounds.cx, z: bounds.cz }), [bounds]);
+  const targets = useMemo(() => computeTargets(legal, view.phase.kind, mode, moveFrom, wagonPath, crownPick), [legal, view.phase.kind, mode, moveFrom, wagonPath, crownPick]);
+
+  // Anchors: hex/vertex/edge → viewport through the camera (flying cards).
+  useEffect(() => {
+    anchors.setProjector((key) => {
+      const snap = snapshot.current;
+      if (!snap) return null;
+      // The bank and the deck are props on the table (docs/phase12.md §7): flights aim at their layout spots.
+      if (key === "bank" || key === "deck") {
+        const layout = bankLayout(bounds, view.scenario?.crown ? 8 : 5);
+        const p = projectWorld(snap, key === "bank" ? layout.centre : layout.deck, 0.2 + tableLift);
+        return p.visible ? { x: snap.rect.left + p.x, y: snap.rect.top + p.y } : null;
+      }
+      const [kind, id] = key.split(":", 2);
+      if (!id) return null;
+      const world = kind === "hex" ? hexWorld(id) : kind === "vertex" ? vertexWorld(id) : kind === "edge" ? edgeWorld(id).mid : null;
+      if (!world) return null;
+      const p = projectWorld(snap, world, SLAB_HEIGHT + 0.2);
+      return p.visible ? { x: snap.rect.left + p.x, y: snap.rect.top + p.y } : null;
+    });
+    return () => anchors.setProjector(null);
+  }, [anchors, bounds, view.scenario?.crown, tableLift]);
+
+  // Overlay buttons for every target (accessibility and tests).
+  const points = useMemo(() => {
+    const out: { key: string; world: World; y: number }[] = [];
+    for (const v of targets.vertices.keys()) out.push({ key: `target-vertex-${v}`, world: vertexWorld(v), y: SLAB_HEIGHT + 0.1 });
+    for (const e of targets.edges.keys()) out.push({ key: `target-edge-${e}`, world: edgeWorld(e).mid, y: SLAB_HEIGHT + 0.05 });
+    for (const h of targets.hexes.keys()) out.push({ key: `target-hex-${h}`, world: hexWorld(h), y: SLAB_HEIGHT + 0.1 });
+    for (const e of targets.ships) out.push({ key: `target-ship-${e}`, world: edgeWorld(e).mid, y: SLAB_HEIGHT + 0.2 });
+    for (const v of targets.steps) out.push({ key: `target-step-${v}`, world: vertexWorld(v), y: SLAB_HEIGHT + 0.1 });
+    // Crown & Castle (docs/phase11.md §11)
+    for (const v of targets.knights) out.push({ key: `target-knight-${v}`, world: vertexWorld(v), y: SLAB_HEIGHT + 0.3 });
+    for (const v of targets.picks.vertices) out.push({ key: `target-pick-${v}`, world: vertexWorld(v), y: SLAB_HEIGHT + 0.1 });
+    for (const e of targets.picks.edges) out.push({ key: `target-pick-${e}`, world: edgeWorld(e).mid, y: SLAB_HEIGHT + 0.05 });
+    for (const h of targets.picks.hexes) out.push({ key: `target-pick-${h}`, world: hexWorld(h), y: SLAB_HEIGHT + 0.1 });
+    if (overlay) out.push({ key: "overlay", world: "hex" in overlay ? hexWorld(overlay.hex) : vertexWorld(overlay.vertex), y: SLAB_HEIGHT + 0.3 });
+    return out;
+  }, [targets, overlay]);
+  // Animation cues.
+  const event = step?.kind === "event" ? step.event : null;
+  const justBuilt = event?.kind === "built" ? event : null;
+  const freshShip = event?.kind === "shipBuilt" ? { at: event.at, seq: event.seq } : event?.kind === "shipMoved" ? { at: event.to, seq: event.seq } : null;
+  const rolled = event?.kind === "diceRolled" ? event.dice[0] + event.dice[1] : null;
+  const rollKey = event?.kind === "diceRolled" ? event.seq : null;
+  const blockedHex = event?.kind === "productionBlocked" ? event.hex : null;
+  // docs/phase17.md §2: the rolled number's tiles stay lit from the dice landing until the last card has left them.
+  const [glow, setGlow] = useState<number | null>(null);
+  useEffect(() => {
+    if (event?.kind === "diceRolled") setGlow(event.card ? event.card.total : event.dice[0] + event.dice[1]);
+    else if (!(event?.kind === "produced" || event?.kind === "commoditiesProduced" || event?.kind === "productionBlocked" || event?.kind === "bankShort")) setGlow(null);
+  }, [event]);
+  // Crown & Castle (docs/phase11.md §11): a knight that just arrived pops in; the event die lands with the number dice.
+  const freshKnight = event?.kind === "knightBuilt" ? event.vertex : event?.kind === "knightMoved" || event?.kind === "knightDisplaced" ? event.to : event?.kind === "knightRetreated" ? event.to : null;
+  const eventDie = view.scenario?.crown ? (view.crown?.lastEvent ?? null) : null;
+  const focus = useMemo<World | null>(() => {
+    if (!followTurns || event?.kind !== "turnStarted" || event.playerId === view.viewer) return null;
+    const p = view.players.find((x) => x.id === event.playerId);
+    if (!p) return null;
+    const spots = [...p.settlements, ...p.cities].map(vertexWorld);
+    if (spots.length === 0) return null;
+    return { x: spots.reduce((n, s) => n + s.x, 0) / spots.length, z: spots.reduce((n, s) => n + s.z, 0) / spots.length };
+  }, [followTurns, event, view]);
+  const hero = useMemo<World | null>(() => {
+    if (view.phase.kind !== "ended" || !view.winner) return null;
+    const p = view.players.find((x) => x.id === view.winner);
+    const spots = p ? [...p.settlements, ...p.cities].map(vertexWorld) : [];
+    if (spots.length === 0) return null;
+    return { x: spots.reduce((n, s) => n + s.x, 0) / spots.length, z: spots.reduce((n, s) => n + s.z, 0) / spots.length };
+  }, [view]);
+
+  const me = view.players.find((p) => p.id === view.viewer);
+  const myVertices = useMemo(() => new Set([...(me?.settlements ?? []), ...(me?.cities ?? [])]), [me]);
+  const layers = useMemo(() => {
+    const l = new THREE.Layers();
+    l.set(INTERACTION_LAYER);
+    return l;
+  }, []);
+
+  // docs/phase17.md §1: no scenery where a piece stands. Keyed on the occupied spots, so the props are only laid out again when one is added.
+  const occupied = useMemo(() => {
+    const vertices = [...view.players.flatMap((p) => [...p.settlements, ...p.cities]), ...(view.crown?.knights.map((k) => k.at) ?? [])];
+    const edges = view.players.flatMap((p) => p.roads);
+    return JSON.stringify([vertices, edges]);
+  }, [view.players, view.crown?.knights]);
+  const cleared = useMemo(() => {
+    const [vertices, edges] = JSON.parse(occupied) as [string[], string[]];
+    return clearings(vertices, edges);
+  }, [occupied]);
+
+  // Life on the board (Atmosphere): smoke from every town, butterflies over the fields.
+  const chimneys = useMemo<Chimney[]>(() => view.players.flatMap((p) => [...p.settlements.map((v) => ({ at: vertexWorld(v), city: false })), ...p.cities.map((v) => ({ at: vertexWorld(v), city: true }))]), [view.players]);
+  const fields = useMemo(() => hexIds.filter((h) => !hidden.includes(h) && (view.board.hexes[h]?.terrain === "meadow" || view.board.hexes[h]?.terrain === "farmland")), [hexIds, hidden, view.board.hexes]);
+  // The load-in swoop runs once per mount, on presets with idle motion, unless the player asked for reduced motion.
+  const [intro] = useState(() => preset.idleMotion && !prefersReducedMotion());
+
+  return (
+    <div className="relative h-full w-full" data-testid="board3d" data-quality={quality}>
+      <Canvas
+        shadows={preset.shadows ? { type: THREE.PCFSoftShadowMap } : false}
+        dpr={[1, preset.dpr]}
+        raycaster={{ layers }}
+        gl={{ antialias: quality !== "low", powerPreference: "high-performance", toneMapping: THREE.NeutralToneMapping, toneMappingExposure: config.exposure }}
+        onPointerMissed={() => {
+          if (onSkip) onSkip();
+          else onCancelMode?.();
+        }}
+        style={{ touchAction: "none" }}
+      >
+        <color attach="background" args={[config.backdrop]} />
+        <Exposure value={config.exposure} />
+        <DepthFog bounds={bounds} config={config} />
+        <AmbientClock enabled={preset.idleMotion} />
+        <CameraRig bounds={framed} resetToken={resetToken} focus={focus} hero={hero} intro={intro} introHeld={introHeld} introFrom={config.intro} minElevation={config.minElevation} elevation={config.elevation} />
+        {intro && config.intro.dusk && <IntroLight held={introHeld} exposure={config.exposure} />}
+        <Lights shadows={preset.shadows} shadowMap={preset.shadowMap} bounds={bounds} landBounds={landBounds} environment={preset.envIntensity > 0} config={config} />
+        <DioramaEnvironment intensity={preset.envIntensity} keyAzimuth={KEY_AZIMUTH} keyElevation={config.key.elevation} colours={config.env} />
+        {config.outdoor ? (
+          <>
+            {config.sky && <Sky sky={config.sky} sun={sun} />}
+            <Ocean bounds={bounds} shadows={preset.shadows} onTap={() => (onSkip ? onSkip() : onCancelMode?.())} onDoubleTap={() => setResetToken((t) => t + 1)} />
+            {scene === "bay" && <Mountains bounds={bounds} trees={preset.propDensity >= 0.7} />}
+            <Rafts propBounds={tableBounds ?? bounds} bounds={bounds} seats={view.players.length} crown={view.scenario?.crown === true} tides={view.scenario?.tides === true} shadows={preset.shadows} />
+          </>
+        ) : (
+          <Table bounds={bounds} shadows={preset.shadows} onTap={() => (onSkip ? onSkip() : onCancelMode?.())} onDoubleTap={() => setResetToken((t) => t + 1)} />
+        )}
+        <group name="board">
+          <Tiles tiles={tiles} robberHex={view.robberHex} rolled={rolled} rollKey={rollKey} blockedHex={blockedHex} shadows={preset.shadows} idle={preset.idleMotion} glow={glow} />
+          {(hidden.length > 0 || view.board.hidden) && <FaceDownTiles hidden={hidden} shadows={preset.shadows} />}
+          {preset.contactShadows && (
+            /* Grounding for the pieces and props: the plane sits just clear of the
+               tops' relief, so the slabs themselves never darken it. */
+            <>
+              <AutoClear on />
+              <ContactShadows
+                position={[landBounds.cx, SLAB_HEIGHT + CONTACT_LIFT, landBounds.cz]}
+                scale={(landBounds.radius + SHADOW_MARGIN) * 2}
+                resolution={1024}
+                far={0.9}
+                blur={2.4}
+                opacity={0.5}
+                frames={Infinity}
+              />
+              <AutoClear on={false} />
+            </>
+          )}
+          <Props hexes={propHexes} density={preset.propDensity} idle={preset.idleMotion} shadows={preset.shadows} clear={cleared} />
+          <Foam land={landSet} sea={seaSet} centre={centre} />
+          {view.board.ports.map((port) => (
+            <Harbor key={port.edge} port={port} centre={centre} owned={port.vertices.some((v) => myVertices.has(v))} shadows={preset.shadows} land={landSet} />
+          ))}
+          <group name="pieces">
+            {view.players.flatMap((p) => [
+              ...p.roads.map((e) => <RoadFigure key={`r:${e}`} edge={e} color={p.color} fresh={justBuilt?.piece === "road" && justBuilt.at === e} seq={justBuilt?.seq ?? null} shadows={preset.shadows} />),
+              ...p.settlements.map((v) => <SettlementFigure key={`s:${v}`} vertex={v} color={p.color} fresh={justBuilt?.piece === "settlement" && justBuilt.at === v} seq={justBuilt?.seq ?? null} shadows={preset.shadows} />),
+              ...p.cities.map((v) => {
+                const up = cityUpgrades.get(v);
+                const fresh = justBuilt?.piece === "city" && justBuilt.at === v;
+                return up ? (
+                  <CrownCityFigure key={`c:${v}`} vertex={v} color={p.color} walled={up.walled} metropolis={up.metropolis} fresh={fresh} seq={justBuilt?.seq ?? null} shadows={preset.shadows} />
+                ) : (
+                  <CityFigure key={`c:${v}`} vertex={v} color={p.color} fresh={fresh} seq={justBuilt?.seq ?? null} shadows={preset.shadows} />
+                );
+              }),
+              ...p.ships.map((e) => <ShipFigure key={`sh:${e}`} edge={e} color={p.color} fresh={freshShip?.at === e} seq={freshShip?.seq ?? null} shadows={preset.shadows} />),
+            ])}
+          </group>
+          <WayfarersBoard view={view} shadows={preset.shadows} idle={preset.idleMotion} centre={centre} land={landSet} />
+          <CrownBoard view={view} shadows={preset.shadows} freshKnight={freshKnight} liftOf={liftOf} />
+          {preset.idleMotion && <Atmosphere bounds={bounds} chimneys={chimneys} sea={allSea} fields={fields} shadows={preset.shadows} />}
+          <BannerBoard view={view} shadows={preset.shadows} idle={preset.idleMotion} siege={siege} />
+          <AnimatedRobber hex={view.robberHex} shadows={preset.shadows} centred={robberCentred} liftOf={liftOf} />
+          {view.pirateHex !== null && <AnimatedPirate hex={view.pirateHex} shadows={preset.shadows} />}
+          {highlighted && <PlayerHighlight player={highlighted} idle={preset.idleMotion} />}
+          <InteractionLayer targets={targets} color={meColor} onAction={onAction} onHover={setHover} idle={preset.idleMotion} subtle={mode === null} liftOf={liftOf} {...(onPickShip ? { onPickShip } : {})} {...(onPickStep ? { onPickStep } : {})} {...(onPickKnight ? { onPickKnight } : {})} {...(onPick ? { onPick } : {})} />
+          <group position={[0, tableLift, 0]} name="table-props">
+            <DiceTray3D bounds={bounds} dice={view.lastRoll} rollKey={rollKey} shadows={preset.shadows} eventDie={eventDie} redDie={view.scenario?.crown === true} />
+            {tableProps}
+          </group>
+          {children}
+        </group>
+        <Projector snapshot={snapshot} onChange={cameraStore.bump} />
+        {onDetected && <Detector onDetected={onDetected} />}
+        {onDegrade && <Watchdog onDegrade={() => onDegrade(quality)} />}
+        {preset.postfx && (
+          <EffectComposer enabled multisampling={0}>
+            {/* Only the lit openings clear this threshold; the board's own
+                highlights stay under it, so the bloom reads as lamplight
+                rather than a haze over everything. */}
+            {preset.bloom ? <Bloom intensity={0.8} luminanceThreshold={0.9} luminanceSmoothing={0.2} mipmapBlur radius={0.65} /> : <></>}
+            {/* No tilt-shift: the blur it laid over the top and bottom of the
+                frame softened the banners' side of the board and the near
+                piles, and the miniature read came out as an out-of-focus one.
+                The vignette alone shades the corners without touching the board. */}
+            {/* A light grade: a touch more colour and contrast, so the late sun reads as warm light and not a beige wash. */}
+            <HueSaturation saturation={0.14} />
+            <BrightnessContrast contrast={0.08} />
+            <Vignette offset={0.5} darkness={config.vignette} />
+          </EffectComposer>
+        )}
+      </Canvas>
+
+      {/* A text summary of the pieces for assistive tech (and the specs count them here). */}
+      <ul className="sr-only" data-testid="board" aria-label="Pieces on the board">
+        {view.players.flatMap((p) => [
+          ...p.roads.map((e) => (
+            <li key={`r:${e}`} data-piece="road" data-color={p.color}>
+              {p.name} road on {e}
+            </li>
+          )),
+          ...p.settlements.map((v) => (
+            <li key={`s:${v}`} data-piece="settlement" data-color={p.color}>
+              {p.name} settlement at {v}
+            </li>
+          )),
+          ...p.cities.map((v) => (
+            <li key={`c:${v}`} data-piece="city" data-color={p.color}>
+              {p.name} city at {v}
+            </li>
+          )),
+          ...p.ships.map((e) => (
+            <li key={`sh:${e}`} data-piece="ship" data-color={p.color}>
+              {p.name} ship on {e}
+            </li>
+          )),
+        ])}
+        <li data-piece="robber">Robber on {view.robberHex}</li>
+        {view.pirateHex !== null && <li data-piece="pirate">Pirate on {view.pirateHex}</li>}
+        {[...wayfarersPieceList(view), ...crownPieceList(view), ...bannerPieceList(view)].map((item) => (
+          <li key={item.key} data-piece={item.piece} data-color={item.color}>
+            {item.text}
+          </li>
+        ))}
+      </ul>
+
+      <BoardOverlay camera={cameraStore} snapshot={snapshot} points={points} targets={targets} view={view} mode={mode} hoveredPort={hoveredPort} overlay={overlay} onAction={onAction} onPickShip={onPickShip} onPickKnight={onPickKnight} onPick={onPick} onPickStep={onPickStep} />
 
       <button type="button" className="hud-icon-btn hud-panel hud-camera" onClick={() => setResetToken((t) => t + 1)} data-testid="reset-view" title="Reset view" aria-label="Reset view">
         <Icon name="camera" />

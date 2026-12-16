@@ -29,6 +29,7 @@ export const HUD_COPY = {
     theyOffer: (name: string, give: string, receive: string) => `${name} offers ${give} for ${receive}`,
     traded: (who: string, to: string, give: string, receive: string) => `${who} gave ${to} ${give} for ${receive}`,
     bankTrade: (who: string, give: string, receive: string) => `${who} traded ${give} to the bank for ${receive}`,
+    fleetSuffix: (position: number) => ` · barbarians ${position} of 7`,
     fleetAdvanced: (position: number) => `The barbarian fleet sails closer (${position} of 7)`,
     fleetAttacked: (strength: number, defense: number, held: boolean) => `The barbarians attack with ${strength} against ${defense} knight${defense === 1 ? "" : "s"}: the realm ${held ? "holds" : "falls"}`,
     defender: (who: string, me: boolean) => `${who} ${me ? "are" : "is"} Defender of the Realm (+1 point)`,

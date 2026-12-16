@@ -282,8 +282,3 @@ export function waitingText(view: RedactedState, me: string, waitingOn: string |
       return null;
   }
 }
-
-/** End turn is the only thing left: no build, buy, play, trade or move is legal (docs/phase12.md §5). */
-export function onlyEndTurnLeft(legal: readonly Action[]): boolean {
-  return legal.some((a) => a.type === "END_TURN") && legal.every((a) => a.type === "END_TURN" || a.type === "CANCEL_TRADE" || a.type === "REJECT_TRADE");
-}

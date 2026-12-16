@@ -1747,3 +1747,120 @@
 .hud-above-story {
   bottom: calc(100% + 68px);
 }
+
+/* The tray while cards are being chosen from it (docs/phase17.md §3). */
+.hud-tray[data-picking] {
+  box-shadow: 0 0 0 2px var(--hud-accent), 0 0 22px rgba(217, 164, 55, 0.45);
+}
+.hud-tray[data-picking="discard"] {
+  box-shadow: 0 0 0 2px #ff9a86, 0 0 22px rgba(255, 120, 96, 0.5);
+}
+.hud-tray[data-picking] .hud-cell[data-clickable="true"] .hud-cell-card {
+  transform: translateY(-4px);
+}
+/* The discard bar and the card rows of the trade form. */
+.hud-discard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.hud-discard-title {
+  font-family: var(--hud-font);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.hud-discard-hint {
+  font-size: 12px;
+  color: var(--hud-text-dim);
+  white-space: normal;
+  max-width: 230px;
+}
+.hud-pick-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-height: 62px;
+}
+.hud-pick {
+  position: relative;
+  border-radius: 6px;
+  line-height: 0;
+  transition: transform 120ms ease-out;
+}
+.hud-pick:hover:not(:disabled) {
+  transform: translateY(-3px);
+}
+.hud-pick:disabled {
+  opacity: 0.35;
+}
+.hud-pick[data-on="false"] {
+  opacity: 0.55;
+}
+.hud-pick[data-on="false"]:hover {
+  opacity: 1;
+}
+.hud-pick-count {
+  position: absolute;
+  right: -5px;
+  top: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--hud-accent);
+  color: #1d1510;
+  font: 700 13px/20px var(--hud-font);
+  text-align: center;
+}
+.hud-pick-less {
+  position: absolute;
+  left: -5px;
+  top: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: #3a2c24;
+  border: 1px solid var(--hud-border);
+  color: var(--hud-text);
+  font: 700 14px/18px var(--hud-font);
+  text-align: center;
+}
+.hud-pick-empty {
+  align-self: center;
+  font-size: 13px;
+  color: var(--hud-text-dim);
+}
+
+/* Robber targets say who they would hit (docs/phase17.md §3): one pip per player, the number is their hand. */
+.robber-mark {
+  display: flex;
+  gap: 3px;
+  transform: translate(-50%, 16px);
+  padding: 3px 4px;
+  border-radius: 999px;
+  background: rgba(24, 18, 14, 0.82);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.robber-mark[data-empty="true"] {
+  opacity: 0.6;
+}
+.robber-mark-pip {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 11px;
+  font: 700 14px/22px var(--hud-font);
+  text-align: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+}
+.robber-mark-none {
+  padding: 0 6px;
+  font: 500 11px/18px var(--hud-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hud-text-dim);
+}

@@ -13,9 +13,9 @@
  * Space skip, Esc closes any panel or targeting mode.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BotLevel } from "@katan/bots";
-import { RAIDER_LANDING, isHiddenCount, type Action, type DevCard, type Hand, type ProgressCard } from "@katan/engine";
+import { RAIDER_LANDING, isHiddenCount, type Action, type DevCard, type GameEvent, type Hand, type ProgressCard } from "@katan/engine";
 import type { GameDriver, RedactedState, SeatInfo } from "@/driver/types";
 import type { Step } from "@/game/eventQueue";
 import { EVENT_CARD_HELP, EVENT_CARD_LABEL, MODE_HINT, bannerText, currentPlayerId, playerName } from "@/game/labels";
@@ -91,6 +91,8 @@ export interface HudLayerProps {
   onHighlight?: ((playerId: string | null) => void) | undefined;
   /** Rendered inside the layer's overlay slot (the fleet pills etc. live in the scene instead). */
   children?: ReactNode;
+  /** A panel that sits over the middle of the tray (the discard bar, docs/phase17.md §3). */
+  aboveTray?: ReactNode;
 }
 
 const PANEL_TITLE: Record<RailKey, string> = { chat: "Chat", emote: "Emote", log: "Log", stats: "Stats", info: "Rules", settings: "Settings", leave: "Leave game" };
@@ -142,7 +144,7 @@ function isTyping(e: KeyboardEvent): boolean {
 }
 
 export function HudLayer(props: HudLayerProps) {
-  const { driver, view, me, legal, seats, connected, botifiable, away, absentAfter, onBotify, step, draining, onSkip, interactive, revealed, mode, onMode, crownPick, wagon, onDispatch, error, waitingOn, glint, activeQuality, toasts, pushToast, shiftToast, tradePicking, onTrade, onPickResources, onFish, onImprove, onProgress, onWar, onExit, onCapability, onHighlight, children } = props;
+  const { driver, view, me, legal, seats, connected, botifiable, away, absentAfter, onBotify, step, draining, onSkip, interactive, revealed, mode, onMode, crownPick, wagon, onDispatch, error, waitingOn, glint, activeQuality, toasts, pushToast, shiftToast, tradePicking, onTrade, onPickResources, onFish, onImprove, onProgress, onWar, onExit, onCapability, onHighlight, children, aboveTray = null } = props;
   const [panel, setPanel] = useState<RailKey | null>(null);
   const [cardsOpen, setCardsOpen] = useState(false);
   const [costOpen, setCostOpen] = useState(false);
@@ -192,16 +194,25 @@ export function HudLayer(props: HudLayerProps) {
   // did, so the toasts that repeated a roll, the robber or an attack in the corner are gone; the one toast left
   // explains an event card, which the line only names.
   const [story, setStory] = useState<Story | null>(null);
-  useEffect(() => {
-    if (step?.kind !== "event") return;
-    const e = step.event;
+  const toldSeq = useRef(-1);
+  const tell = (e: GameEvent) => {
+    if (e.seq <= toldSeq.current) return;
+    toldSeq.current = e.seq;
     setStory((prev) => narrate(prev, e, view, me));
     if (e.kind === "diceRolled") {
       setRolls((h) => pushRoll(h, { seq: e.seq, dice: [e.dice[0], e.dice[1]], event: e.event ?? null }, Infinity));
       if (e.card?.event) pushToast(`${EVENT_CARD_LABEL[e.card.event]}: ${EVENT_CARD_HELP[e.card.event]}`, "event-card");
     }
+  };
+  useEffect(() => {
+    if (step?.kind === "event") tell(step.event);
     // The step identity is the trigger; names are read from the view at that moment.
   }, [step]);
+  // With animations off no step ever plays: the line is told from the events each view arrives with.
+  useEffect(() => {
+    if (draining || step !== null) return;
+    for (const e of view.events) tell(e);
+  }, [view, draining, step]);
 
   useEffect(() => {
     if (!emote) return;
@@ -347,6 +358,7 @@ export function HudLayer(props: HudLayerProps) {
               <DiceWidget step={step} view={view} rolls={rolls.slice(-6)} />
               <Narration story={story} />
             </div>
+            {aboveTray && <div className="hud-above-tray hud-above-story left-1/2 -translate-x-1/2">{aboveTray}</div>}
             {mode !== null && !draining && (
               <div className="hud-above-tray hud-above-story left-1/2 -translate-x-1/2">
                 <Chip testId="mode-hint">

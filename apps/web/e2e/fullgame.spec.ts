@@ -124,7 +124,7 @@ test("a 4-player hotseat game plays from setup to a win with no console errors",
         await clickId(page, "discard-confirm");
         seen.add("DISCARD");
       } else {
-        await page.getByRole("dialog").getByRole("button", { name: /^More /, disabled: false }).first().click();
+        await page.locator('[data-testid^="tray-"][data-clickable="true"]').first().click();
       }
       continue;
     }

@@ -13,8 +13,7 @@
  *   End turn nudge may ask for attention.
  */
 
-import { describeEvent, type Action, type Commodity, type CommodityHand, type EventDie, type GameEvent, type Hand, type Resource } from "@katan/engine";
-import { COMMODITIES, RESOURCES } from "@katan/engine";
+import { COMMODITIES, RESOURCES, describeEvent, hexVerticesOf, isHiddenCount, parseHexId, type Action, type Commodity, type CommodityHand, type EventDie, type GameEvent, type Hand, type HexId, type PlayerColor, type Resource } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
 import { cardLabel, playerName } from "@/game/labels";
 import { HUD_COPY } from "./hudCopy";
@@ -30,7 +29,16 @@ export interface Story {
   readonly text: string;
   readonly tone: Tone;
   /** A roll still collecting what it produced: the roller, the total and the gains so far. */
-  readonly roll?: { readonly playerId: string; readonly total: number; readonly gains: Gains };
+  readonly roll?: Roll;
+}
+
+/** A roll and what has come of it so far: its sentence is rebuilt as the production (and the fleet's step, under Crown & Castle) arrive. */
+interface Roll {
+  readonly playerId: string;
+  readonly total: number;
+  readonly gains: Gains;
+  /** The barbarian fleet's position, when this roll moved it. */
+  readonly fleet?: number;
 }
 
 const CARDS: readonly Card[] = [...RESOURCES, ...COMMODITIES];
@@ -81,13 +89,18 @@ export function narrate(prev: Story | null, event: GameEvent, view: RedactedStat
   const obj = (id: string) => (id === me ? "you" : name(id));
   const say = (text: string, tone: Tone = "plain"): Story => ({ seq: event.seq, text, tone });
   const toneFor = (winner: string | null, loser: string | null): Tone => (winner === me ? "good" : loser === me ? "bad" : "plain");
+  const rolled = (roll: Roll): Story => {
+    const gains = gainsText(roll.gains, view, me);
+    const text = `${COPY.rolled(subj(roll.playerId), roll.total)}${gains ? `: ${gains}` : ""}${roll.fleet !== undefined ? COPY.fleetSuffix(roll.fleet) : ""}`;
+    return { ...say(text, roll.gains[me] ? "good" : "plain"), roll };
+  };
 
   switch (event.kind) {
     case "turnStarted":
       return say(event.playerId === me ? COPY.yourTurn : COPY.theirTurn(name(event.playerId)));
     case "diceRolled": {
       const total = event.card ? event.card.total : event.dice[0] + event.dice[1];
-      return { ...say(COPY.rolled(subj(event.playerId), total)), roll: { playerId: event.playerId, total, gains: {} } };
+      return rolled({ playerId: event.playerId, total, gains: {} });
     }
     case "produced":
     case "commoditiesProduced": {
@@ -98,7 +111,7 @@ export function narrate(prev: Story | null, event: GameEvent, view: RedactedStat
       const text = gainsText(gains, view, me);
       const tone: Tone = gains[me] ? "good" : "plain";
       if (!roll) return say(text.charAt(0).toUpperCase() + text.slice(1), tone);
-      return { ...say(`${COPY.rolled(subj(roll.playerId), roll.total)}: ${text}`, tone), roll: { ...roll, gains } };
+      return rolled({ ...roll, gains });
     }
     case "productionBlocked":
     case "turnEnded":
@@ -126,7 +139,8 @@ export function narrate(prev: Story | null, event: GameEvent, view: RedactedStat
     case "maritimeTrade":
       return say(COPY.bankTrade(subj(event.playerId), count(event.count, event.give), count(1, event.receive)));
     case "fleetAdvanced":
-      return say(COPY.fleetAdvanced(event.position));
+      // The fleet steps on the roll that moved it: one sentence, not a second line that hides the roll.
+      return prev?.roll ? rolled({ ...prev.roll, fleet: event.position }) : say(COPY.fleetAdvanced(event.position));
     case "fleetAttacked":
       return say(COPY.fleetAttacked(event.strength, event.defense, event.result === "defended"), event.result === "defended" ? (event.defenders.includes(me) ? "good" : "plain") : event.losers.includes(me) ? "bad" : "plain");
     case "defenderAwarded":
@@ -180,6 +194,28 @@ export function stageMoment(event: GameEvent, view: RedactedState): Moment | nul
     default:
       return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Robber marks
+
+export interface RobberMark {
+  readonly playerId: string;
+  readonly color: PlayerColor;
+  /** Cards in that player's hand: what there is to steal. */
+  readonly cards: number;
+}
+
+/**
+ * Whose buildings stand on a tile the robber could move to (docs/phase17.md
+ * §3), in seat order and never the viewer: drawn on every robber target so
+ * the choice is made by looking, not by clicking each tile to find out.
+ */
+export function robberMarks(view: RedactedState, hex: HexId, me: string): RobberMark[] {
+  const corners = new Set(hexVerticesOf(parseHexId(hex)));
+  return view.players
+    .filter((p) => p.id !== me && [...p.settlements, ...p.cities].some((v) => corners.has(v)))
+    .map((p) => ({ playerId: p.id, color: p.color, cards: isHiddenCount(p.hand) ? p.hand.count : RESOURCES.reduce((n, r) => n + (p.hand as Hand)[r], 0) }));
 }
 
 // ---------------------------------------------------------------------------

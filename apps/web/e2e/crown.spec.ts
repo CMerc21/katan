@@ -30,7 +30,7 @@ async function clearVertex(page: Page) {
 async function resolveSeven(page: Page): Promise<void> {
   const discard = page.getByTestId("discard-confirm");
   while (await discard.isVisible().catch(() => false)) {
-    await page.getByRole("dialog").getByRole("button", { name: /^More /, disabled: false }).first().click();
+    await page.locator('[data-testid^="tray-"][data-clickable="true"]').first().click();
   }
   const hexes = page.locator('[data-testid^="target-hex-"]');
   if ((await hexes.count()) > 0) {
