@@ -36,7 +36,7 @@ def colours():
 def crest(P, x, y, heading, length, rnd):
     """A wave: a swell with a paler crest riding it and a fleck or two of foam, running across `heading`."""
     c, s = math.cos(heading), math.sin(heading)
-    n = 4
+    n = 3
     pts = []
     for i in range(n + 1):
         u = i / n - 0.5
@@ -45,8 +45,8 @@ def crest(P, x, y, heading, length, rnd):
     for i in range(n):
         (x0, y0), (x1, y1) = pts[i], pts[i + 1]
         r = 0.03 * (1 - 0.5 * abs((i + 0.5) / n - 0.5) * 2) + 0.006
-        limb((x0, y0, -0.008), (x1, y1, -0.008), r * 1.5, r * 1.5, P["sea_swell"], 5)
-        limb((x0 + c * 0.012, y0 + s * 0.012, 0.004), (x1 + c * 0.012, y1 + s * 0.012, 0.004), r * 0.8, r * 0.8, P["sea_crest"], 5)
+        limb((x0, y0, -0.008), (x1, y1, -0.008), r * 1.5, r * 1.5, P["sea_swell"], 4)
+        limb((x0 + c * 0.012, y0 + s * 0.012, 0.004), (x1 + c * 0.012, y1 + s * 0.012, 0.004), r * 0.8, r * 0.8, P["sea_crest"], 4)
     for k in range(rnd.randint(1, 2)):
         i = rnd.randint(1, n - 1)
         sphere(0.02 + 0.012 * rnd.random(), (pts[i][0] + c * 0.03, pts[i][1] + s * 0.03, 0.014), P["foam"], 6, 4, (1.5, 1, 0.5))
@@ -75,7 +75,7 @@ def tile(variant):
     wind = rnd.random() * TAU
     placed = []
     tries = 0
-    while len(placed) < 9 and tries < 400:
+    while len(placed) < 7 and tries < 400:
         tries += 1
         r = 0.26 + 0.52 * math.sqrt(rnd.random())
         a = rnd.random() * TAU

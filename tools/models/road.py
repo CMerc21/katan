@@ -33,19 +33,23 @@ def causeway():
 
 
 def log_road():
+    """The most numerous piece on the table (fifteen a player in the piles alone), so it is built lean: seven-sided logs with
+    cut ends and no chamfers, about 370 triangles where the first build had 1,800."""
     W = 0.25
     for sx in (-1, 1):
-        box(0.05, L, 0.05, (sx * (W / 2 - 0.055), 0, 0.025), P["timber"], 0.008)
+        box(0.05, L, 0.05, (sx * (W / 2 - 0.055), 0, 0.025), P["timber"], 0)
     n = 10
     rnd = random.Random(3)
     for i in range(n):
         y = -L / 2 + (i + 0.5) * L / n
         r = 0.045 + rnd.random() * 0.006
-        cyl(r, W - 0.02 + rnd.random() * 0.03, (rnd.uniform(-0.006, 0.006), y, 0.045 + r * 0.55), P["player" if i % 2 else "player_dark"], 8, 0.01, rot=(0, math.pi / 2, 0))
+        ln = W - 0.02 + rnd.random() * 0.03
+        cx = rnd.uniform(-0.006, 0.006)
+        ngon(7, r, r, ln, (cx - ln / 2, y, 0.045 + r * 0.55), P["player" if i % 2 else "player_dark"], 0.0, rot=(0, math.pi / 2, 0), turn=rnd.random())
     for sy in (-1, 1):
         for sx in (-1, 1):
-            cyl(0.026, 0.15, (sx * (W / 2 - 0.004), sy * (L / 2 - 0.05), 0.075), P["timber"], 6, 0.006)
-        box(W + 0.01, 0.022, 0.022, (0, sy * (L / 2 - 0.05), 0.128), P["rope"], 0.004)
+            ngon(6, 0.026, 0.022, 0.15, (sx * (W / 2 - 0.004), sy * (L / 2 - 0.05), 0), P["timber"], 0.0)
+        box(W + 0.01, 0.022, 0.022, (0, sy * (L / 2 - 0.05), 0.128), P["rope"], 0)
 
 
 def beam():

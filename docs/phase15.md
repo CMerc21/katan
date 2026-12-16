@@ -92,6 +92,17 @@ Medium and High had too much going on and ran slowly on the machine the game is 
 
 The pieces themselves are lighter too (§8): a city is about 2,500 triangles where it was 17,700, a settlement 3,000 where it was 7,800 and a knight 1,500 to 4,600 where it was 8,400 to 12,400, which matters most in the piles beside the board.
 
+Counted at the GL level (every draw of a frame, the shadow pass included) on Crown & Castle — Standard after 260 bot actions, in the mountain bay at 1534 × 958:
+
+| | main before | now |
+|---|---|---|
+| Triangles a frame, Medium | 1.72 M | 0.86 M |
+| Triangles a frame, High | 3.43 M | 1.90 M |
+| Draw calls a frame, Medium | 897 | 827 |
+| Draw calls a frame, High | 1,717 | 1,594 |
+
+The numbers are from the dev container's software renderer, where counts are meaningful and frame times are not, so the gain in frames a second on a real machine is not measured. The log road is the most numerous piece on the table (fifteen a player in the piles alone) and is built lean for that reason: 368 triangles. What is left on Medium is mostly trees (about 110,000 triangles for the pines), the knights in the piles and the settlements; draw calls are mostly the pieces on the board, two or three each a pass, and instancing them per colour is the next lever.
+
 ## §8 Three designs of every piece
 
 Every player piece was rebuilt from scratch as a chunky board-game miniature on a thick round base in its owner's colour, in three designs that differ in shape and not in shade. The player picks one per kind under Settings → Pieces (`settings.pieces`, kept on the device with the other settings); the choice is the viewer's own, so two players at one table can look at different sets.
