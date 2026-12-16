@@ -37,9 +37,9 @@ const TILE_INSET = 0.985;
  * `pillPosition` below keeps drei's projection but holds the result inside
  * the viewport, clear of the HUD's bands, the left rail and the dice widget.
  */
-/** Room the pill block needs; the longest is "Barbarian strength NN". */
-const PILL_WIDTH = 190;
-const PILL_HEIGHT = 84;
+/** Room the pill block needs; the longest is "Active knights NN (+NN inactive)". */
+const PILL_WIDTH = 236;
+const PILL_HEIGHT = 112;
 /** Clear of the left rail (80) and the top band (`--hud-top` + `--hud-margin`). */
 const GUTTER_LEFT = 96;
 const GUTTER_TOP = 124;
@@ -135,6 +135,9 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
   if (!view.scenario?.crown || !c) return null;
   const strength = view.players.reduce((n, p) => n + p.cities.length, 0);
   const defence = c.knights.filter((k) => k.active).reduce((n, k) => n + k.level, 0);
+  // Knights that are not active add nothing when the fleet lands (docs/rules.md §16.6): say how much is asleep, and whether the realm would hold.
+  const asleep = c.knights.filter((k) => !k.active).reduce((n, k) => n + k.level, 0);
+  const holds = defence >= strength;
   const at = (step: number) => (step <= 0 ? layout.start : layout.dots[Math.min(step, FLEET_STEPS) - 1]!);
   const from = at(previous.current);
   const to = at(c.fleet);
@@ -166,7 +169,7 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
           className="flex w-max flex-col items-start gap-1"
           role="group"
           aria-label={`Barbarian fleet at step ${c.fleet} of ${FLEET_STEPS}; ${c.attacks} attacks so far`}
-          title={`${HUD_COPY.table.barbarians} Strength ${strength} (cities) against defence ${defence} (active knights).`}
+          title={`${HUD_COPY.table.barbarians} Strength ${strength} (cities) against defence ${defence} (active knights).${asleep > 0 ? ` ${asleep} more in inactive knights will not count unless they are activated.` : ""} A defence equal to the strength holds.`}
           data-testid="fleet-track"
           data-position={c.fleet}
           data-attacks={c.attacks}
@@ -176,10 +179,16 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
           </span>
           <span className="hud-scene-pill">
             <Icon name="knight" size={12} /> Active knights <b>{defence}</b>
+            {asleep > 0 && <span data-testid="fleet-asleep"> (+{asleep} inactive)</span>}
           </span>
           <span className="hud-scene-pill">
             <Icon name="sail" size={12} /> Barbarian strength <b>{strength}</b>
           </span>
+          {strength > 0 && (
+            <span className="hud-scene-pill" data-testid="fleet-verdict" data-holds={holds ? "true" : "false"} style={holds ? undefined : { color: "#ffb4a2" }}>
+              {holds ? "The realm would hold" : `${strength - defence} more needed to hold`}
+            </span>
+          )}
           {c.fleet > 0 && <span className="sr-only" data-testid="fleet-ship">the fleet is at sea</span>}
           <span className="sr-only" data-testid="fleet-odds">
             {strength} vs {defence}

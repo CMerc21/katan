@@ -104,13 +104,16 @@ export type EventBody =
   | { kind: "knightPromoted"; playerId: PlayerId; vertex: VertexId; level: KnightLevel; free?: boolean }
   | { kind: "knightMoved"; playerId: PlayerId; from: VertexId; to: VertexId }
   | { kind: "knightDisplaced"; playerId: PlayerId; from: VertexId; to: VertexId; victim: PlayerId }
+  /** §18.11: two knights of the same level fought; `won` is the challenger's result (a tie goes to the defender). */
+  | { kind: "knightDuel"; playerId: PlayerId; defender: PlayerId; from: VertexId; to: VertexId; level: number; attackDie: number; defenceDie: number; won: boolean }
   | { kind: "knightRetreated"; playerId: PlayerId; from: VertexId; to: VertexId | null }
   | { kind: "knightRemoved"; playerId: PlayerId; vertex: VertexId; reason: "deserter" | "intrigue" | "raid" | "noRetreat" | "siege" }
   | { kind: "knightsDeactivated" }
   | { kind: "robberChased"; playerId: PlayerId; vertex: VertexId }
   | { kind: "wallBuilt"; playerId: PlayerId; vertex: VertexId; free: boolean }
   | { kind: "fleetAdvanced"; position: number }
-  | { kind: "fleetAttacked"; strength: number; defense: number; result: "defended" | "raided"; defenders: PlayerId[]; losers: PlayerId[] }
+  /** `idle`: the levels of the knights that were inactive, so did not count (§16.6). */
+  | { kind: "fleetAttacked"; strength: number; defense: number; idle: number; result: "defended" | "raided"; defenders: PlayerId[]; losers: PlayerId[] }
   /** `removed`: the owner had no settlement piece left, so the city left the board (§16.6). */
   | { kind: "cityDowngraded"; playerId: PlayerId; vertex: VertexId; removed: boolean }
   | { kind: "defenderAwarded"; playerId: PlayerId; chip: boolean }
@@ -192,6 +195,7 @@ export function eventPlayer(event: GameEvent): PlayerId | null {
     case "knightPromoted":
     case "knightMoved":
     case "knightDisplaced":
+    case "knightDuel":
     case "knightRetreated":
     case "knightRemoved":
     case "robberChased":
@@ -500,6 +504,8 @@ export function describeEvent(event: GameEvent, nameOf: (id: PlayerId) => string
       return `${nameOf(event.playerId)} moved a knight`;
     case "knightDisplaced":
       return `${nameOf(event.playerId)} drove off ${nameOf(event.victim)}'s knight`;
+    case "knightDuel":
+      return `${nameOf(event.playerId)}'s knight challenged ${nameOf(event.defender)}'s (${event.attackDie} against ${event.defenceDie}) and ${event.won ? "won" : "was beaten back"}`;
     case "knightRetreated":
       return event.to === null ? `${nameOf(event.playerId)}'s knight had nowhere to go` : `${nameOf(event.playerId)}'s knight retreated`;
     case "knightRemoved":
@@ -514,8 +520,8 @@ export function describeEvent(event: GameEvent, nameOf: (id: PlayerId) => string
       return `the barbarian fleet advances (${event.position}/7)`;
     case "fleetAttacked":
       return event.result === "defended"
-        ? `the barbarians attacked (${event.strength} vs ${event.defense}) and were repelled`
-        : `the barbarians attacked (${event.strength} vs ${event.defense}) and sacked the realm`;
+        ? `the barbarians attacked (strength ${event.strength} against ${event.defense} in active knights) and were repelled`
+        : `the barbarians attacked (strength ${event.strength} against ${event.defense} in active knights${event.idle > 0 ? `; ${event.idle} more in inactive knights did not count` : ""}) and sacked the realm`;
     case "cityDowngraded":
       return event.removed ? `${nameOf(event.playerId)}'s city was razed (no settlement piece left)` : `${nameOf(event.playerId)}'s city was reduced to a settlement`;
     case "defenderAwarded":

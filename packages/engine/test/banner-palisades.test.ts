@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { applyAction, applyActionWithEvents } from "../src/actions";
 import type { VertexId } from "../src/geometry";
 import { legalActions } from "../src/legal";
+import { rng } from "../src/rng";
 import { knightAt, knightDestinations } from "../src/modules/crown/knights";
 import { getPlayer } from "../src/state";
 import type { GameState } from "../src/types";
 import { ACTION_PHASE, ROLL_PHASE, edgeBetween, expectRule, inPhase, mut } from "./helpers";
 import { A, B, addKnight, crownOf } from "./crown-helpers";
-import { afterFirstAttack, attackerWins, bannerOf, field, withSiegeDice } from "./banner-helpers";
+import { afterFirstAttack, attackerWins, bannerOf, field, firstRound, withSiegeDice } from "./banner-helpers";
 
 function hold(state: GameState, playerId: string, card: "mercenaries" | "ceasefire" | "sappers" | "ransom" | "diplomat"): GameState {
   return mut(state, (s) => void crownOf(s).players[playerId]!.progress.push({ card, revealed: false }));
@@ -103,7 +104,7 @@ describe("docs/rules.md §18.9 war cards", () => {
     const f = field("cutthroat", { city: true });
     const s = hold(addKnight(addKnight(f.state, A, f.gate, 1, true), B, f.flank, 3, true), A, "mercenaries");
     expect(legalActions(s, A).filter((a) => a.type === "SIEGE")).toHaveLength(2);
-    const { state: next, events } = applyActionWithEvents(withSiegeDice(s, 3, 2, (a, d) => attackerWins(a, d) === 0), { type: "SIEGE", playerId: A, target: f.target, knights: [f.gate], card: "mercenaries" });
+    const { state: next, events } = firstRound(withSiegeDice(s, 3, 2, (a, d) => attackerWins(a, d) === 0), { type: "SIEGE", playerId: A, target: f.target, knights: [f.gate], card: "mercenaries" });
     expect(events.find((e) => e.kind === "progressPlayed")).toMatchObject({ playerId: A, card: "mercenaries" });
     expect(events.find((e) => e.kind === "siegeDeclared")).toMatchObject({ attack: 3, defence: 5, card: "mercenaries" });
     expect(knightAt(next, f.gate)?.level).toBe(1); // the mercenaries took both losses
@@ -116,7 +117,7 @@ describe("docs/rules.md §18.9 war cards", () => {
     const f = field("cutthroat", { city: true });
     const walled = mut(addKnight(f.state, A, f.gate, 2, true), (x) => void crownOf(x).players[B]!.walls.push(f.target));
     const s = hold(walled, A, "sappers");
-    const { state: next, events } = applyActionWithEvents(withSiegeDice(s, 2, 2, (a, d) => attackerWins(a, d) === 1), { type: "SIEGE", playerId: A, target: f.target, knights: [f.gate], card: "sappers" });
+    const { state: next, events } = firstRound(withSiegeDice(s, 2, 2, (a, d) => attackerWins(a, d) === 1), { type: "SIEGE", playerId: A, target: f.target, knights: [f.gate], card: "sappers" });
     expect(events.find((e) => e.kind === "siegeDeclared")).toMatchObject({ attack: 2, defence: 2, card: "sappers" });
     expect(next.phase).toMatchObject({ kind: "modulePrompt", prompt: { kind: "siege", sappers: true, wall: 0, base: 1 } });
     expect(crownOf(next).players[B]!.walls).toContain(f.target); // untouched while the city stands
@@ -152,7 +153,7 @@ describe("docs/rules.md §18.9 war cards", () => {
   it("§18.9 Ransom puts a razed settlement back for two random cards, until the owner's next turn has ended", () => {
     const f = field("calm");
     const open = afterFirstAttack(addKnight(f.state, A, f.gate, 4, true));
-    const fell = applyAction(withSiegeDice(open, 3, 1, (a, d) => attackerWins(a, d) === 1), { type: "SIEGE", playerId: A, target: f.target, knights: [f.gate] });
+    const fell = firstRound(withSiegeDice(open, 3, 1, (a, d) => attackerWins(a, d) === 1), { type: "SIEGE", playerId: A, target: f.target, knights: [f.gate] }).state;
     const razed = applyAction(fell, { type: "SIEGE_SPOILS", playerId: A, choice: "raze" });
     const bTurn = hold(applyAction(razed, { type: "END_TURN", playerId: A }), B, "ransom");
     expect(bTurn.players[bTurn.currentPlayer]!.id).toBe(B);
@@ -172,5 +173,48 @@ describe("docs/rules.md §18.9 war cards", () => {
     // Once B's turn has ended the site is forgotten.
     const later = applyAction(applyAction(bTurn, { type: "ROLL", playerId: B }).phase.kind === "action" ? applyAction(bTurn, { type: "ROLL", playerId: B }) : inPhase(bTurn, ACTION_PHASE, B), { type: "END_TURN", playerId: B });
     expect(bannerOf(later).razed).toEqual([]);
+  });
+});
+
+/** An `actionIndex` whose first two dice (challenger, then defender) satisfy `want`. */
+function withDuelDice(state: GameState, want: (attack: number, defence: number) => boolean): GameState {
+  for (let i = 0; i < 10_000; i++) {
+    const draw = rng(state.seed, i);
+    const a = draw.int(6) + 1;
+    const d = draw.int(6) + 1;
+    if (want(a, d)) return mut(state, (s) => void (s.actionIndex = i));
+  }
+  throw new Error("no action index gives those duel dice");
+}
+
+describe("docs/rules.md §18.11 duels", () => {
+  it("§18.11 once war is open a knight may challenge an equal: one die each, a tie to the defender; the loser of a won duel is displaced, a beaten challenger stays put, spent", () => {
+    const f = field("calm");
+    const [, n1, n2] = f.p as [VertexId, VertexId, VertexId];
+    const duel = { type: "KNIGHT_DISPLACE", playerId: A, from: n1, to: n2 } as const;
+    const closed = addKnight(addKnight(f.state, A, n1, 2, true), B, n2, 2, true);
+    // Calm, before the first barbarian attack: equals cannot fight.
+    expect(legalActions(closed, A)).not.toContainEqual(duel);
+    expectRule(() => applyAction(closed, duel), "NOT_STRONGER");
+    const open = afterFirstAttack(closed);
+    expect(legalActions(open, A)).toContainEqual(duel);
+    // A stronger knight is still out of reach.
+    expectRule(() => applyAction(afterFirstAttack(addKnight(addKnight(f.state, A, n1, 2, true), B, n2, 3, true)), duel), "NOT_STRONGER");
+
+    const won = applyActionWithEvents(withDuelDice(open, (a, d) => a > d), duel);
+    expect(won.events.map((e) => e.kind)).toEqual(["knightDuel", "knightDisplaced"]);
+    expect(won.events[0]).toMatchObject({ playerId: A, defender: B, level: 2, won: true });
+    expect(knightAt(won.state, n2)).toMatchObject({ owner: A, level: 2, active: false, actedThisTurn: true });
+    expect(won.state.phase).toMatchObject({ kind: "modulePrompt", prompt: { kind: "knightRetreat", playerId: B, level: 2 } });
+
+    for (const lose of [(a: number, d: number) => a === d, (a: number, d: number) => a < d]) {
+      const lost = applyActionWithEvents(withDuelDice(open, lose), duel);
+      expect(lost.events.map((e) => e.kind)).toEqual(["knightDuel"]);
+      expect(lost.events[0]).toMatchObject({ won: false });
+      expect(knightAt(lost.state, n1)).toMatchObject({ owner: A, level: 2, active: false, actedThisTurn: true });
+      expect(knightAt(lost.state, n2)).toMatchObject({ owner: B, level: 2, active: true });
+      expect(lost.state.phase).toEqual({ kind: "action" });
+      expect(Object.values(bannerOf(lost.state).honours).every((n) => n === 0)).toBe(true);
+    }
   });
 });

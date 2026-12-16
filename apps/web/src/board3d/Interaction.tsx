@@ -241,6 +241,12 @@ export function computeTargets(legal: readonly Action[], phase: string, mode: Ta
     }
     // Crown & Castle (docs/phase11.md §11)
     else if (a.type === "BUILD_KNIGHT" && mode === "knight" && a.vertex !== undefined) vertices.set(a.vertex, a);
+    // At rest a knight or a wall goes down straight from the board too. A settlement keeps a spot both could take: GameScreen asks which.
+    else if (a.type === "BUILD_KNIGHT" && idleBuild && phase === "action" && a.vertex !== undefined) {
+      if (!vertices.has(a.vertex)) vertices.set(a.vertex, a);
+    } else if (a.type === "BUILD_WALL" && idleBuild && phase === "action") {
+      if (!vertices.has(a.vertex)) vertices.set(a.vertex, a);
+    }
     else if (a.type === "KNIGHT_MOVE" && mode === "knightMove" && a.from === crown.from) vertices.set(a.to, a);
     else if (a.type === "KNIGHT_DISPLACE" && mode === "knightDisplace" && a.from === crown.from) vertices.set(a.to, a);
     else if (a.type === "BUILD_WALL" && mode === "wall") vertices.set(a.vertex, a);

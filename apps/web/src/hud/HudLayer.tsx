@@ -214,7 +214,12 @@ export function HudLayer(props: HudLayerProps) {
         pushToast(`${playerName(view, e.to)} now holds the old boot`, "boot");
         break;
       case "fleetAttacked":
-        pushToast(e.result === "defended" ? `The barbarians attacked (${e.strength} vs ${e.defense}) and were repelled` : `The barbarians attacked (${e.strength} vs ${e.defense}) and sacked the realm`, "fleet");
+        pushToast(
+          e.result === "defended"
+            ? `The barbarians attacked with strength ${e.strength} and were repelled by ${e.defense} in active knights`
+            : `The barbarians attacked with strength ${e.strength} against only ${e.defense} in active knights${e.idle > 0 ? ` (${e.idle} more stood inactive and did not count)` : ""} and sacked the realm`,
+          "fleet",
+        );
         break;
       case "defenderAwarded":
         pushToast(e.chip ? `${playerName(view, e.playerId)} is Defender of the Realm (+1)` : `${playerName(view, e.playerId)} draws a progress card for the defence`, "defender");

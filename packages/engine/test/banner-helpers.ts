@@ -10,7 +10,9 @@ import { GEOMETRY, type VertexId } from "../src/geometry";
 import { rng } from "../src/rng";
 import type { Scenario } from "../src/scenario";
 import type { BannerMode, BannerState } from "../src/modules/types";
-import type { GameState } from "../src/types";
+import { applyActionWithEvents } from "../src/actions";
+import type { GameEvent } from "../src/events";
+import type { Action, GameState } from "../src/types";
 import { ACTION_PHASE, FOUR, give, inPhase, mut, pathEdges, place, vertexPath } from "./helpers";
 import { A, B, crownOf } from "./crown-helpers";
 
@@ -100,4 +102,14 @@ export function attackerWins(a: readonly number[], d: readonly number[]): number
   let n = 0;
   for (let i = 0; i < Math.min(a.length, d.length); i++) if ((a[i] as number) > (d[i] as number)) n += 1;
   return n;
+}
+
+/**
+ * Declare a siege and roll its first round (§18.6: the attacker rolls by hand). The roll sees the
+ * `actionIndex` the state came in with, so `withSiegeDice` still picks the first round's dice.
+ */
+export function firstRound(state: GameState, siege: Action): { state: GameState; events: GameEvent[] } {
+  const declared = applyActionWithEvents(state, siege);
+  const rolled = applyActionWithEvents(mut(declared.state, (s) => void (s.actionIndex = state.actionIndex)), { type: "SIEGE_PRESS", playerId: siege.playerId });
+  return { state: rolled.state, events: [...declared.events, ...rolled.events] };
 }

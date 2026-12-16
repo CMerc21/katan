@@ -107,6 +107,8 @@ export const BASE_DURATION: Record<GameEventKind, number> = {
   knightPromoted: 350,
   knightMoved: 450,
   knightDisplaced: 600,
+  // The dice tumble for about a second (TUMBLE_MS in SiegePanel), then the result is read.
+  knightDuel: 2400,
   knightRetreated: 450,
   knightRemoved: 400,
   knightsDeactivated: 400,
@@ -129,7 +131,7 @@ export const BASE_DURATION: Record<GameEventKind, number> = {
   palisadeBuilt: 350,
   palisadeBroken: 600,
   siegeDeclared: 1100,
-  siegeRound: 1500,
+  siegeRound: 2400,
   knightDemoted: 450,
   wallDestroyed: 600,
   siegeEnded: 900,
@@ -814,6 +816,9 @@ function applyCrownEvent(view: RedactedState, event: GameEvent, pending: CrownPe
     case "knightMoved":
       next = withKnight(next, event.from, (k) => ({ ...k, at: event.to, active: false, actedThisTurn: true }));
       return next;
+    case "knightDuel":
+      // §18.11: a beaten challenger stays where it stood, spent; a winner's move follows as `knightDisplaced`.
+      return event.won ? next : withKnight(next, event.from, (k) => ({ ...k, active: false, actedThisTurn: true }));
     case "knightDisplaced": {
       const victim = next.crown ? knightAt(next.crown, event.to) : undefined;
       if (!victim) throw new Error(`no knight to displace at ${event.to}`);
@@ -1239,6 +1244,7 @@ export function applyEventToView(view: RedactedState, event: GameEvent): Redacte
     case "knightPromoted":
     case "knightMoved":
     case "knightDisplaced":
+    case "knightDuel":
     case "knightRetreated":
     case "knightRemoved":
     case "knightsDeactivated":

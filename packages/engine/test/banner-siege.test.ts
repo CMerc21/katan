@@ -8,7 +8,7 @@ import { buildingAt, cardCount, getPlayer, nextActor, victoryPoints } from "../s
 import type { GameState } from "../src/types";
 import { expectRule, mut } from "./helpers";
 import { A, B, addKnight, crownOf } from "./crown-helpers";
-import { attackerWins, bannerOf, field, withSiegeDice } from "./banner-helpers";
+import { attackerWins, bannerOf, field, firstRound, withSiegeDice } from "./banner-helpers";
 
 const siege = (f: { target: VertexId; gate: VertexId }, extra: Partial<{ knights: VertexId[]; card: "mercenaries" | "sappers" }> = {}) =>
   ({ type: "SIEGE", playerId: A, target: f.target, knights: extra.knights ?? [f.gate], ...(extra.card ? { card: extra.card } : {}) }) as const;
@@ -28,7 +28,7 @@ describe("docs/rules.md §18.5 declaring a siege", () => {
     expect(defenceStrength(addKnight(s, B, f.flank, 2, false), f.target)).toBe(4); // inactive knights add nothing
     expect(defenceStrength(addKnight(s, B, f.p[2] as VertexId, 3, true), f.target)).toBe(4); // not next to the target
     expect(legalActions(s, A).filter((a) => a.type === "SIEGE")).toEqual([siege(f)]);
-    const { state: next, events } = applyActionWithEvents(withSiegeDice(s, 3, 2, (a, d) => attackerWins(a, d) === 1), siege(f));
+    const { state: next, events } = firstRound(withSiegeDice(s, 3, 2, (a, d) => attackerWins(a, d) === 1), siege(f));
     expect(events.find((e) => e.kind === "siegeDeclared")).toMatchObject({ playerId: A, defender: B, target: f.target, attack: 3, defence: 4, card: null });
     expect(knightAt(next, f.gate)).toMatchObject({ active: false, actedThisTurn: true });
     expect(next.phase).toMatchObject({ kind: "modulePrompt", prompt: { kind: "siege", playerId: A, round: 1 } });
@@ -80,7 +80,7 @@ describe("docs/rules.md §18.6 battle rounds", () => {
     const f = field();
     // Attack 1 against a settlement's 1: one die each. A tie is a loss for the attacker.
     const s = addKnight(f.state, A, f.gate, 1, true);
-    const { state: lost, events } = applyActionWithEvents(withSiegeDice(s, 1, 1, (a, d) => a[0] === d[0]), siege(f));
+    const { state: lost, events } = firstRound(withSiegeDice(s, 1, 1, (a, d) => a[0] === d[0]), siege(f));
     const round = events.find((e) => e.kind === "siegeRound");
     expect(round).toMatchObject({ round: 1, attackLosses: 1, defenceLosses: 0, attack: 0, defence: 1 });
     expect(round && round.kind === "siegeRound" && [round.attackDice.length, round.defenceDice.length]).toEqual([1, 1]);
@@ -91,7 +91,7 @@ describe("docs/rules.md §18.6 battle rounds", () => {
     // Attack 4 against a walled city with a strong knight beside it (2 + 2 + 2 = 6): three dice against two.
     const c = field("cutthroat", { city: true });
     const big = addKnight(mut(addKnight(c.state, A, c.gate, 4, true), (x) => void crownOf(x).players[B]!.walls.push(c.target)), B, c.flank, 2, true);
-    const r = applyActionWithEvents(withSiegeDice(big, 3, 2, () => true), siege(c)).events.find((e) => e.kind === "siegeRound");
+    const r = firstRound(withSiegeDice(big, 3, 2, () => true), siege(c)).events.find((e) => e.kind === "siegeRound");
     expect(r && r.kind === "siegeRound" && [r.attackDice.length, r.defenceDice.length]).toEqual([3, 2]);
   });
 
@@ -100,7 +100,7 @@ describe("docs/rules.md §18.6 battle rounds", () => {
     let s = addKnight(addKnight(c.state, A, c.gate, 4, true), B, c.flank, 1, true);
     s = mut(s, (x) => void crownOf(x).players[B]!.walls.push(c.target));
     // Round 1: the attacker wins both pairs: B's basic knight falls, then the wall takes one point.
-    let step = applyActionWithEvents(withSiegeDice(s, 3, 2, (a, d) => attackerWins(a, d) === 2), siege(c));
+    let step = firstRound(withSiegeDice(s, 3, 2, (a, d) => attackerWins(a, d) === 2), siege(c));
     expect(knightAt(step.state, c.flank)).toBeNull();
     expect(step.state.phase).toMatchObject({ kind: "modulePrompt", prompt: { kind: "siege", wall: 1, base: 2, attackLost: 0 } });
     expect(crownOf(step.state).players[B]!.walls).toContain(c.target);
@@ -125,11 +125,11 @@ describe("docs/rules.md §18.6 battle rounds", () => {
     const f = field();
     // Both strong pieces are on the board elsewhere: the mighty knight at the gate drops straight to basic.
     let s = addKnight(addKnight(addKnight(f.state, A, f.gate, 3, true), A, f.p[1] as VertexId, 2), A, f.p[2] as VertexId, 2);
-    let step = applyActionWithEvents(withSiegeDice(s, 3, 1, (a, d) => attackerWins(a, d) === 0), siege(f));
+    let step = firstRound(withSiegeDice(s, 3, 1, (a, d) => attackerWins(a, d) === 0), siege(f));
     expect(knightAt(step.state, f.gate)?.level).toBe(1);
     // Both lower levels taken: the knight leaves the board.
     s = addKnight(addKnight(addKnight(addKnight(f.state, A, f.gate, 2, true), A, f.p[1] as VertexId, 1), A, f.p[2] as VertexId, 1), B, f.flank, 3, true);
-    step = applyActionWithEvents(withSiegeDice(s, 2, 2, (a, d) => attackerWins(a, d) === 0), siege(f));
+    step = firstRound(withSiegeDice(s, 2, 2, (a, d) => attackerWins(a, d) === 0), siege(f));
     expect(knightAt(step.state, f.gate)).toBeNull();
     expect(step.events.find((e) => e.kind === "siegeEnded")).toMatchObject({ result: "repelled" });
   });
@@ -139,7 +139,7 @@ describe("docs/rules.md §18.7 when a building falls", () => {
   const fallen = (mode: "calm" | "cutthroat", city: boolean) => {
     const f = field(mode, { city });
     const open = mut(addKnight(f.state, A, f.gate, 4, true), (s) => void (crownOf(s).attacks = 1));
-    const step = applyActionWithEvents(withSiegeDice(open, 3, city ? 2 : 1, (a, d) => attackerWins(a, d) === d.length), siege(f));
+    const step = firstRound(withSiegeDice(open, 3, city ? 2 : 1, (a, d) => attackerWins(a, d) === d.length), siege(f));
     return { f, before: open, ...step };
   };
 
@@ -167,7 +167,7 @@ describe("docs/rules.md §18.7 when a building falls", () => {
     expect(getPlayer(razed, B).pieces.settlements).toBe(3);
     // Without a settlement piece the attacker can only raze, with no prompt.
     const noPiece = mut(fallen("cutthroat", false).before, (s) => void (getPlayer(s, A).pieces.settlements = 0));
-    const auto = applyActionWithEvents(withSiegeDice(noPiece, 3, 1, (a, d) => attackerWins(a, d) === 1), siege(f));
+    const auto = firstRound(withSiegeDice(noPiece, 3, 1, (a, d) => attackerWins(a, d) === 1), siege(f));
     expect(auto.events.some((e) => e.kind === "buildingRazed")).toBe(true);
     expect(auto.state.phase.kind).toBe("action");
     // Calm: no cards for a settlement.
@@ -203,7 +203,7 @@ describe("docs/rules.md §18.7 when a building falls", () => {
     expect(victoryPoints(taken.state, getPlayer(taken.state, A)).total).toBe(4);
     // No city piece: it becomes the attacker's settlement.
     const noCity = mut(cut.before, (s) => void (getPlayer(s, A).pieces.cities = 0));
-    const asSettlement = pressOn({ ...cut, ...applyActionWithEvents(withSiegeDice(noCity, 3, 2, (a, d) => attackerWins(a, d) === 2), siege(cut.f)) });
+    const asSettlement = pressOn({ ...cut, ...firstRound(withSiegeDice(noCity, 3, 2, (a, d) => attackerWins(a, d) === 2), siege(cut.f)) });
     expect(buildingAt(asSettlement.state, cut.f.target)).toEqual({ owner: A, kind: "settlement" });
   });
 });
@@ -213,7 +213,7 @@ describe("docs/rules.md §18.8 battle honours", () => {
     const f = field("cutthroat", { city: true });
     const s = addKnight(f.state, A, f.gate, 3, true);
     // A costly round, then a retreat: B is honoured.
-    const hurt = applyAction(withSiegeDice(s, 3, 2, (a, d) => attackerWins(a, d) === 1), siege(f));
+    const hurt = firstRound(withSiegeDice(s, 3, 2, (a, d) => attackerWins(a, d) === 1), siege(f)).state;
     const away = applyActionWithEvents(hurt, { type: "SIEGE_RETREAT", playerId: A });
     expect(away.events.find((e) => e.kind === "siegeEnded")).toMatchObject({ result: "retreated" });
     expect(away.events.find((e) => e.kind === "honourAwarded")).toMatchObject({ playerId: B, role: "defender", total: 1 });
@@ -221,7 +221,7 @@ describe("docs/rules.md §18.8 battle honours", () => {
     expect(victoryPoints(away.state, getPlayer(away.state, B)).publicVP).toBe(2 + 2 + 1);
     // A round that cost the attacker nothing, then a retreat: nobody is honoured.
     const walled = mut(s, (x) => void crownOf(x).players[B]!.walls.push(f.target));
-    const clean = applyAction(withSiegeDice(walled, 3, 2, (a, d) => attackerWins(a, d) === 2), siege(f));
+    const clean = firstRound(withSiegeDice(walled, 3, 2, (a, d) => attackerWins(a, d) === 2), siege(f)).state;
     const free = applyActionWithEvents(clean, { type: "SIEGE_RETREAT", playerId: A });
     expect(free.events.some((e) => e.kind === "honourAwarded")).toBe(false);
     expect(bannerOf(free.state).honours).toMatchObject({ a: 0, b: 0 });
@@ -232,8 +232,29 @@ describe("docs/rules.md §18.8 battle honours", () => {
   it("§18.8 an honour that brings the attacker to the target ends the game", () => {
     const f = field("cutthroat");
     const near = mut(addKnight(f.state, A, f.gate, 4, true), (s) => void (bannerOf(s).honours[A] = 11));
-    const done = applyAction(withSiegeDice(near, 3, 1, (a, d) => attackerWins(a, d) === 1), siege(f));
+    const done = firstRound(withSiegeDice(near, 3, 1, (a, d) => attackerWins(a, d) === 1), siege(f)).state;
     expect(done.phase.kind).toBe("ended");
     expect(done.winner).toBe(A);
+  });
+});
+
+describe("docs/rules.md §18.6 rolling by hand", () => {
+  it("§18.6 declaring a siege rolls nothing: the attacker rolls the first round or retreats, and a retreat before any roll earns no honour", () => {
+    const f = field("cutthroat", { city: true });
+    const s = addKnight(f.state, A, f.gate, 3, true);
+    const declared = applyActionWithEvents(s, siege(f));
+    expect(declared.events.map((e) => e.kind)).toEqual(["siegeDeclared"]);
+    expect(declared.state.phase).toMatchObject({ kind: "modulePrompt", prompt: { kind: "siege", round: 0, attackLost: 0 } });
+    expect(knightAt(declared.state, f.gate)).toMatchObject({ level: 3, active: false, actedThisTurn: true });
+    expect(legalActions(declared.state, A)).toEqual([
+      { type: "SIEGE_PRESS", playerId: A },
+      { type: "SIEGE_RETREAT", playerId: A },
+    ]);
+    const rolled = applyActionWithEvents(declared.state, { type: "SIEGE_PRESS", playerId: A });
+    expect(rolled.events.find((e) => e.kind === "siegeRound")).toMatchObject({ round: 1 });
+    const away = applyActionWithEvents(declared.state, { type: "SIEGE_RETREAT", playerId: A });
+    expect(away.events.map((e) => e.kind)).toEqual(["siegeEnded"]);
+    expect(Object.values(bannerOf(away.state).honours).every((n) => n === 0)).toBe(true);
+    expect(away.state.phase).toEqual({ kind: "action" });
   });
 });

@@ -235,6 +235,8 @@ export function chooseBannerPrompt(view: RedactedState, legal: Action[], rng: Rn
     const press = ofType(legal, "SIEGE_PRESS")[0];
     const retreat = ofType(legal, "SIEGE_RETREAT")[0];
     if (!press || !retreat) return press ?? retreat ?? null;
+    // The bot chose this siege a moment ago: the first roll (§18.6) always follows.
+    if (prompt.round === 0) return press;
     const attack = prompt.mercenaries + prompt.knights.reduce((n, v) => n + (knightAt(view, v)?.level ?? 0), 0);
     const near = geo(view).vertexNeighbors[prompt.target] ?? [];
     const defence = prompt.base + prompt.wall + knights(view).filter((k) => k.owner === prompt.defender && k.active && near.includes(k.at)).reduce((n, k) => n + k.level, 0);
