@@ -8,7 +8,9 @@
  */
 
 import {
+  TRACKS,
   isHiddenProgress,
+  trackOfCard,
   type Action,
   type DevCard,
   type ProgressCard,
@@ -146,7 +148,8 @@ export function CardsPanel({
   const player = view.players.find((p) => p.id === me)!;
   const isCurrent = currentPlayerId(view) === me;
   const cp = crown ? view.crown?.players[me] : undefined;
-  const progress = cp && !isHiddenProgress(cp.progress) ? cp.progress : [];
+  // Grouped by track (trade, politics, science) so each colour sits together (docs/phase17.md §9).
+  const progress = cp && !isHiddenProgress(cp.progress) ? [...cp.progress].sort((a, b) => TRACKS.indexOf(trackOfCard(a.card)) - TRACKS.indexOf(trackOfCard(b.card))) : [];
   return (
     <div
       className="hud-panel hud-dark hud-interactive hud-cards-panel"

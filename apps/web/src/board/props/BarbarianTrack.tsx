@@ -20,9 +20,7 @@ import { FLEET_STEPS, type HexId } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
 import { LongshipFigure } from "@/board3d/Crown3d";
 import { SEA_HEIGHT, type Bounds } from "@/board3d/layout3d";
-import { EVENT_DIE_LABEL } from "@/game/labels";
 import { HUD_COPY } from "@/hud/hudCopy";
-import { Icon } from "@/hud/icons";
 import * as P from "@/board3d/palette";
 import { barbarianTrackLayout } from "./layout";
 
@@ -39,8 +37,8 @@ const TILE_INSET = 0.985;
  * the viewport, clear of the HUD's bands, the left rail and the dice widget.
  */
 /** Room the pill block needs; the longest is "Active knights NN (+NN inactive)". */
-const PILL_WIDTH = 236;
-const PILL_HEIGHT = 124;
+const PILL_WIDTH = 170;
+const PILL_HEIGHT = 64;
 /** Clear of the left rail (80) and the top band (`--hud-top` + `--hud-margin`). */
 const GUTTER_LEFT = 96;
 const GUTTER_TOP = 124;
@@ -148,6 +146,9 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
   const from = at(previous.current);
   const to = at(c.fleet);
   if (previous.current !== c.fleet) previous.current = c.fleet;
+  // Calm seas (docs/rules.md §16.6): the last calm round, while the game is still inside it, else 0.
+  const grace = view.scenario?.fleetGrace ?? 0;
+  const calmUntil = grace > 0 && view.phase.kind !== "setup" && view.turn < grace * view.players.length ? grace : 0;
   return (
     <group name="barbarian-track" position={[0, outdoor ? SHOAL_LIFT : 0, 0]}>
       {/* The track's sea hexes, from the open sea to the board's corner. */}
@@ -168,47 +169,31 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
         );
       })}
       <FleetShip from={from} to={to} key_={c.fleet} />
-      {/* The threat card stands on the open water left of the landing, below the chain: with the land framed (docs/phase17.md §1)
-          the chain's far end is at the frame's corner, and a card anchored there lay across the tiles and the ship.
-          The clamp in `pillPosition` holds it against the left gutter. */}
-      <Html position={[layout.end.x - 6, 0.2, layout.end.z + 0.1]} zIndexRange={[5, 0]} calculatePosition={pillPosition} style={{ pointerEvents: "none" }}>
+      {/* The threat readout (docs/phase17.md §9): two small lines beside the track's open-sea end, as on a printed
+          board's fleet track: active knights against the barbarians' strength. The steps are the dots on the track;
+          the details (inactive knights, the verdict) are in the tooltip. The clamp in `pillPosition` keeps it on screen. */}
+      <Html position={[layout.start.x - 0.4, 0.2, layout.start.z - 1.1]} zIndexRange={[5, 0]} calculatePosition={pillPosition} style={{ pointerEvents: "none" }}>
         <div
           className="hud-threat"
           role="group"
-          aria-label={`Barbarian fleet at step ${c.fleet} of ${FLEET_STEPS}; ${c.attacks} attacks so far`}
-          title={`${HUD_COPY.table.barbarians} Strength ${strength} (cities) against defence ${defence} (active knights).${asleep > 0 ? ` ${asleep} more in inactive knights will not count unless they are activated.` : ""} A defence equal to the strength holds.`}
+          aria-label={`Barbarian fleet at step ${c.fleet} of ${FLEET_STEPS}; ${c.attacks} attacks so far. Active knights ${defence}, barbarian strength ${strength}.`}
+          title={`${HUD_COPY.table.barbarians} Step ${c.fleet} of ${FLEET_STEPS}. Strength ${strength} (cities) against defence ${defence} (active knights).${asleep > 0 ? ` ${asleep} more in inactive knights will not count unless they are activated.` : ""} ${strength > 0 ? (holds ? "The realm would hold." : `${strength - defence} more needed to hold.`) : ""} A defence equal to the strength holds.`}
           data-testid="fleet-track"
           data-position={c.fleet}
           data-attacks={c.attacks}
           data-holds={holds ? "true" : "false"}
         >
-          <div className="hud-threat-head">
-            <Icon name="sail" size={14} />
-            <span>Barbarians</span>
-            <span className="hud-threat-steps" aria-hidden>
-              {Array.from({ length: FLEET_STEPS }, (_, i) => (
-                <i key={i} data-on={i < c.fleet ? "true" : undefined} data-last={i === FLEET_STEPS - 1 ? "true" : undefined} />
-              ))}
-            </span>
-            <span className="hud-threat-count">
-              <b>{c.fleet}</b>/{FLEET_STEPS}
-            </span>
+          <div className="hud-threat-row" data-side="knights">
+            <b data-holds={holds ? "true" : "false"}>{defence}</b>
+            <span>Active knights{asleep > 0 && <span className="hud-threat-asleep" data-testid="fleet-asleep"> (+{asleep})</span>}</span>
           </div>
-          <div className="hud-threat-odds">
-            <span className="hud-threat-side" data-side="fleet" title="Barbarian strength: one for every city on the board">
-              <Icon name="sail" size={16} />
-              <b>{strength}</b>
-            </span>
-            <span className="hud-threat-vs">vs</span>
-            <span className="hud-threat-side" data-side="knights" title="Active knights, by level">
-              <Icon name="knight" size={16} />
-              <b>{defence}</b>
-            </span>
-            {asleep > 0 && <span className="hud-threat-asleep" data-testid="fleet-asleep">(+{asleep} inactive)</span>}
+          <div className="hud-threat-row" data-side="fleet">
+            <b>{strength}</b>
+            <span>Barbarian strength</span>
           </div>
-          {strength > 0 && (
-            <div className="hud-threat-verdict" data-testid="fleet-verdict" data-holds={holds ? "true" : "false"}>
-              {holds ? "The realm would hold" : `${strength - defence} more needed to hold`}
+          {calmUntil > 0 && (
+            <div className="hud-threat-note" data-testid="fleet-calm">
+              Calm seas to round {calmUntil}
             </div>
           )}
           {c.fleet > 0 && <span className="sr-only" data-testid="fleet-ship">the fleet is at sea</span>}
@@ -218,11 +203,6 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
           <span className="sr-only" data-testid="fleet-attacks">
             {c.attacks} attack{c.attacks === 1 ? "" : "s"}
           </span>
-          {c.lastEvent && (
-            <div className="hud-threat-event" data-testid="last-event-die" title={`Event die: ${EVENT_DIE_LABEL[c.lastEvent]}`}>
-              Event die: {EVENT_DIE_LABEL[c.lastEvent]}
-            </div>
-          )}
         </div>
       </Html>
     </group>

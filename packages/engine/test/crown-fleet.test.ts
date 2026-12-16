@@ -5,7 +5,7 @@ import { defenseOf, fleetStrength } from "../src/modules/crown/fleet";
 import { getPlayer, nextActor, victoryPoints } from "../src/state";
 import type { GameState } from "../src/types";
 import { ROLL_PHASE, expectRule, give, inPhase, mut, place } from "./helpers";
-import { A, B, C, D, addKnight, crownGame, crownOf, giveCommodities, setTrack, withNextCrownRoll } from "./crown-helpers";
+import { A, B, C, D, addKnight, crownGame, crownOf, giveCommodities, withNextCrownRoll } from "./crown-helpers";
 
 /** meadow 4, mountain 8, claypit 4. */
 const V1 = "1,0|1,1|2,0";
@@ -87,36 +87,57 @@ describe("docs/phase11.md §6 barbarian fleet", () => {
     expect(dryEvents.find((e) => e.kind === "fleetAttacked")).toMatchObject({ result: "defended", defenders: [A] });
   });
 
-  it("docs/phase11.md §6 a tie for top defender: each tied player draws a progress card of their strongest track instead", () => {
+  it("docs/rules.md §16.6 a tie for top defender: each tied player chooses the deck to draw from, in seat order", () => {
     let s = place(nearAttack(), A, { cities: [V1] });
     s = addKnight(addKnight(s, A, K1, 1, true), B, K3, 1, true);
-    s = setTrack(setTrack(s, A, "science", 2), B, "politics", 1);
     s = mut(s, (x) => {
       crownOf(x).decks.science = ["crane"];
       crownOf(x).decks.politics = ["spy"];
+      crownOf(x).decks.trade = [];
     });
-    const { state: after, events } = rollFleet(s);
+    const { state: asked, events } = rollFleet(s);
     expect(events.find((e) => e.kind === "fleetAttacked")).toMatchObject({ strength: 1, defense: 2, result: "defended", defenders: [A, B] });
     expect(events.filter((e) => e.kind === "defenderAwarded").map((e) => e.kind === "defenderAwarded" && [e.playerId, e.chip])).toEqual([
       [A, false],
       [B, false],
     ]);
-    expect(crownOf(after).players[A]!.progress).toEqual([{ card: "crane", revealed: false }]);
-    expect(crownOf(after).players[B]!.progress).toEqual([{ card: "spy", revealed: false }]);
-    expect(crownOf(after).defenderSupply).toBe(6);
-    expect(crownOf(after).players[A]!.defenderChips).toBe(0);
-    // Ties go to trade first when the levels are equal.
-    const flat = mut(s, (x) => {
-      crownOf(x).players[A]!.tracks = { trade: 0, politics: 0, science: 0 };
-      crownOf(x).decks.trade = ["merchant"];
-    });
-    expect(crownOf(rollFleet(flat).state).players[A]!.progress).toEqual([{ card: "merchant", revealed: false }]);
-    // A drawn card over the hand limit must be discarded.
-    const full = mut(s, (x) => void (crownOf(x).players[B]!.progress = [{ card: "bishop", revealed: false }, { card: "bishop", revealed: false }, { card: "warlord", revealed: false }, { card: "wedding", revealed: false }]));
-    const { state: over } = rollFleet(full);
-    expect(over.phase.kind).toBe("modulePrompt");
-    if (over.phase.kind !== "modulePrompt") throw new Error("unreachable");
+    if (asked.phase.kind !== "modulePrompt") throw new Error("expected a prompt");
+    expect(asked.phase.prompt).toEqual({ kind: "defenderDraw", playerId: A, pending: [B] });
+    expect(nextActor(asked)).toBe(A);
+    // Only decks with cards left are offered.
+    expect(legalActions(asked, A).map((a) => a.type === "CHOOSE_PROGRESS_TRACK" && a.track).sort()).toEqual(["politics", "science"]);
+    expectRule(() => applyAction(asked, { type: "CHOOSE_PROGRESS_TRACK", playerId: A, track: "trade" }), "INVALID_CHOICE");
+    expectRule(() => applyAction(asked, { type: "CHOOSE_PROGRESS_TRACK", playerId: B, track: "science" }), "NOT_YOUR_PROMPT");
+    const first = applyAction(asked, { type: "CHOOSE_PROGRESS_TRACK", playerId: A, track: "politics" });
+    expect(crownOf(first).players[A]!.progress).toEqual([{ card: "spy", revealed: false }]);
+    if (first.phase.kind !== "modulePrompt") throw new Error("expected a prompt");
+    expect(first.phase.prompt).toEqual({ kind: "defenderDraw", playerId: B, pending: [] });
+    // B may only take what is left.
+    expect(legalActions(first, B).map((a) => a.type === "CHOOSE_PROGRESS_TRACK" && a.track)).toEqual(["science"]);
+    const done = applyAction(first, { type: "CHOOSE_PROGRESS_TRACK", playerId: B, track: "science" });
+    expect(crownOf(done).players[B]!.progress).toEqual([{ card: "crane", revealed: false }]);
+    expect(done.phase).toEqual({ kind: "action" });
+    expect(crownOf(done).defenderSupply).toBe(6);
+    expect(crownOf(done).players[A]!.defenderChips).toBe(0);
+    // A drawn card over the hand limit must be discarded once everyone has drawn.
+    const full = mut(asked, (x) => void (crownOf(x).players[B]!.progress = [{ card: "bishop", revealed: false }, { card: "bishop", revealed: false }, { card: "warlord", revealed: false }, { card: "wedding", revealed: false }]));
+    const over = applyAction(applyAction(full, { type: "CHOOSE_PROGRESS_TRACK", playerId: A, track: "politics" }), { type: "CHOOSE_PROGRESS_TRACK", playerId: B, track: "science" });
+    if (over.phase.kind !== "modulePrompt") throw new Error("expected a prompt");
     expect(over.phase.prompt).toEqual({ kind: "discardProgress", playerId: B, count: 1 });
+  });
+
+  it("docs/rules.md §16.6 a tied defender is skipped when every deck is empty", () => {
+    let s = place(nearAttack(), A, { cities: [V1] });
+    s = addKnight(addKnight(s, A, K1, 1, true), B, K3, 1, true);
+    s = mut(s, (x) => {
+      crownOf(x).decks = { trade: [], politics: [], science: ["crane"] };
+    });
+    const { state: asked } = rollFleet(s);
+    const done = applyAction(asked, { type: "CHOOSE_PROGRESS_TRACK", playerId: A, track: "science" });
+    // Nothing left for B: play resumes.
+    expect(done.phase).toEqual({ kind: "action" });
+    const dry = mut(s, (x) => void (crownOf(x).decks.science = []));
+    expect(rollFleet(dry).state.phase).toEqual({ kind: "action" });
   });
 
   it("docs/rules.md §16.6 a sacked city whose owner has no settlement piece left is removed from the board", () => {

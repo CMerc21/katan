@@ -42,6 +42,11 @@ export interface Scenario {
   readonly victoryPoints: number;
   /** Free text shown in the lobby. */
   readonly specialRules?: readonly string[];
+  /**
+   * Crown & Castle only: calm seas (docs/rules.md §16.6), the number of opening rounds in which a fleet face
+   * moves the barbarians only on a red 1–3. Absent or 0 for none.
+   */
+  readonly fleetGrace?: number;
 }
 
 /** What the engine keeps: plain JSON, no `undefined`. */
@@ -62,7 +67,13 @@ export interface ScenarioRules {
   readonly specialRules: readonly string[];
   /** Banner & Blade's mode; absent (not null) when the module is off, so other games' state is unchanged. */
   readonly banner?: BannerMode;
+  /** Calm seas rounds (§16.6); present only under Crown & Castle and when above zero. */
+  readonly fleetGrace?: number;
 }
+
+/** docs/rules.md §16.6: the calm seas the create-game forms offer, and the most a scenario may ask for. */
+export const DEFAULT_FLEET_GRACE = 3;
+export const MAX_FLEET_GRACE = 10;
 
 export const DEFAULT_VICTORY_POINTS = 10;
 export const MIN_VICTORY_POINTS = 3;
@@ -109,6 +120,7 @@ export function scenarioRules(s: Scenario): ScenarioRules {
     victoryPoints: s.victoryPoints,
     specialRules: [...(s.specialRules ?? [])],
     ...(crown && s.modules.banner !== undefined ? { banner: s.modules.banner } : {}),
+    ...(crown && (s.fleetGrace ?? 0) > 0 ? { fleetGrace: Math.floor(s.fleetGrace ?? 0) } : {}),
   };
 }
 
@@ -127,6 +139,7 @@ export function isScenario(value: unknown): value is Scenario {
   if (m.tides !== undefined && typeof m.tides !== "boolean") return false;
   if (m.crown !== undefined && typeof m.crown !== "boolean") return false;
   if (m.banner !== undefined && !isBannerMode(m.banner)) return false;
+  if (s.fleetGrace !== undefined && typeof s.fleetGrace !== "number") return false;
   if (s.variants !== undefined) {
     if (typeof s.variants !== "object" || s.variants === null) return false;
     for (const [k, v] of Object.entries(s.variants as Record<string, unknown>)) {
@@ -152,6 +165,9 @@ export function validateScenario(s: Scenario): ValidationIssue[] {
   const error = (code: string, message: string) => issues.push({ severity: "error", code, message });
   const warn = (code: string, message: string) => issues.push({ severity: "warning", code, message });
   if (s.victoryPoints < MIN_VICTORY_POINTS || s.victoryPoints > MAX_VICTORY_POINTS) error("SCENARIO_VP", `victory points must be between ${MIN_VICTORY_POINTS} and ${MAX_VICTORY_POINTS}`);
+  if (s.fleetGrace !== undefined && (!Number.isInteger(s.fleetGrace) || s.fleetGrace < 0 || s.fleetGrace > MAX_FLEET_GRACE)) {
+    error("SCENARIO_FLEET_GRACE", `calm seas must be 0 to ${MAX_FLEET_GRACE} whole rounds`);
+  }
   if (s.setup === "mainIslandOnly") {
     if (!tides) error("SCENARIO_SETUP", "restricting setup to an island needs the Tides module");
     const n = islandCount(s.board);

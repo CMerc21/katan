@@ -96,8 +96,12 @@ export function CardFrame({ u, width, style, title, scene, overlay, label }: { u
   );
 }
 
-/** The shared back: walnut with a gilt lattice and a hex medallion. */
-export function CardBackArt({ u, width }: { u: string; width: number }) {
+/**
+ * The shared back: walnut with a gilt lattice and a hex medallion. A progress
+ * deck passes its track's `tint` (the card frame's two colours) and `label`,
+ * so the three decks read apart on the table and in the hand.
+ */
+export function CardBackArt({ u, width, tint, label }: { u: string; width: number; tint?: readonly [string, string] | undefined; label?: string | undefined }) {
   const hex = (r: number): string =>
     Array.from({ length: 6 }, (_, i) => {
       const a = (Math.PI / 3) * i - Math.PI / 2;
@@ -107,8 +111,8 @@ export function CardBackArt({ u, width }: { u: string; width: number }) {
     <svg viewBox="0 0 100 140" width={width} height={width * 1.4} aria-hidden className="shrink-0" style={{ filter: "drop-shadow(0 1px 2px rgba(0,0,0,.45))" }}>
       <defs>
         <linearGradient id={`${u}-bk`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#6b3a1c" />
-          <stop offset="1" stopColor="#2a140a" />
+          <stop offset="0" stopColor={tint?.[0] ?? "#6b3a1c"} />
+          <stop offset="1" stopColor={tint?.[1] ?? "#2a140a"} />
         </linearGradient>
         <pattern id={`${u}-lat`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <path d="M0 5 H10 M5 0 V10" stroke="#c9a227" strokeWidth={0.5} opacity={0.35} />
@@ -121,9 +125,9 @@ export function CardBackArt({ u, width }: { u: string; width: number }) {
       <rect x="0.8" y="0.8" width="98.4" height="138.4" rx="7.5" fill={`url(#${u}-bk)`} stroke="#0d0805" strokeWidth={1.2} />
       <rect x="7" y="7" width="86" height="126" rx="4" fill={`url(#${u}-lat)`} stroke="#c9a227" strokeWidth={1.2} />
       <rect x="10" y="10" width="80" height="120" rx="3" fill="none" stroke="#c9a227" strokeWidth={0.5} />
-      <path d={hex(26)} fill="#2a140a" stroke="#c9a227" strokeWidth={1.6} />
+      <path d={hex(26)} fill={tint?.[1] ?? "#2a140a"} stroke="#c9a227" strokeWidth={1.6} />
       <path d={hex(19)} fill={`url(#${u}-med)`} stroke="#5a3a0c" strokeWidth={0.8} />
-      <path d={hex(12)} fill="#7a2a1e" stroke="#5a3a0c" strokeWidth={0.8} />
+      <path d={hex(12)} fill={tint?.[0] ?? "#7a2a1e"} stroke="#5a3a0c" strokeWidth={0.8} />
       <path d="M44 74 l6 -10 l6 10 Z" fill="#f6dc8a" />
       {[
         [50, 20],
@@ -133,6 +137,14 @@ export function CardBackArt({ u, width }: { u: string; width: number }) {
       ].map(([x, y]) => (
         <path key={`${x}${y}`} d={`M${x} ${y! - 4} l4 4 l-4 4 l-4 -4 Z`} fill="#c9a227" />
       ))}
+      {label && (
+        <g>
+          <rect x="14" y="104" width="72" height="17" rx="3" fill="#f4e9cf" stroke="#c9a227" strokeWidth={1} />
+          <text x="50" y="116.5" textAnchor="middle" fontSize={label.length > 7 ? 9.5 : 11} fontWeight={700} letterSpacing={0.8} fill={tint?.[1] ?? "#2a1c12"} fontFamily="Georgia, serif">
+            {label.toUpperCase()}
+          </text>
+        </g>
+      )}
     </svg>
   );
 }

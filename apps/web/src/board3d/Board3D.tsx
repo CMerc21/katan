@@ -664,7 +664,7 @@ export function Board3D(props: Board3DProps) {
       if (!snap) return null;
       // The bank and the deck are props on the table (docs/phase12.md §7): flights aim at their layout spots.
       if (key === "bank" || key === "deck") {
-        const layout = bankLayout(bounds, view.scenario?.crown ? 8 : 5);
+        const layout = bankLayout(bounds, view.scenario?.crown ? 8 : 5, view.scenario?.crown === true);
         const p = projectWorld(snap, key === "bank" ? layout.centre : layout.deck, 0.2 + tableLift);
         return p.visible ? { x: snap.rect.left + p.x, y: snap.rect.top + p.y } : null;
       }

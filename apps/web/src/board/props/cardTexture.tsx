@@ -7,9 +7,9 @@
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CanvasTexture, SRGBColorSpace, type Texture } from "three";
-import { TRACKS, type Commodity, type Resource } from "@katan/engine";
+import { TRACKS, type Commodity, type Resource, type Track } from "@katan/engine";
 import type { BookProps } from "@/components/cardArt/book";
-import { CardBack, CardFace, ImprovementBook } from "@/components/cards";
+import { CardBack, CardFace, ImprovementBook, ProgressBack } from "@/components/cards";
 
 const cache = new Map<string, Texture>();
 
@@ -45,6 +45,11 @@ export function cardFaceTexture(card: Resource | Commodity): Texture {
 
 export function cardBackTexture(): Texture {
   return textureFrom("back", <CardBack size={50} />);
+}
+
+/** A progress deck's back in its track's colours, named (drawn full size so the name is legible). */
+export function progressBackTexture(track: Track): Texture {
+  return textureFrom(`back:${track}`, <ProgressBack track={track} size={100} />);
 }
 
 /** A player's improvement book at its current levels; one texture per state, cached. */

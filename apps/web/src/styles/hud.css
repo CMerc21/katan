@@ -809,6 +809,39 @@
       0 0 0 10px rgba(217, 164, 55, 0);
   }
 }
+/* End turn in the hero slot (docs/phase17.md §9): the same gold disc as Roll, an hourglass on it, and a blink
+   that quickens with `data-urgency` (1 slow, 2 quicker, 3 fast) as the turn timer runs down or the turn wears on. */
+.hud-round[data-size="hero"] > svg:not(.hud-roll-dice) {
+  width: 46%;
+  height: 46%;
+  color: #3a2406;
+}
+.hud-round[data-urgency] {
+  animation: hud-blink var(--blink, 1.6s) ease-in-out infinite;
+}
+.hud-round[data-urgency="2"] {
+  --blink: 0.9s;
+}
+.hud-round[data-urgency="3"] {
+  --blink: 0.45s;
+}
+@keyframes hud-blink {
+  0%,
+  100% {
+    filter: brightness(1);
+    box-shadow:
+      0 10px 24px rgba(0, 0, 0, 0.55),
+      inset 0 -6px 12px rgba(90, 54, 6, 0.45),
+      0 0 0 0 rgba(255, 226, 140, 0.85);
+  }
+  50% {
+    filter: brightness(1.28);
+    box-shadow:
+      0 10px 24px rgba(0, 0, 0, 0.55),
+      inset 0 -6px 12px rgba(90, 54, 6, 0.45),
+      0 0 0 18px rgba(255, 226, 140, 0);
+  }
+}
 .hud-round-label {
   position: absolute;
   bottom: -15px;
@@ -1111,6 +1144,9 @@
 
 /* --- Overlays and toasts -------------------------------------------------- */
 
+.hud-status[data-empty="true"] {
+  display: none;
+}
 .hud-status {
   position: absolute;
   left: 50%;
@@ -1498,8 +1534,77 @@
   background: linear-gradient(90deg, #8d8f96, #e8e9ee 45%, #6f7178);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
+.hud-book-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.hud-book-fold {
+  flex: none;
+  width: 22px;
+  height: 20px;
+  margin-top: -3px;
+  border: 1px solid rgba(212, 173, 74, 0.45);
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--hud-text);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.hud-book-fold:hover {
+  color: #fff1c4;
+  border-color: #fff1c4;
+}
+/* The folded book: one slim tab with the three levels in their track colours. */
+.hud-book-tab {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(212, 173, 74, 0.55);
+  background: linear-gradient(180deg, rgba(74, 47, 28, 0.96), rgba(38, 24, 14, 0.97));
+  color: var(--hud-text);
+  font-family: var(--hud-font);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+.hud-book-tab[data-ready="true"] {
+  box-shadow:
+    0 0 0 2px rgba(243, 207, 111, 0.55),
+    0 0 18px rgba(243, 207, 111, 0.45),
+    0 6px 16px rgba(0, 0, 0, 0.45);
+}
+.hud-book-tab-level {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--track);
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.hud-book-tab-level[data-ready="true"] {
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 0 0 2px #f3cf6f;
+}
+.hud-book-tab-chevron {
+  font-size: 11px;
+  opacity: 0.8;
+}
 .hud-book-title {
   display: block;
+  flex: 1;
   width: 100%;
   padding: 0 2px 6px;
   border: 0;
@@ -1640,109 +1745,50 @@
   }
 }
 
-/* The barbarians' threat card beside their track (docs/phase17.md §7). */
+/* The barbarians' readout beside their track (docs/phase17.md §9): two quiet lines, a number in a dark disc and its label. */
 .hud-threat {
   width: max-content;
-  min-width: 210px;
-  padding: 8px 12px 9px;
+  padding: 4px 8px 4px 4px;
   font-family: var(--hud-font);
-  color: var(--hud-text);
-  background: var(--hud-panel);
-  border: 1px solid var(--hud-border);
-  border-left: 3px solid #b3261a;
-  border-radius: 8px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  font-size: 11px;
+  color: #f4f1ea;
+  background: rgba(20, 14, 10, 0.55);
+  border-radius: 14px;
+  display: grid;
+  gap: 3px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
-.hud-threat[data-holds="true"] {
-  border-left-color: #5fa35a;
-}
-.hud-threat-head {
+.hud-threat-row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+}
+.hud-threat-row b {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: #1b1512;
+  border: 1.5px solid #f4f1ea;
+  color: #fff;
   font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--hud-text-dim);
+  line-height: 1;
 }
-.hud-threat-head svg {
-  fill: currentColor;
-}
-.hud-threat-steps {
-  display: inline-flex;
-  gap: 4px;
-  margin-left: 4px;
-}
-.hud-threat-steps i {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: rgba(244, 241, 234, 0.16);
-  border: 1px solid rgba(244, 241, 234, 0.28);
-}
-.hud-threat-steps i[data-on="true"] {
-  background: var(--hud-accent);
-  border-color: #fff1c4;
-  box-shadow: 0 0 6px rgba(217, 164, 55, 0.7);
-}
-.hud-threat-steps i[data-last="true"] {
-  border-radius: 3px;
+.hud-threat-row[data-side="fleet"] b {
   border-color: #e0685c;
 }
-.hud-threat-count {
-  margin-left: auto;
-  font-size: 12px;
-}
-.hud-threat-count b {
-  color: #fff;
-  font-size: 15px;
-}
-.hud-threat-odds {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  margin-top: 5px;
-}
-.hud-threat-side {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.hud-threat-side svg {
-  fill: currentColor;
-}
-.hud-threat-side b {
-  font-size: 26px;
-  line-height: 1;
-  color: #fff;
-}
-.hud-threat-side[data-side="fleet"] {
-  color: #ff9d8c;
-}
-.hud-threat-side[data-side="knights"] {
-  color: #a9d6ff;
-}
-.hud-threat-vs {
-  font-size: 11px;
-  text-transform: uppercase;
-  color: var(--hud-text-dim);
+.hud-threat-row[data-side="knights"] b[data-holds="true"] {
+  border-color: #8fd17f;
 }
 .hud-threat-asleep {
-  font-size: 12px;
-  color: var(--hud-text-dim);
+  color: rgba(244, 241, 234, 0.65);
 }
-.hud-threat-verdict {
-  margin-top: 4px;
-  font-size: 13px;
-  color: #ffb4a2;
-}
-.hud-threat-verdict[data-holds="true"] {
-  color: #b5e3a8;
-}
-.hud-threat-event {
-  margin-top: 3px;
-  font-size: 11px;
-  color: var(--hud-text-dim);
+.hud-threat-note {
+  padding-left: 4px;
+  font-size: 10px;
+  color: rgba(244, 241, 234, 0.75);
 }
 
 @media (max-width: 1279px), (max-height: 719px) {
@@ -1767,6 +1813,7 @@
   .hud-tip,
   .hud-round[data-pulse="true"],
   .hud-round[data-size="hero"][data-pulse="true"],
+  .hud-round[data-urgency],
   .hud-book-page[data-ready="true"],
   .hud-progress {
     animation: none;

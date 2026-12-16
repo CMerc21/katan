@@ -4,7 +4,7 @@ import { boardBounds, hexWorld } from "@/board3d/layout3d";
 import type { RedactedState } from "@/driver/types";
 import { TRACK_TILES, bankLayout, barbarianTrackLayout, cardLayout, pileLayout, pileSlot, seatFrom } from "@/board/props/layout";
 import { HUD_COPY } from "@/hud/hudCopy";
-import { bannerStats, costRows, handSize, improvementPages, pushRoll, rollHistogram, waitingText } from "@/hud/model";
+import { bannerStats, costRows, endTurnUrgency, handSize, improvementPages, pushRoll, rollHistogram, waitingText } from "@/hud/model";
 import { nothingToBuild } from "@/hud/story";
 
 const PLAYERS = [
@@ -130,6 +130,24 @@ describe("docs/phase12.md §7 on-table prop layout", () => {
     expect(b.centre.z).toBeCloseTo(b.origin.z + 2 * b.step);
   });
 
+  it("docs/phase17.md §9 Crown & Castle's bank stands in two columns: resources inside, commodities then the three decks outside", () => {
+    const one = bankLayout(bounds, 8);
+    const b = bankLayout(bounds, 8, true);
+    expect(b.stacks).toHaveLength(8);
+    expect(b.decks).toHaveLength(3);
+    const inner = b.stacks.slice(0, 5);
+    const outer = [...b.stacks.slice(5), ...b.decks];
+    expect(new Set(inner.map((w) => w.x)).size).toBe(1);
+    expect(new Set(outer.map((w) => w.x)).size).toBe(1);
+    expect(outer[0]!.x).toBeGreaterThan(inner[0]!.x);
+    expect(inner[0]!.x).toBeGreaterThan(bounds.maxX);
+    // Six rows each way: shorter than the old single file of eight piles and a deck, with larger cards.
+    expect(outer.map((w) => w.z)).toEqual([...outer.map((w) => w.z)].sort((p, q) => p - q));
+    expect(b.rect.z1 - b.rect.z0).toBeLessThan(one.rect.z1 - one.rect.z0);
+    expect(b.step).toBeGreaterThan(one.step);
+    expect(b.deck).toEqual(b.decks[1]);
+  });
+
   it("the barbarian track is a chain of sea hexes hooked onto the board's top-left corner, the fleet sailing in toward the board", () => {
     const hexes = [...Object.keys(state.board.hexes), ...state.board.sea, ...state.board.frame] as HexId[];
     const t = barbarianTrackLayout(hexes);
@@ -235,5 +253,20 @@ describe("the improvement flip book in the HUD (docs/phase17.md §7)", () => {
     const [trade] = withMe({ tracks: { trade: 5, politics: 0, science: 0 } });
     expect(trade!.complete).toBe(true);
     expect(trade!.reason).toBe("This track is complete");
+  });
+});
+
+describe("docs/phase17.md §9 End turn urgency", () => {
+  it("ramps with the turn timer: still for the first half, then slow, quicker, fast in the last tenth", () => {
+    const at = (left: number) => endTurnUrgency({ elapsedS: 0, clock: { left, total: 100 }, nothingLeft: false });
+    expect([at(80), at(50), at(25), at(10), at(-2)]).toEqual([0, 1, 2, 3, 3]);
+  });
+  it("without a timer it ramps with the time spent in the turn", () => {
+    const at = (s: number) => endTurnUrgency({ elapsedS: s, clock: null, nothingLeft: false });
+    expect([at(5), at(20), at(60), at(120)]).toEqual([0, 1, 2, 3]);
+  });
+  it("blinks at least slowly from the start when nothing is left to build", () => {
+    expect(endTurnUrgency({ elapsedS: 0, clock: null, nothingLeft: true })).toBe(1);
+    expect(endTurnUrgency({ elapsedS: 0, clock: { left: 5, total: 100 }, nothingLeft: true })).toBe(3);
   });
 });

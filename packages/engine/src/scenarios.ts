@@ -9,7 +9,7 @@ import { PORT_KINDS, boundaryEdgesInOrder, portEdgesInOrder, type PortKind, type
 import type { BoardDefinition, EdgeDef, HarborDef, HexDef } from "./definition";
 import { hexEdge, hexId, neighbor, type HexCoord } from "./geometry";
 import { largeFrame, standardFrame, standardHexes } from "./frames";
-import type { Scenario } from "./scenario";
+import { DEFAULT_FLEET_GRACE, type Scenario } from "./scenario";
 
 export type BuiltInScenarioId =
   | "acrossTheStrait"
@@ -228,7 +228,8 @@ export function builtInScenario(id: BuiltInScenarioId): Scenario {
         board: crownStandardBoard(),
         modules: { crown: true },
         victoryPoints: 13,
-        specialRules: ["Cities yield commodities; build improvements and knights.", "The barbarian fleet attacks on the seventh step.", "No development cards: progress cards instead."],
+        fleetGrace: DEFAULT_FLEET_GRACE,
+        specialRules: ["Cities yield commodities; build improvements and knights.", "The barbarian fleet attacks on the seventh step.", "Calm seas: in the first three rounds the fleet sails only on a red 1–3.", "No development cards: progress cards instead."],
       };
     case "bannerStandard":
       return {
@@ -237,6 +238,7 @@ export function builtInScenario(id: BuiltInScenarioId): Scenario {
         board: crownStandardBoard(),
         modules: { crown: true, banner: "cutthroat" },
         victoryPoints: 13,
+        fleetGrace: DEFAULT_FLEET_GRACE,
         specialRules: ["Knights march on other players' roads and lay siege to settlements and cities.", "Win or beat off a siege for a battle honour worth 1 point.", "Palisades on your roads keep knights out."],
       };
     case "acrossTheStrait":

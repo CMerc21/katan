@@ -48,11 +48,12 @@ export function ModuleStrip({ view, me, hand, legal, mode, onMode, onDispatch, w
   if ((acting || specialBuild) && wayfarers && view.wayfarers) {
     items.push(<WayfarersActions key="wayfarers" view={view} me={me} hand={hand} legal={legal} mode={mode} onMode={onMode} onDispatch={onDispatch} onFish={wayfarers.onFish} wagon={wayfarers.wagon} specialBuild={specialBuild} />);
   }
-  if (acting && view.scenario?.banner && onWar) {
-    const war = mode === "siege" || mode === "palisade" || mode === "breakPalisade";
-    const can = has("SIEGE") || has("BUILD_PALISADE") || has("BREAK_PALISADE");
+  const war = mode === "siege" || mode === "palisade" || mode === "breakPalisade";
+  const canWar = has("SIEGE") || has("BUILD_PALISADE") || has("BREAK_PALISADE");
+  // docs/phase17.md §9: War shows only when there is something to do with it (or its sheet is in use).
+  if (acting && view.scenario?.banner && onWar && (war || canWar)) {
     items.push(
-      <Button key="war" size="sm" variant={war || can ? "primary" : "secondary"} aria-pressed={war} title="Sieges and palisades (Banner & Blade)" onClick={onWar} data-testid="war">
+      <Button key="war" size="sm" variant="primary" aria-pressed={war} title="Sieges and palisades (Banner & Blade)" onClick={onWar} data-testid="war">
         War
       </Button>,
     );

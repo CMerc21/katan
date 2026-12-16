@@ -15,6 +15,7 @@
  * for the interaction layer's ghosts.
  */
 
+import { PLAY_SCALE } from "./pieceScale";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -126,7 +127,7 @@ export function KnightFigure({ vertex, color, level, active, ghost = false, shad
   });
   return (
     <group ref={group} position={p ? [p.x, SLAB_HEIGHT, p.z] : [0, 0, 0]} name={vertex ? `knight:${vertex}` : "knight"}>
-      <group scale={dressed ? CHAMPION_SCALE : 1}>
+      <group scale={(dressed ? CHAMPION_SCALE : 1) * PLAY_SCALE.knight}>
         {model ? (
           <primitive object={model} />
         ) : (
@@ -252,7 +253,8 @@ export function CrownCityFigure({ vertex, color, walled, metropolis, fresh = fal
   const model = usePiece(name, cityPieceOptions(color, ghost, cast, shadows));
   return (
     <group ref={group} position={[p.x, SLAB_HEIGHT, p.z]} name={`city:${vertex}`}>
-      <Plinth color={PLAYER_FILL[color]} radius={walled ? WALLED_PLINTH : CITY_PLINTH} ghost={ghost} shadows={shadows} />
+      <Plinth color={PLAYER_FILL[color]} radius={(walled ? WALLED_PLINTH : CITY_PLINTH) * PLAY_SCALE.city} ghost={ghost} shadows={shadows} />
+      <group scale={PLAY_SCALE.city}>
       {model ? (
         <primitive object={model} />
       ) : (
@@ -264,6 +266,7 @@ export function CrownCityFigure({ vertex, color, walled, metropolis, fresh = fal
           {metropolis && <MetropolisCrown vertex={vertex} track={metropolis} ghost={ghost} shadows={shadows} centred />}
         </>
       )}
+      </group>
     </group>
   );
 }
@@ -360,14 +363,17 @@ export function merchantOffset(): { dx: number; dz: number } {
 export function MerchantFigure({ ghost = false, shadows = true }: { ghost?: boolean; shadows?: boolean }) {
   const cast = shadows && !ghost;
   const model = usePiece("merchant", { color: P.MERCHANT_GREEN, neutral: PIECE_COLORS.merchant, ghost, castShadow: cast, receiveShadow: shadows });
-  if (model) {
-    return (
-      <group name="merchant">
-        <primitive object={model} />
-      </group>
-    );
-  }
-  return <ProceduralMerchant ghost={ghost} shadows={shadows} />;
+  return (
+    <group scale={PLAY_SCALE.merchant}>
+      {model ? (
+        <group name="merchant">
+          <primitive object={model} />
+        </group>
+      ) : (
+        <ProceduralMerchant ghost={ghost} shadows={shadows} />
+      )}
+    </group>
+  );
 }
 
 /** A rotund green figure with a ledger beside a two-wheel cart of crates, on a green base ring; the fallback when merchant.glb is unavailable. */

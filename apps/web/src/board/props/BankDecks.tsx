@@ -12,12 +12,12 @@
 import { Html } from "@react-three/drei";
 import { useState } from "react";
 import type { Texture } from "three";
-import { COMMODITIES, RESOURCES, type Commodity, type Resource } from "@katan/engine";
+import { COMMODITIES, RESOURCES, TRACKS, type Commodity, type Resource } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
 import { INTERACTION_LAYER } from "@/board3d/Interaction";
 import type { Bounds } from "@/board3d/layout3d";
-import { cardLabel } from "@/game/labels";
-import { cardBackTexture, cardFaceTexture } from "./cardTexture";
+import { TRACK_LABEL, cardLabel } from "@/game/labels";
+import { cardBackTexture, cardFaceTexture, progressBackTexture } from "./cardTexture";
 import { bankLayout } from "./layout";
 
 /** Card size follows the pile spacing, at the faces' 1 : 1.4. */
@@ -79,40 +79,41 @@ function Stack({ x, z, count, texture, label, testId, size }: { x: number; z: nu
 }
 
 export function BankDecks({ view, bounds }: { view: RedactedState; bounds: Bounds }) {
-  const crown = view.scenario?.crown === true;
+  const crown = view.scenario?.crown === true && view.crown !== undefined;
   const cards: (Resource | Commodity)[] = crown ? [...RESOURCES, ...COMMODITIES] : [...RESOURCES];
-  const layout = bankLayout(bounds, cards.length);
+  const layout = bankLayout(bounds, cards.length, crown);
   const size = cardSize(layout.step);
   const CARD_W = size.w;
   const CARD_D = size.d;
   const stock = (k: Resource | Commodity): number => (k === "cloth" || k === "coin" || k === "paper" ? (view.crown?.bank[k] ?? 0) : view.bank[k]);
-  const deckCount = crown && view.crown ? view.crown.decks.trade + view.crown.decks.politics + view.crown.decks.science : view.devDeck.count;
-  const deckTitle = crown && view.crown ? `Progress decks: ${view.crown.decks.trade} trade, ${view.crown.decks.politics} politics, ${view.crown.decks.science} science` : `Development deck: ${deckCount} cards`;
-  const matLength = (cards.length - 1) * layout.step + CARD_D + 1.0;
-  const matZ = layout.origin.z + ((cards.length - 1) * layout.step) / 2 + 0.25;
+  const decks = view.crown?.decks;
+  const deckCount = crown && decks ? decks.trade + decks.politics + decks.science : view.devDeck.count;
+  const deckTitle = crown && decks ? `Progress decks: ${decks.trade} trade, ${decks.politics} politics, ${decks.science} science` : `Development deck: ${deckCount} cards`;
+  const { x0, z0, x1, z1 } = layout.rect;
+  const last = layout.decks[layout.decks.length - 1]!;
   return (
     <group name="bank">
-      {/* The mat: a dark leather slab a little wider than the cards, running from the first stack past the deck. */}
-      <mesh position={[layout.origin.x, 0.008, matZ]} receiveShadow name="bank-mat">
-        <boxGeometry args={[CARD_W + 0.5, 0.016, matLength + 0.4]} />
+      {/* The mat: a dark leather slab a little larger than the piles it carries. */}
+      <mesh position={[(x0 + x1) / 2, 0.008, (z0 + z1) / 2 + 0.1]} receiveShadow name="bank-mat">
+        <boxGeometry args={[x1 - x0 + CARD_W + 0.4, 0.016, z1 - z0 + CARD_D + 0.6]} />
         <meshStandardMaterial color="#4a2f1c" roughness={0.95} flatShading />
       </mesh>
-      <Html position={[layout.origin.x, 0.3, layout.origin.z - CARD_D / 2 - 0.35]} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
+      <Html position={[(x0 + x1) / 2, 0.3, z0 - CARD_D / 2 - 0.35]} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
         <span className="hud-scene-pill" data-testid="bank-label">
           Bank
         </span>
       </Html>
       {cards.map((k, i) => (
-        <Stack key={k} x={layout.origin.x} z={layout.origin.z + i * layout.step} count={stock(k)} texture={cardFaceTexture(k)} label={cardLabel(k)} testId={`bank-${k}`} size={size} />
+        <Stack key={k} x={layout.stacks[i]!.x} z={layout.stacks[i]!.z} count={stock(k)} texture={cardFaceTexture(k)} label={cardLabel(k)} testId={`bank-${k}`} size={size} />
       ))}
-      {crown && view.crown ? (
-        (["trade", "politics", "science"] as const).map((t, i) => (
-          <Stack key={t} x={layout.deck.x + (i - 1) * 0.5} z={layout.deck.z} count={view.crown!.decks[t]} texture={cardBackTexture()} label={`${t[0]!.toUpperCase()}${t.slice(1)} deck`} size={{ w: size.w * 0.85, d: size.d * 0.85 }} />
+      {crown && decks ? (
+        TRACKS.map((t, i) => (
+          <Stack key={t} x={layout.decks[i]!.x} z={layout.decks[i]!.z} count={decks[t]} texture={progressBackTexture(t)} label={`${TRACK_LABEL[t]} deck`} testId={`deck-${t}`} size={size} />
         ))
       ) : (
         <Stack x={layout.deck.x} z={layout.deck.z} count={view.devDeck.count} texture={cardBackTexture()} label="Development deck" size={size} />
       )}
-      <Html position={[layout.deck.x, 0.5, layout.deck.z + 0.45]} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
+      <Html position={[last.x, 0.5, last.z + CARD_D / 2 + 0.25]} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
         <span className="hud-scene-pill" title={deckTitle} aria-label={deckTitle}>
           <b data-testid="deck-count">{deckCount}</b>
         </span>

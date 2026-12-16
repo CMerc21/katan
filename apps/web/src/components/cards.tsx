@@ -8,8 +8,8 @@
 
 import { useId } from "react";
 import { VP_PROGRESS_CARDS, trackOfCard, type Commodity, type DevCardType, type ProgressCard, type Resource, type Track } from "@katan/engine";
-import { COMMODITY_LABEL, DEV_CARD_LABEL, PROGRESS_CARD_LABEL, RESOURCE_LABEL } from "@/game/labels";
-import { TRACK_COLOR } from "@/game/theme";
+import { COMMODITY_LABEL, DEV_CARD_LABEL, PROGRESS_CARD_LABEL, RESOURCE_LABEL, TRACK_LABEL } from "@/game/labels";
+import { TRACK_COLOR, TRACK_FRAME } from "@/game/theme";
 import { DEV_SCENES } from "./cardArt/dev";
 import { CardBackArt, CardFrame, WALNUT_FRAME, type FrameStyle } from "./cardArt/frame";
 import { safeId } from "./cardArt/kit";
@@ -31,6 +31,12 @@ export function ResourceCardFace({ resource, size = 40, count }: { resource: Res
 export function CardBack({ size = 40 }: { size?: number }) {
   const u = safeId(useId());
   return <CardBackArt u={u} width={size} />;
+}
+
+/** A progress deck's back, in its track's colours and named, so the three decks are told apart at a glance. */
+export function ProgressBack({ track, size = 40 }: { track: Track; size?: number }) {
+  const u = safeId(useId());
+  return <CardBackArt u={u} width={size} tint={TRACK_FRAME[track]} label={TRACK_LABEL[track]} />;
 }
 
 export function DevCardFace({ type, size = 40 }: { type: DevCardType; size?: number }) {
@@ -59,11 +65,6 @@ export function CardFace({ card, size = 40, count }: { card: Resource | Commodit
   return <ResourceCardFace resource={card} size={size} {...(count !== undefined ? { count } : {})} />;
 }
 
-const TRACK_FRAME: Record<Track, readonly [string, string]> = {
-  trade: ["#6e3a72", "#241026"],
-  politics: ["#8a5a1a", "#2e1c06"],
-  science: ["#2f6274", "#0e2028"],
-};
 
 const WAR_FRAME: FrameStyle = { frame: ["#5a5f6a", "#17181c"], gilt: "#d8dde6", plate: ["#f4e9cf", "#dcc89c"], plateText: "#2a0e0e" };
 const WAR_ACCENT = "#9b2226";

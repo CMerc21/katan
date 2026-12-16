@@ -135,6 +135,10 @@ export const HUD_COPY = {
   /** The improvement flip book above the action buttons (docs/phase17.md §7). */
   book: {
     title: "City improvements",
+    short: "Improvements",
+    fold: "Fold the flip book away (it keeps glowing when a level can be bought)",
+    unfold: "Open the flip book",
+    readyFolded: "A level can be bought",
     open: "Open the improvement sheet: abilities, metropolises and costs",
     upgrade: "Upgrade",
     level: "Level",
