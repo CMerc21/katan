@@ -30,6 +30,9 @@ function fakeApi(seed = "driver") {
   let handlers: Parameters<GameApi["subscribeGame"]>[2] | null = null;
   let nextReply: Reply | null = null;
   let failNext: Error | null = null;
+  /** Reply with the caller's view (newer servers) and deliver the Realtime echo after the reply instead of before it. */
+  let replyWithView = false;
+  const echoes: ViewRow[] = [];
   const row = (): ViewRow => ({ view: redact(state, "seat-0"), version });
   const api: GameApi = {
     fetchView: async () => row(),
@@ -54,6 +57,10 @@ function fakeApi(seed = "driver") {
         return { ok: false, code: (err as { code: string }).code, message: String(err) };
       }
       version += 1;
+      if (replyWithView) {
+        echoes.push(row());
+        return { ok: true, version, view: row() };
+      }
       handlers?.onView(row()); // the Realtime event
       return { ok: true, version };
     },
@@ -80,6 +87,13 @@ function fakeApi(seed = "driver") {
     },
     handlers: () => handlers,
     version: () => version,
+    replyWithView() {
+      replyWithView = true;
+    },
+    /** Deliver the Realtime events held back while replying with views. */
+    flushEchoes() {
+      for (const e of echoes.splice(0)) handlers?.onView(e);
+    },
   };
 }
 
@@ -104,6 +118,25 @@ describe("SupabaseDriver", () => {
     expect(f.calls[0]).toMatchObject({ fn: "apply-action", body: { gameId: "g1", expectedVersion: 0 } });
     expect(d.currentVersion()).toBe(1);
     expect(views).toEqual([0, 1]);
+    d.close();
+  });
+
+  it("shows the view the reply carries at once and skips its Realtime echo", async () => {
+    const f = fakeApi();
+    f.replyWithView();
+    const d = await SupabaseDriver.connect(f.api, "g1", "user-0");
+    const views: number[] = [];
+    d.subscribe((v) => views.push(v.actionIndex));
+    expect((await d.dispatch(d.legalActions()[0]!)).ok).toBe(true);
+    // Applied from the reply, before any Realtime event.
+    expect(d.currentVersion()).toBe(1);
+    expect(views).toEqual([0, 1]);
+    // The echo of that same row is not delivered twice (the animation queue would snap) ...
+    f.flushEchoes();
+    expect(views).toEqual([0, 1]);
+    // ... but a later rewrite at the same version (a seat reclaimed, the game abandoned) still is.
+    f.handlers()!.onView({ view: d["view"]!, version: 1 });
+    expect(views).toEqual([0, 1, 1]);
     d.close();
   });
 

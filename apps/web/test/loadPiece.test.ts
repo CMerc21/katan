@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { GEOMETRY } from "@katan/engine";
-import { CAP_NY, CITY_HEIGHT, PIECES, PIECE_COLORS, ROOF_NY, WALL_FOOTPRINT, ZONE_BASE, ZONE_CAP, ZONE_MIDDLE, ZONE_ROOF, ZONE_TOP, assemblePiece, axisRotationY, dimColor, disposePiece, parsePiece, pieceFit, pieceMaterial, pieceMaterials, prepareGeometry, DETAIL_GAIN, type PieceTextures, zoneCount, zoneOf, isGlowPart, isPlayerPart, type PieceConfig, type PieceName, type PiecePart } from "@/board3d/loadPiece";
+import { CAP_NY, CITY_HEIGHT, PIECES, PIECE_COLORS, ROOF_NY, WALL_FOOTPRINT, ZONE_BASE, ZONE_CAP, ZONE_MIDDLE, ZONE_ROOF, ZONE_TOP, assemblePiece, axisRotationY, dimColor, DIM_FACTOR, disposePiece, parsePiece, pieceFit, pieceMaterial, pieceMaterials, prepareGeometry, DETAIL_GAIN, type PieceTextures, zoneCount, zoneOf, isGlowPart, isPlayerPart, type PieceConfig, type PieceName, type PiecePart } from "@/board3d/loadPiece";
 import { EDGE_LENGTH, HEX_RADIUS, edgeWorld } from "@/board3d/layout3d";
 
 const MODELS = path.resolve(__dirname, "../public/models");
@@ -365,11 +365,36 @@ describe("GLB files in public/models", () => {
       expect(m.color.g).toBeCloseTo(want.g, 5);
       expect(m.color.b).toBeCloseTo(want.b, 5);
     };
+    // The parts are merged by kind (player, neutral, baked, glow): at most four draw calls a piece, however many parts it was modelled in.
+    expect(parts.length).toBeLessThanOrEqual(4);
+    expect(new Set(parts.map((p) => p.name)).size).toBe(parts.length);
     parts.forEach((p, i) => {
       const m = mats[i] as THREE.MeshStandardMaterial;
-      if (isPlayerPart(p.name)) sameColour(m, "#3060c0");
-      else if (!isGlowPart(p.name)) sameColour(m, p.color);
+      if (isPlayerPart(p.name)) {
+        sameColour(m, "#3060c0");
+        expect(m.vertexColors).toBe(false);
+      } else if (!isGlowPart(p.name)) {
+        // Baked parts keep their own colours per vertex; the material is white, lifted by the gain.
+        sameColour(m, "#ffffff");
+        expect(m.vertexColors).toBe(true);
+      }
     });
+    // Every baked vertex carries a colour the GLB gave one of its materials.
+    const colour = g.getAttribute("color");
+    expect(colour.count).toBe(g.getAttribute("position").count);
+  });
+
+  it("a caller's neutral colour and dim still reach the merged parts", async () => {
+    const g = await parsePiece("ship", glb("ship"));
+    const parts = g.userData.parts as PiecePart[];
+    const mats = pieceMaterials(PIECES.ship, { color: "#3060c0", neutral: "#111111", dim: true }, g) as THREE.MeshStandardMaterial[];
+    const neutral = parts.findIndex((p) => p.name === "neutral");
+    const baked = parts.findIndex((p) => p.name === "baked");
+    expect(neutral).toBeGreaterThanOrEqual(0);
+    expect(mats[neutral]!.vertexColors).toBe(false);
+    const gain = (g.userData.textures as PieceTextures).map ? DETAIL_GAIN : 1;
+    expect(mats[neutral]!.color.r).toBeCloseTo(new THREE.Color(dimColor("#111111")).r * gain, 5);
+    if (baked >= 0) expect(mats[baked]!.color.r).toBeCloseTo(DIM_FACTOR * gain, 5);
   });
 
   it.each(ON_DISK)("%s carries baked shading: UVs on every vertex, the detail map on its lit parts (and the normal map of a painted build, if any) and none on its lit windows", async (name) => {

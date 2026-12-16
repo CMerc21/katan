@@ -30,17 +30,26 @@ export interface Ctx {
   body: Record<string, unknown>;
 }
 
+let authClient: ReturnType<typeof createClient> | null = null;
+
+/**
+ * The caller's user id from their bearer token. `getClaims` checks the JWT's
+ * signature against the project's published keys, cached in the isolate, so
+ * a project on asymmetric signing keys pays no round trip to the auth server
+ * on every action; on the legacy shared secret it asks the auth server, as
+ * `getUser` always did.
+ */
 async function userIdFrom(req: Request): Promise<string> {
   const auth = req.headers.get("Authorization") ?? "";
   const token = auth.replace(/^Bearer\s+/i, "");
   if (!token) throw new ServiceError("UNAUTHORIZED", "missing bearer token", 401);
-  const client = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
+  authClient ??= createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data, error } = await client.auth.getUser(token);
-  if (error || !data.user) throw new ServiceError("UNAUTHORIZED", "invalid session", 401);
-  return data.user.id;
+  const { data, error } = await authClient.auth.getClaims(token);
+  const sub = data?.claims?.sub;
+  if (error || typeof sub !== "string" || sub.length === 0) throw new ServiceError("UNAUTHORIZED", "invalid session", 401);
+  return sub;
 }
 
 export function json(body: unknown, status = 200): Response {

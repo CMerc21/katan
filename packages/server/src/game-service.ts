@@ -114,17 +114,29 @@ export function seatOfUser(seats: SeatRow[], userId: string): SeatRow {
  * cheap). `events` are the events since the previous version, redacted per
  * player inside `redact` (docs/phase7.md §1.2).
  */
-export async function refreshViews(tx: Tx, gameId: string, state: GameState, seats: SeatRow[], version: number, events: readonly GameEvent[] = []): Promise<void> {
-  for (const seat of seats) {
-    const view = redact(state, seat.player_id, events);
+export async function refreshViews(tx: Tx, gameId: string, state: GameState, seats: SeatRow[], version: number, events: readonly GameEvent[] = []): Promise<Map<PlayerId, ViewRow>> {
+  const rows = seats.map((seat) => ({
+    player_id: seat.player_id,
+    user_id: seat.user_id,
+    view: redact(state, seat.player_id, events),
     // The server's legal list rides along (docs/phase11.md §13): the Spy prompt lists cards a redacted view cannot know.
-    const legal = state.phase.kind === "ended" ? [] : legalActions(state, seat.player_id);
-    await tx`
-      insert into game_views (game_id, player_id, user_id, view, version, legal)
-      values (${gameId}, ${seat.player_id}, ${seat.user_id}, ${tx.json(view as unknown as JSONValue)}, ${version}, ${tx.json(legal as unknown as JSONValue)})
-      on conflict (game_id, player_id) do update
-        set view = excluded.view, user_id = excluded.user_id, version = excluded.version, legal = excluded.legal`;
-  }
+    legal: state.phase.kind === "ended" ? [] : legalActions(state, seat.player_id),
+  }));
+  // One statement for every seat: each round trip to the database is felt on every action.
+  await tx`
+    insert into game_views (game_id, player_id, user_id, view, version, legal)
+    select ${gameId}, x.player_id, x.user_id, x.view, ${version}, x.legal
+    from jsonb_to_recordset(${tx.json(rows as unknown as JSONValue)}) as x(player_id text, user_id uuid, view jsonb, legal jsonb)
+    on conflict (game_id, player_id) do update
+      set view = excluded.view, user_id = excluded.user_id, version = excluded.version, legal = excluded.legal`;
+  return new Map(rows.map((r) => [r.player_id, { view: r.view, version, legal: r.legal }]));
+}
+
+/** A player's redacted view as `game_views` holds it; apply-action hands the caller theirs directly. */
+export interface ViewRow {
+  view: ReturnType<typeof redact>;
+  version: number;
+  legal: Action[];
 }
 
 export interface BotLoopResult {
@@ -163,22 +175,25 @@ export function runBotLoop(state: GameState, seats: SeatRow[], cap = BOT_ACTION_
 }
 
 async function appendActions(tx: Tx, gameId: string, fromIndex: number, actions: Action[]): Promise<void> {
-  for (let i = 0; i < actions.length; i++) {
-    const a = actions[i] as Action;
-    await tx`insert into game_actions (game_id, index, player_id, action)
-             values (${gameId}, ${fromIndex + i}, ${a.playerId}, ${tx.json(a as unknown as JSONValue)})`;
-  }
+  if (actions.length === 0) return;
+  const rows = actions.map((a, i) => ({ index: fromIndex + i, player_id: a.playerId, action: a }));
+  await tx`insert into game_actions (game_id, index, player_id, action)
+           select ${gameId}, x.index, x.player_id, x.action
+           from jsonb_to_recordset(${tx.json(rows as unknown as JSONValue)}) as x(index integer, player_id text, action jsonb)`;
 }
 
 /** The replay/debug event log (docs/phase7.md §1.2); never client-readable. */
 export async function appendEvents(tx: Tx, gameId: string, events: readonly GameEvent[]): Promise<void> {
-  for (const e of events) {
-    await tx`insert into game_events (game_id, seq, event) values (${gameId}, ${e.seq}, ${tx.json(e as unknown as JSONValue)})
-             on conflict (game_id, seq) do nothing`;
-  }
+  if (events.length === 0) return;
+  const rows = events.map((e) => ({ seq: e.seq, event: e }));
+  await tx`insert into game_events (game_id, seq, event)
+           select ${gameId}, x.seq, x.event
+           from jsonb_to_recordset(${tx.json(rows as unknown as JSONValue)}) as x(seq integer, event jsonb)
+           on conflict (game_id, seq) do nothing`;
 }
 
-export async function persist(tx: Tx, game: GameRow, seats: SeatRow[], state: GameState, applied: Action[], events: readonly GameEvent[]): Promise<number> {
+/** Write the new state, its log and every seat's view; returns the new version and the views. */
+export async function persistWithViews(tx: Tx, game: GameRow, seats: SeatRow[], state: GameState, applied: Action[], events: readonly GameEvent[]): Promise<{ version: number; views: Map<PlayerId, ViewRow> }> {
   const version = game.version + applied.length;
   const status = state.phase.kind === "ended" ? "ended" : game.status;
   await appendActions(tx, game.id, game.version, applied);
@@ -186,8 +201,12 @@ export async function persist(tx: Tx, game: GameRow, seats: SeatRow[], state: Ga
   await tx`update games set state = ${tx.json(state as unknown as JSONValue)}, version = ${version},
            status = ${status}, updated_at = now() where id = ${game.id}`;
   await tx`update lobbies set status = ${status}, winner = ${state.winner}, updated_at = now() where game_id = ${game.id}`;
-  await refreshViews(tx, game.id, state, seats, version, events);
-  return version;
+  const views = await refreshViews(tx, game.id, state, seats, version, events);
+  return { version, views };
+}
+
+export async function persist(tx: Tx, game: GameRow, seats: SeatRow[], state: GameState, applied: Action[], events: readonly GameEvent[]): Promise<number> {
+  return (await persistWithViews(tx, game, seats, state, applied, events)).version;
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +224,12 @@ export interface ApplyResult {
   /** Number of actions applied (the caller's plus any bot actions). */
   applied: number;
   botCapHit: boolean;
+  /**
+   * The caller's own new view, so their client can show the result without
+   * waiting for the Realtime echo of the `game_views` row (which still comes,
+   * and is dropped as already seen).
+   */
+  view?: ViewRow;
 }
 
 export async function applyActionForUser(sql: Db, input: ApplyInput): Promise<ApplyResult> {
@@ -232,8 +257,9 @@ export async function applyActionForUser(sql: Db, input: ApplyInput): Promise<Ap
     }
     const loop = runBotLoop(state, seats);
     const applied = [input.action, ...loop.actions];
-    const version = await persist(tx as Tx, game, seats, loop.state, applied, [...events, ...loop.events]);
-    return { version, applied: applied.length, botCapHit: loop.hitCap };
+    const { version, views } = await persistWithViews(tx as Tx, game, seats, loop.state, applied, [...events, ...loop.events]);
+    const view = views.get(seat.player_id);
+    return { version, applied: applied.length, botCapHit: loop.hitCap, ...(view ? { view } : {}) };
   });
 }
 

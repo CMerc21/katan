@@ -42,9 +42,9 @@ export type Step =
 
 /** Normal-speed durations in ms (docs/phase7.md §2.2). */
 export const BASE_DURATION: Record<GameEventKind, number> = {
-  turnStarted: 700,
-  diceRolled: 900,
-  produced: 400,
+  turnStarted: 450,
+  diceRolled: 800,
+  produced: 350,
   productionBlocked: 300,
   bankShort: 250,
   discarded: 350,
@@ -63,7 +63,7 @@ export const BASE_DURATION: Record<GameEventKind, number> = {
   tradeCancelled: 150,
   maritimeTrade: 500,
   specialCardMoved: 600,
-  turnEnded: 250,
+  turnEnded: 150,
   specialBuildTurn: 400,
   setupCompleted: 300,
   gameEnded: 1500,
@@ -96,11 +96,11 @@ export const BASE_DURATION: Record<GameEventKind, number> = {
   delivered: 600,
   goodsStocked: 200,
   // Crown & Castle (docs/phase11.md)
-  commoditiesProduced: 400,
-  progressDrawn: 450,
-  progressPlayed: 800,
+  commoditiesProduced: 350,
+  progressDrawn: 350,
+  progressPlayed: 650,
   progressDiscarded: 300,
-  improvementBuilt: 600,
+  improvementBuilt: 450,
   metropolisPlaced: 900,
   knightBuilt: 350,
   knightActivated: 300,
@@ -114,7 +114,7 @@ export const BASE_DURATION: Record<GameEventKind, number> = {
   knightsDeactivated: 400,
   robberChased: 450,
   wallBuilt: 350,
-  fleetAdvanced: 500,
+  fleetAdvanced: 400,
   fleetAttacked: 1500,
   cityDowngraded: 700,
   defenderAwarded: 700,
@@ -177,28 +177,46 @@ export function seqNoise(seq: number): number {
   return ((h >>> 0) % 1000) / 1000;
 }
 
+/** A bot's pause before its first move of its own turn, at Normal: `THINK_MIN` plus up to `THINK_SPREAD`, seeded. */
+export const THINK_MIN = 400;
+export const THINK_SPREAD = 400;
+/** A bot answering on someone else's turn (a trade, a discard, a card it must pick) thinks only this long, plus up to `REPLY_SPREAD`. */
+export const REPLY_MIN = 200;
+export const REPLY_SPREAD = 150;
+/** The beat before a bot's build or trade offer (plus up to `BEAT_SPREAD`), and before it ends its turn. */
+export const BEAT_MIN = 200;
+export const BEAT_SPREAD = 120;
+export const END_BEAT = 150;
+
 /**
  * Turn a batch of events into steps. Bots get a "thinking" pause before their
- * first event of each turn, a short pause before a build or a trade offer,
- * and a beat before ending their turn. Humans' actions animate unpadded.
+ * first event of each turn (a shorter one when they answer on someone else's
+ * turn), a short pause before a build or a trade offer, and a beat before
+ * ending their turn. Humans' actions animate unpadded.
  */
 export function planSteps(events: readonly GameEvent[], viewer: string, isBot: (playerId: string) => boolean): Step[] {
   const steps: Step[] = [];
   const thought = new Set<string>();
+  let current: string | null = null;
   const push = (s: Step) => steps.push(s);
   const last = (): Step | undefined => steps[steps.length - 1];
   for (const event of events) {
-    if (event.kind === "turnStarted") thought.clear();
+    if (event.kind === "turnStarted") {
+      thought.clear();
+      current = event.playerId;
+    }
     const actor = eventPlayer(event);
     const botActor = actor !== null && isBot(actor) && actor !== viewer;
     if (botActor && actor && event.kind !== "turnStarted") {
+      const noise = seqNoise(event.seq);
       if (!thought.has(actor)) {
         thought.add(actor);
-        push({ kind: "thinking", playerId: actor, duration: 600 + Math.round(seqNoise(event.seq) * 600) });
+        const own = current === null || current === actor;
+        push({ kind: "thinking", playerId: actor, duration: own ? THINK_MIN + Math.round(noise * THINK_SPREAD) : REPLY_MIN + Math.round(noise * REPLY_SPREAD) });
       } else if ((event.kind === "built" || event.kind === "tradeOffered") && last()?.kind !== "thinking") {
-        push({ kind: "pause", duration: 300 + Math.round(seqNoise(event.seq) * 200) });
+        push({ kind: "pause", duration: BEAT_MIN + Math.round(noise * BEAT_SPREAD) });
       } else if (event.kind === "turnEnded") {
-        push({ kind: "pause", duration: 300 });
+        push({ kind: "pause", duration: END_BEAT });
       }
     }
     push({ kind: "event", event, duration: eventDuration(event, viewer) });
