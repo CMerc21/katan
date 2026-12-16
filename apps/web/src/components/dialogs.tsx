@@ -4,15 +4,15 @@ import { useEffect, useState } from "react";
 import { COMMODITIES, RESOURCES, isHiddenCount, type Action, type Commodity, type CommodityHand, type Hand, type Resource } from "@katan/engine";
 import type { RedactedState, SeatInfo } from "@/driver/types";
 import { RESOURCE_LABEL, cardLabel, playerName } from "@/game/labels";
-import { COMMODITY_COLOR, PLAYER_FILL, RESOURCE_COLOR } from "@/game/theme";
+import { PLAYER_FILL } from "@/game/theme";
 import { Avatar } from "./Avatar";
 import { CardFace } from "./cards";
-import { Button, Modal, PlayerTag, ResourceChip, Stepper } from "./ui";
+import { HUD_COPY } from "@/hud/hudCopy";
+import { Button, Modal, PlayerTag, ResourceChip } from "./ui";
 
 const emptyHand = (): Hand => ({ wood: 0, clay: 0, wool: 0, grain: 0, ore: 0 });
 const total = (h: Hand) => RESOURCES.reduce((n, r) => n + h[r], 0);
 const emptyCommodities = (): CommodityHand => ({ cloth: 0, coin: 0, paper: 0 });
-const goodsTotal = (c: CommodityHand) => COMMODITIES.reduce((n, k) => n + c[k], 0);
 
 // ---------------------------------------------------------------------------
 
@@ -32,51 +32,39 @@ export function HandoffOverlay({ name, onReady }: { name: string; onReady: () =>
 
 // ---------------------------------------------------------------------------
 
-/** Crown & Castle (docs/rules.md §16.1): commodities count toward the limit and get their own steppers when held. */
-export function DiscardDialog({
-  hand,
-  owed,
-  onDiscard,
-  commodities,
-}: {
-  hand: Hand;
-  owed: number;
-  onDiscard: (cards: Hand, commodities?: CommodityHand) => void;
-  commodities?: CommodityHand | undefined;
-}) {
-  const [chosen, setChosen] = useState<Hand>(emptyHand);
-  const [goods, setGoods] = useState<CommodityHand>(emptyCommodities);
-  const count = total(chosen) + goodsTotal(goods);
-  const withGoods = commodities !== undefined && goodsTotal(commodities) > 0;
+/**
+ * The discard, done from the hand (docs/phase17.md §3). It used to be a modal
+ * of steppers over a dimmed tray; now the tray is the form: tapping a pile
+ * puts one of that card here, tapping a card here puts it back, and the bar
+ * only counts and confirms. Crown & Castle (docs/rules.md §16.1): commodities
+ * count toward the limit and are picked the same way.
+ */
+export function DiscardBar({ owed, chosen, onReturn, onDiscard }: { owed: number; chosen: Readonly<Partial<Record<Resource | Commodity, number>>>; onReturn: (card: Resource | Commodity) => void; onDiscard: () => void }) {
+  const cards = ([...RESOURCES, ...COMMODITIES] as (Resource | Commodity)[]).filter((c) => (chosen[c] ?? 0) > 0);
+  const count = cards.reduce((n, c) => n + (chosen[c] ?? 0), 0);
+  const copy = HUD_COPY.stage;
   return (
-    <Modal title={`Discard ${owed} cards`}>
-      <p className="mb-3 text-sm text-ink-soft">You hold more than your limit, so half go back to the bank.</p>
-      <div className="space-y-2">
-        {RESOURCES.filter((r) => hand[r] > 0).map((r) => (
-          <Stepper
-            key={r}
-            label={RESOURCE_LABEL[r]}
-            accent={RESOURCE_COLOR[r]}
-            value={chosen[r]}
-            min={0}
-            max={Math.min(hand[r], chosen[r] + (owed - count))}
-            onChange={(n) => setChosen({ ...chosen, [r]: n })}
-          />
+    <div className="hud-panel hud-dark hud-interactive hud-discard" role="group" aria-label={copy.discardTitle(owed)} data-testid="discard-bar">
+      <div>
+        <div className="hud-discard-title">{copy.discardTitle(owed)}</div>
+        <div className="hud-discard-hint">{copy.discardHint}</div>
+      </div>
+      <div className="hud-pick-row" aria-live="polite" aria-label={`${count} of ${owed} chosen`}>
+        {cards.length === 0 && <span className="hud-pick-empty">{copy.discardLeft(owed)}</span>}
+        {cards.map((c) => (
+          <button key={c} type="button" className="hud-pick" onClick={() => onReturn(c)} aria-label={`Take back one ${cardLabel(c)}`} data-testid={`discard-return-${c}`}>
+            <CardFace card={c} size={40} />
+            <span className="hud-pick-count">{chosen[c]}</span>
+          </button>
         ))}
-        {withGoods &&
-          COMMODITIES.filter((k) => commodities[k] > 0).map((k) => (
-            <Stepper key={k} label={cardLabel(k)} accent={COMMODITY_COLOR[k]} value={goods[k]} min={0} max={Math.min(commodities[k], goods[k] + (owed - count))} onChange={(n) => setGoods({ ...goods, [k]: n })} />
-          ))}
       </div>
-      <div className="mt-4 flex items-center justify-between">
-        <span className="text-sm tabular-nums" aria-live="polite">
-          {count} of {owed} chosen
-        </span>
-        <Button variant="primary" disabled={count !== owed} reason="Choose the exact number" onClick={() => (withGoods ? onDiscard(chosen, goods) : onDiscard(chosen))} data-testid="discard-confirm">
-          Discard {owed} cards
-        </Button>
-      </div>
-    </Modal>
+      <span className="text-sm tabular-nums" data-testid="discard-left">
+        {copy.discardLeft(owed - count)}
+      </span>
+      <Button variant="primary" disabled={count !== owed} reason="Choose the exact number" onClick={onDiscard} data-testid="discard-confirm">
+        {copy.discardConfirm}
+      </Button>
+    </div>
   );
 }
 
@@ -273,22 +261,15 @@ export function TradeDialog({
 
       {tab === "players" ? (
         <>
+          {/* docs/phase17.md §3: both sides are built from cards. Give by tapping your hand (or a card here); ask by tapping what you want. */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <h3 className="mb-2 text-sm font-semibold">You give</h3>
-              <div className="space-y-1.5">
-                {RESOURCES.map((r) => (
-                  <Stepper key={r} label={RESOURCE_LABEL[r]} accent={RESOURCE_COLOR[r]} value={give[r]} min={0} max={hand[r]} onChange={(n) => setGive({ ...give, [r]: n })} />
-                ))}
-              </div>
+              <PickRow cards={RESOURCES} chosen={give} limit={(r) => hand[r]} onChange={(r, n) => setGive({ ...give, [r]: n })} side="give" />
             </div>
             <div>
               <h3 className="mb-2 text-sm font-semibold">You get</h3>
-              <div className="space-y-1.5">
-                {RESOURCES.map((r) => (
-                  <Stepper key={r} label={RESOURCE_LABEL[r]} accent={RESOURCE_COLOR[r]} value={receive[r]} min={0} max={19} onChange={(n) => setReceive({ ...receive, [r]: n })} />
-                ))}
-              </div>
+              <PickRow cards={RESOURCES} chosen={receive} limit={() => 19} onChange={(r, n) => setReceive({ ...receive, [r]: n })} side="get" />
             </div>
           </div>
           <p className="mt-3 flex items-center gap-2 text-sm text-ink-soft">
@@ -375,6 +356,35 @@ export function TradeDialog({
   );
 }
 
+/**
+ * One side of an offer as a row of the five cards (docs/phase17.md §3): a tap
+ * adds one, the − on a chosen card takes one back. A card you hold none of
+ * is disabled on the giving side.
+ */
+function PickRow({ cards, chosen, limit, onChange, side }: { cards: readonly Resource[]; chosen: Hand; limit: (r: Resource) => number; onChange: (r: Resource, n: number) => void; side: "give" | "get" }) {
+  return (
+    <div className="hud-pick-row" data-testid={`trade-${side}`}>
+      {cards.map((r) => {
+        const n = chosen[r];
+        const max = limit(r);
+        return (
+          <span key={r} className="relative">
+            <button type="button" className="hud-pick" data-on={n > 0 ? "true" : "false"} disabled={max === 0} onClick={() => n < max && onChange(r, n + 1)} aria-label={`More ${RESOURCE_LABEL[r]}`} title={max === 0 ? `You hold no ${RESOURCE_LABEL[r].toLowerCase()}` : RESOURCE_LABEL[r]} data-testid={`trade-${side}-${r}`}>
+              <CardFace card={r} size={44} />
+              {n > 0 && <span className="hud-pick-count">{n}</span>}
+            </button>
+            {n > 0 && (
+              <button type="button" className="hud-pick-less" onClick={() => onChange(r, n - 1)} aria-label={`Fewer ${RESOURCE_LABEL[r]}`}>
+                −
+              </button>
+            )}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 /** The trade UI as a dark panel above the tray (docs/phase12.md §5): the board and the tray stay clickable. */
 function TradePanel({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
@@ -390,7 +400,7 @@ function TradePanel({ title, onClose, children }: { title: string; onClose: () =
           ✕
         </Button>
       </div>
-      <p className="mb-2 text-xs text-ink-soft">Tip: click a card in your tray to add it to the offer.</p>
+      <p className="mb-2 text-xs text-ink-soft">Tap cards in your hand to offer them, then tap what you want back.</p>
       {children}
     </div>
   );
@@ -473,19 +483,11 @@ export function TradeResponse({
         <div className="grid grid-cols-1 gap-3 border-t border-white/15 pt-2 sm:grid-cols-2" data-testid="counter-form">
           <div>
             <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">You give</h4>
-            <div className="space-y-1">
-              {RESOURCES.filter((r) => hand[r] > 0).map((r) => (
-                <Stepper key={r} label={RESOURCE_LABEL[r]} accent={RESOURCE_COLOR[r]} value={give[r]} min={0} max={hand[r]} onChange={(n) => setGive({ ...give, [r]: n })} />
-              ))}
-            </div>
+            <PickRow cards={RESOURCES} chosen={give} limit={(r) => hand[r]} onChange={(r, n) => setGive({ ...give, [r]: n })} side="give" />
           </div>
           <div>
             <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">You want from {from.name}</h4>
-            <div className="space-y-1">
-              {RESOURCES.map((r) => (
-                <Stepper key={r} label={RESOURCE_LABEL[r]} accent={RESOURCE_COLOR[r]} value={want[r]} min={0} max={19} onChange={(n) => setWant({ ...want, [r]: n })} />
-              ))}
-            </div>
+            <PickRow cards={RESOURCES} chosen={want} limit={() => 19} onChange={(r, n) => setWant({ ...want, [r]: n })} side="get" />
             <div className="mt-2 flex justify-end">
               <Button
                 size="sm"

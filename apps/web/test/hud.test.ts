@@ -4,7 +4,8 @@ import { boardBounds, hexWorld } from "@/board3d/layout3d";
 import type { RedactedState } from "@/driver/types";
 import { TRACK_TILES, bankLayout, barbarianTrackLayout, cardLayout, pileLayout, pileSlot, seatFrom } from "@/board/props/layout";
 import { HUD_COPY } from "@/hud/hudCopy";
-import { bannerStats, costRows, handSize, onlyEndTurnLeft, pushRoll, rollHistogram, waitingText } from "@/hud/model";
+import { bannerStats, costRows, handSize, improvementPages, pushRoll, rollHistogram, waitingText } from "@/hud/model";
+import { nothingToBuild } from "@/hud/story";
 
 const PLAYERS = [
   { id: "a", name: "Ada" },
@@ -80,10 +81,13 @@ describe("docs/phase12.md §4 build cost card rows", () => {
 });
 
 describe("docs/phase12.md §5 end turn pulse and the status line", () => {
-  it("pulses only when nothing but END_TURN is left", () => {
-    expect(onlyEndTurnLeft([{ type: "END_TURN", playerId: "a" }])).toBe(true);
-    expect(onlyEndTurnLeft([{ type: "END_TURN", playerId: "a" }, { type: "BUILD_ROAD", playerId: "a", edge: "e" }])).toBe(false);
-    expect(onlyEndTurnLeft([])).toBe(false);
+  it("docs/phase17.md §5: pulses when the turn can end and nothing can be built, bought, played or moved; a trade does not count", () => {
+    const hand = { wood: 0, clay: 0, wool: 0, grain: 0, ore: 0 };
+    expect(nothingToBuild([{ type: "END_TURN", playerId: "a" }])).toBe(true);
+    expect(nothingToBuild([{ type: "END_TURN", playerId: "a" }, { type: "OFFER_TRADE", playerId: "a", give: { ...hand, wood: 1 }, receive: { ...hand, ore: 1 } }, { type: "MARITIME_TRADE", playerId: "a", give: "wood", giveCount: 4, receive: "ore" }])).toBe(true);
+    expect(nothingToBuild([{ type: "END_TURN", playerId: "a" }, { type: "BUILD_ROAD", playerId: "a", edge: "e" }])).toBe(false);
+    expect(nothingToBuild([{ type: "END_TURN", playerId: "a" }, { type: "PLAY_KNIGHT", playerId: "a" }])).toBe(false);
+    expect(nothingToBuild([])).toBe(false);
   });
 
   it("names who the game waits for", () => {
@@ -182,5 +186,54 @@ describe("docs/phase12.md §7 on-table prop layout", () => {
     const ninth = pileSlot(spots[0]!, 8, 8, 0.2, 0.3);
     expect(first.x).toBe(spots[0]!.origin.x);
     expect(ninth.z).toBeCloseTo(spots[0]!.origin.z + 0.3);
+  });
+});
+
+describe("the improvement flip book in the HUD (docs/phase17.md §7)", () => {
+  const state = createGame({ seed: "hud-book", players: PLAYERS, scenario: builtInScenario("crownStandard") });
+  const base = redact(state, "a");
+  const withMe = (patch: Partial<NonNullable<RedactedState["crown"]>["players"][string]>, legal: Action[] = []) => {
+    const crown = base.crown!;
+    const players = base.players.map((p) => (p.id === "a" ? { ...p, cities: ["0,0|0,1|1,0"] } : p));
+    const view = { ...base, players, phase: { kind: "action" }, crown: { ...crown, players: { ...crown.players, a: { ...crown.players.a!, ...patch } } } } as RedactedState;
+    return improvementPages(view, "a", legal);
+  };
+
+  it("is absent outside Crown & Castle", () => {
+    const plain = redact(createGame({ seed: "hud-book-2", players: PLAYERS, board: "beginner" }), "a");
+    expect(improvementPages(plain, "a", [])).toEqual([]);
+  });
+
+  it("lists the three tracks with what the next level costs and what is held", () => {
+    const pages = withMe({ tracks: { trade: 0, politics: 2, science: 4 }, commodities: { cloth: 1, coin: 1, paper: 0 } });
+    expect(pages.map((p) => [p.track, p.level, p.cost, p.held, p.commodity])).toEqual([
+      ["trade", 0, 1, 1, "cloth"],
+      ["politics", 2, 3, 1, "coin"],
+      ["science", 4, 5, 0, "paper"],
+    ]);
+  });
+
+  it("is ready exactly where the engine lists the improvement as legal", () => {
+    const pages = withMe({ tracks: { trade: 0, politics: 0, science: 0 }, commodities: { cloth: 1, coin: 0, paper: 0 } }, [{ type: "BUILD_IMPROVEMENT", playerId: "a", track: "trade" }]);
+    expect(pages.map((p) => p.ready)).toEqual([true, false, false]);
+    expect(pages[0]!.reason).toBeNull();
+    expect(pages[1]!.reason).toBe("Needs 1 coin");
+  });
+
+  it("a crane takes one off the cost, never below one", () => {
+    const pages = withMe({ crane: true, tracks: { trade: 0, politics: 2, science: 4 } });
+    expect(pages.map((p) => p.cost)).toEqual([1, 2, 4]);
+  });
+
+  it("says a city is needed when the barbarians took the last one", () => {
+    const crown = base.crown!;
+    const view = { ...base, phase: { kind: "action" }, crown } as RedactedState;
+    expect(improvementPages(view, "a", [])[0]!.reason).toBe("You need a city first");
+  });
+
+  it("a finished track is complete and costs nothing more", () => {
+    const [trade] = withMe({ tracks: { trade: 5, politics: 0, science: 0 } });
+    expect(trade!.complete).toBe(true);
+    expect(trade!.reason).toBe("This track is complete");
   });
 });

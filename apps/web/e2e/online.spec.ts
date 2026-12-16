@@ -69,7 +69,7 @@ async function greedyStep(page: Page): Promise<"winner" | "acted" | "idle"> {
   }
   const discard = await q("discard-confirm");
   if (await discard.isVisible().catch(() => false)) {
-    while (!(await discard.isEnabled())) await page.getByRole("dialog").getByRole("button", { name: /^More /, disabled: false }).first().click();
+    while (!(await discard.isEnabled())) await page.locator('[data-testid^="tray-"][data-clickable="true"]').first().click();
     await discard.click();
     return "acted";
   }

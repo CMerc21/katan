@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import type { BotLevel } from "@katan/bots";
-import { isHiddenCount, nextActor, viewToState, type Action, type EdgeId, type GameEvent, type Hand, type HexId, type ProgressCard, type Resource, type VertexId } from "@katan/engine";
+import { RESOURCES, isHiddenCount, nextActor, viewToState, type Action, type EdgeId, type GameEvent, type Hand, type HexId, type ProgressCard, type VertexId } from "@katan/engine";
 import type { ConnectionState, GameDriver, SeatInfo } from "@/driver/types";
 import type { Step } from "@/game/eventQueue";
 import { clearDriver } from "@/game/store";
@@ -27,7 +27,9 @@ import { HudLayer } from "@/hud/HudLayer";
 import type { Toast } from "@/hud/EventToast";
 import { AnchorsProvider } from "./anim/anchors";
 import { Confetti, DevCardReveal, FlightLayer } from "./anim/effects";
-import { DiscardDialog, EndedOverlay, GoldDialog, HandoffOverlay, ResourcePicker, StealPopover, TradeDialog } from "./dialogs";
+import type { TrayPicking } from "@/hud/ResourceTray";
+import type { TrayCard } from "@/hud/model";
+import { DiscardBar, EndedOverlay, GoldDialog, HandoffOverlay, ResourcePicker, StealPopover, TradeDialog } from "./dialogs";
 import { FishSheet } from "./wayfarers/FishSheet";
 import { NeighborlyDialog } from "./wayfarers/NeighborlyDialog";
 // Crown & Castle (docs/phase11.md §11)
@@ -414,16 +416,50 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
     setTradeGive(EMPTY_HAND);
     setDialog({ kind: "trade" });
   }, []);
-  const tradePicking = useMemo(
-    () =>
-      dialog?.kind === "trade" && myHand
-        ? {
-            give: tradeGive,
-            onPick: (r: Resource) => setTradeGive((g) => ({ ...g, [r]: Math.min(myHand[r], g[r] + 1) })),
-          }
-        : null,
-    [dialog, myHand, tradeGive],
-  );
+  // docs/phase17.md §3: a discard is chosen by tapping cards in the tray. The choice starts over whenever what is owed, or who owes it, changes.
+  const [discardPick, setDiscardPick] = useState<Partial<Record<TrayCard, number>>>({});
+  const discarding = interactive && owed > 0 && myHand !== null;
+  useEffect(() => setDiscardPick({}), [owed, me]);
+  const discardCount = Object.values(discardPick).reduce((n, x) => n + (x ?? 0), 0);
+  const trayPicking = useMemo<TrayPicking | null>(() => {
+    if (discarding && myHand) {
+      const held = (c: TrayCard) => (c === "cloth" || c === "coin" || c === "paper" ? (myCommodities?.[c] ?? 0) : myHand[c]);
+      return {
+        purpose: "discard",
+        chosen: discardPick,
+        commodities: myCommodities !== undefined,
+        full: discardCount >= owed,
+        onPick: (c) => setDiscardPick((d) => ({ ...d, [c]: Math.min(held(c), (d[c] ?? 0) + 1) })),
+      };
+    }
+    if (dialog?.kind === "trade" && myHand) {
+      return {
+        purpose: "offer",
+        chosen: tradeGive,
+        onPick: (c) => {
+          if (c === "cloth" || c === "coin" || c === "paper") return;
+          setTradeGive((g) => ({ ...g, [c]: Math.min(myHand[c], g[c] + 1) }));
+        },
+      };
+    }
+    return null;
+  }, [discarding, myHand, myCommodities, discardPick, discardCount, owed, dialog, tradeGive]);
+  const confirmDiscard = () => {
+    const cards: Hand = { ...EMPTY_HAND };
+    for (const r of RESOURCES) cards[r] = discardPick[r] ?? 0;
+    const goods = { cloth: discardPick.cloth ?? 0, coin: discardPick.coin ?? 0, paper: discardPick.paper ?? 0 };
+    const withGoods = myCommodities !== undefined && goods.cloth + goods.coin + goods.paper > 0;
+    void run({ type: "DISCARD", playerId: me, cards, ...(withGoods ? { commodities: goods } : {}) });
+  };
+
+  // docs/phase17.md §3: with one player to rob there is nothing to choose, so the card is taken without a menu.
+  const autoStolen = useRef<unknown>(null);
+  useEffect(() => {
+    if (!interactive || view.phase.kind !== "steal" || view.players[view.currentPlayer]?.id !== me) return;
+    if (view.phase.targets.length !== 1 || autoStolen.current === view.phase) return;
+    autoStolen.current = view.phase;
+    void run({ type: "STEAL", playerId: me, targetPlayerId: view.phase.targets[0]! });
+  }, [interactive, view.phase, view.players, view.currentPlayer, me, run]);
 
   const exit = () => {
     driver.close?.();
@@ -471,7 +507,7 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
           onDetected={setDetected}
           followTurns={settings.followTurns}
           overlay={
-            interactive && view.phase.kind === "steal" && view.players[view.currentPlayer]!.id === me
+            interactive && view.phase.kind === "steal" && view.phase.targets.length > 1 && view.players[view.currentPlayer]!.id === me
               ? {
                   hex: view.phase.hex,
                   node: <StealPopover view={view} targets={view.phase.targets} onSteal={(targetPlayerId) => run({ type: "STEAL", playerId: me, targetPlayerId })} />,
@@ -563,7 +599,8 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
         toasts={toasts}
         pushToast={pushToast}
         shiftToast={shiftToast}
-        tradePicking={tradePicking}
+        tradePicking={trayPicking}
+        aboveTray={discarding ? <DiscardBar owed={owed} chosen={discardPick} onReturn={(c) => setDiscardPick((d) => ({ ...d, [c]: Math.max(0, (d[c] ?? 0) - 1) }))} onDiscard={confirmDiscard} /> : null}
         onTrade={openTrade}
         onPickResources={(card) => setDialog({ kind: "picker", card })}
         onFish={() => setDialog({ kind: "fish" })}
@@ -583,10 +620,6 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
       <FlightLayer step={current} view={view} />
 
       {handoff && handoffFor && <HandoffOverlay name={playerName(view, handoffFor)} onReady={() => driver.acknowledgeHandoff?.()} />}
-
-      {interactive && owed > 0 && myHand && (
-        <DiscardDialog hand={myHand} owed={owed} commodities={myCommodities} onDiscard={(cards, commodities) => run({ type: "DISCARD", playerId: me, cards, ...(commodities ? { commodities } : {}) })} />
-      )}
 
       {interactive && goldOwed > 0 && goldChoice && <GoldDialog owed={goldChoice.resources.length} legal={legal} onChoose={run} />}
 

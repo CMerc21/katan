@@ -398,18 +398,29 @@ export function projectWorld(snap: CameraSnapshot, world: World, y: number, v = 
   return { x: ((v.x + 1) / 2) * snap.width, y: ((1 - v.y) / 2) * snap.height, visible: v.z <= 1 };
 }
 
+/**
+ * Publishes the camera to the DOM side: a snapshot for projecting world
+ * points, and a tick whenever the view actually changed. The comparison is
+ * numeric and allocation-free (it runs every frame; it used to build a
+ * string from twenty `toFixed` calls each time).
+ */
 export function Projector({ snapshot, onChange }: { snapshot: { current: CameraSnapshot | null }; onChange: () => void }) {
   const { camera, gl, size } = useThree();
-  const last = useRef<string>("");
+  const last = useRef(new Float32Array(20));
   useFrame(() => {
     const m = camera.matrixWorldInverse.elements;
     const p = camera.projectionMatrix.elements;
-    const sig = `${size.width}x${size.height}:${m.map((n) => n.toFixed(4)).join(",")}:${p[0]!.toFixed(4)},${p[5]!.toFixed(4)}`;
-    if (sig !== last.current) {
-      last.current = sig;
-      snapshot.current = { camera, width: size.width, height: size.height, rect: gl.domElement.getBoundingClientRect() };
-      onChange();
-    }
+    const seen = last.current;
+    let changed = seen[16] !== size.width || seen[17] !== size.height || Math.abs(seen[18]! - p[0]!) > 1e-4 || Math.abs(seen[19]! - p[5]!) > 1e-4;
+    for (let i = 0; i < 16 && !changed; i++) if (Math.abs(seen[i]! - m[i]!) > 1e-4) changed = true;
+    if (!changed) return;
+    for (let i = 0; i < 16; i++) seen[i] = m[i]!;
+    seen[16] = size.width;
+    seen[17] = size.height;
+    seen[18] = p[0]!;
+    seen[19] = p[5]!;
+    snapshot.current = { camera, width: size.width, height: size.height, rect: gl.domElement.getBoundingClientRect() };
+    onChange();
   });
   return null;
 }

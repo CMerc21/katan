@@ -11,7 +11,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { HexId, Terrain } from "@katan/engine";
-import { hexWorld, tileJitter } from "./layout3d";
+import { HEX_RADIUS, hexWorld, tileJitter } from "./layout3d";
 import { TOKEN_CLAY, TOKEN_HOT } from "./palette";
 import { LAND_HEIGHT, RECESS_DEPTH, SEA_SLAB_HEIGHT, SEA_VARIANTS, TERRAIN_LIFT, buildSlab, seaVariant, type SlabSpec } from "./slab";
 import { tokenTexture } from "./textures";
@@ -128,6 +128,39 @@ function Token({ n, x, z, y, bounceKey, dim }: { n: number; x: number; z: number
   );
 }
 
+/**
+ * The rolled number's tiles light up (docs/phase17.md §2): a warm hexagon of
+ * light over every tile that pays, from the dice landing until the last card
+ * has left it, so "which tiles was that?" is answered by the board.
+ */
+const GLOW_GEOMETRY = new THREE.RingGeometry(HEX_RADIUS * 0.6, HEX_RADIUS * 0.97, 6, 1, Math.PI / 6);
+const GLOW_FILL = new THREE.CircleGeometry(HEX_RADIUS * 0.97, 6, Math.PI / 6);
+
+function RollGlow({ x, z, y, on }: { x: number; z: number; y: number; on: boolean }) {
+  const ring = useRef<THREE.MeshBasicMaterial>(null);
+  const fill = useRef<THREE.MeshBasicMaterial>(null);
+  const level = useRef(0);
+  const group = useRef<THREE.Group>(null);
+  useFrame(({ clock }, delta) => {
+    level.current += ((on ? 1 : 0) - level.current) * Math.min(1, delta * (on ? 10 : 5));
+    const k = level.current;
+    if (group.current) group.current.visible = k > 0.01;
+    const pulse = 0.82 + 0.18 * Math.sin(clock.getElapsedTime() * 7);
+    if (ring.current) ring.current.opacity = 0.75 * k * pulse;
+    if (fill.current) fill.current.opacity = 0.22 * k * pulse;
+  });
+  return (
+    <group ref={group} position={[x, y, z]} rotation={[-Math.PI / 2, 0, 0]} visible={false} name="roll-glow">
+      <mesh geometry={GLOW_FILL} renderOrder={3}>
+        <meshBasicMaterial ref={fill} color="#ffe9a8" transparent opacity={0} depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+      <mesh geometry={GLOW_GEOMETRY} position={[0, 0, 0.002]} renderOrder={3}>
+        <meshBasicMaterial ref={ring} color="#ffd35a" transparent opacity={0} depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+    </group>
+  );
+}
+
 /** Gold fields glitter (docs/phase9.md §8): three tiny specks that twinkle out of phase. */
 function GoldGlitter({ x, z, y }: { x: number; z: number; y: number }) {
   const specks = useRef<THREE.Mesh[]>([]);
@@ -164,7 +197,7 @@ function GoldGlitter({ x, z, y }: { x: number; z: number; y: number }) {
   );
 }
 
-export function Tiles({ tiles, robberHex, rolled, rollKey, blockedHex, shadows }: { tiles: TileInfo[]; robberHex: HexId; rolled: number | null; rollKey: number | null; blockedHex: HexId | null; shadows: boolean; idle?: boolean }) {
+export function Tiles({ tiles, robberHex, rolled, rollKey, blockedHex, shadows, glow = null }: { tiles: TileInfo[]; robberHex: HexId; rolled: number | null; rollKey: number | null; blockedHex: HexId | null; shadows: boolean; idle?: boolean; /** The number whose tiles are lit while a roll pays out. */ glow?: number | null }) {
   const materials = useSlabMaterials();
   const land = useLandGeometries(tiles);
   const sea = useSeaGeometries();
@@ -211,17 +244,20 @@ export function Tiles({ tiles, robberHex, rolled, rollKey, blockedHex, shadows }
         const slab = <mesh geometry={geometry} material={isSea ? materials.sea : materials.land} position={[c.x, 0, c.z]} rotation={[0, j.rotation + turn, 0]} scale={[1, j.height, 1]} receiveShadow={shadows} castShadow={shadows && !isSea} name={`tile:${tile.id}`} />;
         const token = tile.token !== null && tile.kind === "land" ? <Token n={tile.token} x={c.x} z={c.z} y={height + (lift - RECESS_DEPTH) * j.height} bounceKey={rolled === tile.token && tile.id !== robberHex ? rollKey : null} dim={blocked} /> : null;
         const glitter = tile.terrain === "gold" ? <GoldGlitter x={c.x} z={c.z} y={height + lift * j.height} /> : null;
+        const lit = tile.token !== null && tile.kind === "land" ? <RollGlow x={c.x} z={c.z} y={height + 0.035} on={glow === tile.token && tile.id !== robberHex} /> : null;
         return blocked ? (
           <group key={tile.id} ref={shaking}>
             {slab}
             {token}
             {glitter}
+            {lit}
           </group>
         ) : (
           <group key={tile.id}>
             {slab}
             {token}
             {glitter}
+            {lit}
           </group>
         );
       })}
