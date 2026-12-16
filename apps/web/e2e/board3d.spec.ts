@@ -86,3 +86,19 @@ test("reset view and settings menu graphics options are present", async ({ page 
   await expect(active).toHaveAttribute("data-quality", "medium");
   await expect(active).toHaveAttribute("data-source", "manual");
 });
+
+test("Settings → Pieces picks a design per kind and keeps it (docs/phase15.md §8)", async ({ page }) => {
+  const requested: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/models/")) requested.push(r.url());
+  });
+  await startGame(page, "off");
+  await page.getByTestId("settings").click();
+  await expect(page.getByTestId("piece-settlement-a")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("piece-settlement-c").click();
+  await expect(page.getByTestId("piece-settlement-c")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("piece-settlement-a")).toHaveAttribute("aria-checked", "false");
+  // The choice is stored with the other settings, and the piles on the table load the new design.
+  expect(await page.evaluate(() => JSON.parse(window.localStorage.getItem("katan.settings") ?? "{}").pieces.settlement)).toBe("c");
+  await expect.poll(() => requested.some((u) => u.endsWith("/models/settlement_c.glb"))).toBe(true);
+});
