@@ -119,7 +119,7 @@ def tile(variant):
         for k in range(3):
             a = rnd.random() * TAU
             ngon(5, 0.035, 0.03, 0.008, (0.45 * math.cos(a), 0.45 * math.sin(a), 0.0), P["weed"], 0.0, turn=a)
-    export(f"track_tile_{variant}", pivot="foot", out=os.path.join(OUT, f"track_tile_{variant}.glb"), texture=512)
+    export(f"track_tile_{variant}", out=os.path.join(OUT, f"track_tile_{variant}.glb"), texture=512)
 
 
 def marker():
@@ -140,7 +140,7 @@ def marker():
     from kit import pose
 
     pose(g.parts, (0, 0, 0), rot=(0.1, -0.08, 0))
-    export("track_marker", pivot="foot", out=os.path.join(OUT, "track_marker.glb"), texture=512)
+    export("track_marker", out=os.path.join(OUT, "track_marker.glb"), texture=512)
 
 
 def tower():
@@ -194,7 +194,7 @@ def tower():
     # Steps up the rock to the door
     for i in range(3):
         box(0.16, 0.07, 0.04, (0.0, -R0 - 0.1 - i * 0.07, g - 0.02 - i * 0.045), P["stone_light"], 0.008)
-    export("track_tower", pivot="foot", out=os.path.join(OUT, "track_tower.glb"), texture=1024)
+    export("track_tower", out=os.path.join(OUT, "track_tower.glb"), texture=1024)
 
 
 os.makedirs(OUT, exist_ok=True)

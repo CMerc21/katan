@@ -43,7 +43,8 @@ export const GUST_SCALE = 0.32;
 
 /** The sea's swell: height in world units and the glints' share of the light. */
 export const WAVE_HEIGHT = 0.014;
-export const GLINT = 1.0;
+/** Half what it was: the open water glittered across the whole screen (docs/phase15.md §7). */
+export const GLINT = 0.5;
 /** Sea geometry is built with its top face at this local Y (slab.ts `SEA_SLAB_HEIGHT`); only the top moves. */
 const SEA_TOP = 0.15;
 
@@ -109,10 +110,11 @@ float ambPool(vec2 xz) {
   return mix(1.0, ${POOL_FLOOR.toFixed(3)}, smoothstep(uAmbPool.z * ${POOL_INNER.toFixed(3)}, uAmbPool.z * ${POOL_OUTER.toFixed(3)}, d));
 }
 float ambGlint(vec2 xz) {
-  // Two fine noise fields sliding against each other; only where both peak does a glint show, so they twinkle and travel.
+  // One fine noise field drifting with the swell, and only its highest peaks show; a slow wave of brightness crossing it makes
+  // them come and go. It was two fields multiplied (twice the lookups on every fragment of the ocean) with about twice the glints.
   float a = ambNoise(xz * 13.0 + vec2(uAmbTime * 0.45, uAmbTime * 0.2));
-  float b = ambNoise(xz * 17.0 - vec2(uAmbTime * 0.3, -uAmbTime * 0.38) + 3.7);
-  return smoothstep(0.74, 0.86, a * b) * uAmbOn;
+  float wink = 0.8 + 0.2 * sin(uAmbTime * 1.3 + xz.x * 2.1 - xz.y * 1.7);
+  return smoothstep(0.84, 0.93, a * wink) * uAmbOn;
 }
 `;
 

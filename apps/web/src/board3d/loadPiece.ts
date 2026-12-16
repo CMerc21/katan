@@ -59,7 +59,7 @@ import { withAmbient } from "./ambient";
 import { usePieceDesigns } from "@/game/settings";
 import type { PieceDesign, PieceKind } from "./pieceDesigns";
 
-export type PieceName = "robber" | "settlement" | "city" | "road" | "metropolis" | "metropolis_walled" | "city_walled" | "ship" | "barbarian_ship" | "pirate" | "merchant" | "knight_1" | "knight_2" | "knight_3" | "knight_4" | "palisade" | "port_sign";
+export type PieceName = "robber" | "settlement" | "city" | "road" | "metropolis" | "metropolis_walled" | "city_walled" | "ship" | "barbarian_ship" | "pirate" | "merchant" | "knight_1" | "knight_2" | "knight_3" | "knight_4" | "palisade" | "port_sign" | "track_tile_1" | "track_tile_2" | "track_tile_3" | "track_marker" | "track_tower";
 
 /** Y thresholds in the raw model's local space (before scaling). */
 export interface PieceZones {
@@ -113,6 +113,11 @@ const DARK_RED = "#7a2a2a";
 /** Neutral colours the figures pass as `neutral` / `color`, kept next to the zones they colour. */
 export const PIECE_COLORS = { grey: GREY, wood: WOOD, nearBlack: NEAR_BLACK, darkRed: DARK_RED, merchant: "#c9b58a" } as const;
 
+/** The track's sea tiles are modelled one unit to each corner and drawn a hair inside the hex grid so they read as separate tiles. */
+export const TRACK_TILE_UNIT = 0.985;
+/** How far the water's surface stands above a track tile's foot, in world units (the model's slab is 0.2 deep). */
+export const TRACK_TILE_DEPTH = 0.2 * TRACK_TILE_UNIT;
+
 /** World height of each knight level's model, tip of the spear or banner included. */
 const KNIGHT_HEIGHTS = [0.49, 0.45, 0.49, 0.71] as const;
 
@@ -154,6 +159,14 @@ export const PIECES: Record<PieceName, PieceConfig> = {
   palisade: { zones: null, parts: true, fit: { height: 0.36 } },
   // At each port's edge midpoint on the sea side, its board (the model's +Z) facing the land hex.
   port_sign: { zones: null, parts: true, fit: { height: 0.4 } },
+  // The barbarian track (tools/models/track.py): three hexes of dark water with crests, rocks, a wreck and a totem, drawn at the
+  // track tile's radius with the water's surface `TRACK_TILE_DEPTH` above the model's foot; a buoy on each step of the course
+  // (its pennant is the `player` part: bone, then gold once the fleet has passed); and the watchtower on the landing.
+  track_tile_1: { zones: null, parts: true, fit: { height: 0.32 }, unit: TRACK_TILE_UNIT },
+  track_tile_2: { zones: null, parts: true, fit: { height: 0.53 }, unit: TRACK_TILE_UNIT },
+  track_tile_3: { zones: null, parts: true, fit: { height: 0.76 }, unit: TRACK_TILE_UNIT },
+  track_marker: { zones: null, parts: true, fit: { height: 0.26 } },
+  track_tower: { zones: null, parts: true, fit: { height: 0.66 } },
 };
 
 /** The kind a piece belongs to when it comes in designs (docs/phase15.md §8); the rest have one model. */

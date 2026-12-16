@@ -42,7 +42,7 @@ describe("Blender-built scenery (tools/models/props.py)", () => {
   });
 
   it("the lit openings come out as glow geometry", async () => {
-    for (const kind of ["cabin", "shepherdHut", "kiln", "mine"] as const) {
+    for (const kind of ["cabin", "shepherdHut", "mine"] as const) {
       const model = preparePropModel(await parse(kind));
       expect(model.glow).not.toBeNull();
     }

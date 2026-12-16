@@ -31,9 +31,10 @@ export type PropKind =
   | "rope"
   | "crook"
   | "wheat"
-  | "windmill"
+  | "stook"
+  | "haystack"
+  | "hayBale"
   | "mound"
-  | "kiln"
   | "brickStack"
   | "cart"
   | "peak"
@@ -45,7 +46,6 @@ export type PropKind =
   | "bonePile"
   | "coin"
   | "crest"
-  | "gull"
   | "sluice"
   | "reed";
 
@@ -68,7 +68,7 @@ export interface PropInstance {
  */
 export const PROP_SCALE = 0.9;
 
-/** Props drawn with one instanced mesh per kind (static primitives). Windmills and gulls animate on their own. */
+/** Props drawn with one instanced mesh per kind (static primitives): every kind there is. */
 export const INSTANCED_KINDS: readonly PropKind[] = [
   "pine",
   "oak",
@@ -82,8 +82,10 @@ export const INSTANCED_KINDS: readonly PropKind[] = [
   "rope",
   "crook",
   "wheat",
+  "stook",
+  "haystack",
+  "hayBale",
   "mound",
-  "kiln",
   "brickStack",
   "cart",
   "peak",
@@ -112,7 +114,7 @@ interface Recipe {
   readonly chance?: number;
   /** Evenly spaced around the recess, rotated tangentially (wheat rows). */
   readonly arrange?: "ring";
-  /** Only laid out at this density or above (the gull at Medium+). */
+  /** Only laid out at this density or above. */
   readonly minDensity?: number;
 }
 
@@ -134,12 +136,15 @@ const RECIPES: Record<PropTerrain, readonly Recipe[]> = {
     { kind: "rope", min: 0, max: 1, scale: [1, 1] },
     { kind: "crook", min: 0, max: 1, scale: [1, 1] },
   ],
+  // The harvest is stacked a different way on every field: standing rows, stooks drying, bales, and on half of them a rick.
+  // (There was a windmill here and a kiln on the claypit; both turned or smoked on every tile and are gone, docs/phase15.md §7.)
   farmland: [
-    { kind: "windmill", min: 1, max: 1, scale: [1.1, 1.1], band: [0.66, 0.74], hero: true, chance: 0.5 },
-    { kind: "wheat", min: 6, max: 6, scale: [1.15, 1.15], band: [0.52, 0.56], arrange: "ring" },
+    { kind: "haystack", min: 1, max: 1, scale: [1, 1.2], band: [0.58, 0.72], hero: true, chance: 0.5 },
+    { kind: "wheat", min: 3, max: 4, scale: [1.15, 1.15], band: [0.52, 0.56], arrange: "ring" },
+    { kind: "stook", min: 2, max: 5, scale: [0.9, 1.2] },
+    { kind: "hayBale", min: 0, max: 3, scale: [0.9, 1.15] },
   ],
   claypit: [
-    { kind: "kiln", min: 1, max: 1, scale: [1, 1], band: [0.52, 0.68], hero: true, chance: 0.5 },
     { kind: "mound", min: 4, max: 5, scale: [0.85, 1.2] },
     { kind: "brickStack", min: 2, max: 2, scale: [0.9, 1.1] },
     { kind: "cart", min: 0, max: 1, scale: [1, 1] },
@@ -163,8 +168,8 @@ const RECIPES: Record<PropTerrain, readonly Recipe[]> = {
   ],
   lake: [{ kind: "reed", min: 4, max: 6, scale: [0.9, 1.2], band: [0.66, 0.8] }],
   sea: [
-    { kind: "crest", min: 2, max: 3, scale: [0.9, 1.1], band: [0.2, 0.6] },
-    { kind: "gull", min: 0, max: 1, scale: [1, 1], band: [0.2, 0.5], minDensity: 0.7 },
+    // One or two white crests a tile, not two or three: with the swell and the glints the sea was all ripple.
+    { kind: "crest", min: 1, max: 2, scale: [0.9, 1.1], band: [0.2, 0.6] },
   ],
 };
 
@@ -205,9 +210,10 @@ export const FOOTPRINT: Record<PropKind, number> = {
   rope: 0.05,
   crook: 0.04,
   wheat: 0.2,
-  windmill: 0.13,
+  stook: 0.09,
+  haystack: 0.16,
+  hayBale: 0.12,
   mound: 0.2,
-  kiln: 0.17,
   brickStack: 0.1,
   cart: 0.14,
   peak: 0.17,
@@ -219,7 +225,6 @@ export const FOOTPRINT: Record<PropKind, number> = {
   bonePile: 0.09,
   coin: 0.03,
   crest: 0.1,
-  gull: 0.05,
   sluice: 0.2,
   reed: 0.04,
 };

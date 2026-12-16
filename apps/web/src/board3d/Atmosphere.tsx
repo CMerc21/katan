@@ -33,10 +33,18 @@ export interface Chimney {
 
 /* ------------------------------------------------------------------ smoke */
 
-const PUFFS = 5;
-/** Chimney tops above the slab: a settlement's ridge and a city's tower (loadPiece fits them at 0.4 and 0.62). */
-const SETTLEMENT_TOP = 0.36;
-const CITY_TOP = 0.56;
+/** Puffs in the air above one chimney at a time (it was five). */
+export const PUFFS = 3;
+/** The share of settlements and cities with a fire lit. Every one of them smoked, which was a column per corner on a full board. */
+export const SMOKE_SHARE = 0.34;
+/** Chimney tops above the slab: a settlement's ridge and a city's tower (the models stand about 0.5 and 0.76 tall). */
+const SETTLEMENT_TOP = 0.42;
+const CITY_TOP = 0.6;
+
+/** Whether the building on this corner has its fire lit: seeded by where it stands, so it is the same for everyone and never flickers. */
+export function smokes(at: World): boolean {
+  return hash01(at.x * 3.1 + 7, at.z * 5.3 - 2) < SMOKE_SHARE;
+}
 
 /** One puff's offset and size at `phase` (0 leaving the chimney, 1 gone). Pure, for the tests. */
 export function puffAt(phase: number, gust: number, city: boolean): { up: number; drift: number; size: number } {
@@ -195,14 +203,17 @@ function Birds({ bounds, shadows }: { bounds: Bounds; shadows: boolean }) {
 /* ------------------------------------------------------------ butterflies */
 
 const BUTTERFLY_COLOURS = ["#fff6d8", "#ffd24a", "#ff9b4a", "#bfe3ff"];
+/** One butterfly over each of the first few fields. There were two over each of eight, every one two meshes and a frame callback. */
+export const BUTTERFLIES = 3;
 
 function Butterflies({ hexes }: { hexes: readonly HexId[] }) {
   const items = useMemo(
     () =>
-      hexes.slice(0, 8).flatMap((h, hi) => {
-        const c = hexWorld(h);
-        return [0, 1].map((k) => ({ c, seed: hash01(hi + 1, k + 1), colour: BUTTERFLY_COLOURS[(hi + k) % BUTTERFLY_COLOURS.length]! }));
-      }),
+      // Spread over the board rather than the first fields in id order.
+      [...hexes]
+        .sort((a, b) => hash01(hexWorld(a).x + 1, hexWorld(a).z + 2) - hash01(hexWorld(b).x + 1, hexWorld(b).z + 2))
+        .slice(0, BUTTERFLIES)
+        .map((h, hi) => ({ c: hexWorld(h), seed: hash01(hi + 1, 1), colour: BUTTERFLY_COLOURS[hi % BUTTERFLY_COLOURS.length]! })),
     [hexes],
   );
   const refs = useRef<(THREE.Group | null)[]>([]);
@@ -307,7 +318,7 @@ function LeapingFish({ sea }: { sea: readonly HexId[] }) {
 
 /* ------------------------------------------------------------------ motes */
 
-const MOTES = 140;
+const MOTES = 60;
 
 const MOTE_VERTEX = /* glsl */ `
 uniform float uTime;
@@ -392,6 +403,7 @@ export interface AtmosphereProps {
 export function Atmosphere({ bounds, chimneys, sea, fields, shadows }: AtmosphereProps) {
   return (
     <group name="atmosphere">
+      {/* The V of birds is the one thing kept as it was; the rest is thinned out (docs/phase15.md §7). */}
       {chimneys.length > 0 && <ChimneySmoke chimneys={chimneys} />}
       <Birds bounds={bounds} shadows={shadows} />
       <Butterflies hexes={fields} />
