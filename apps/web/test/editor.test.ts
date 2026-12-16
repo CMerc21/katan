@@ -152,10 +152,16 @@ describe("docs/phase8.md §4 editor model", () => {
     expect(islandIndexOf(s.def, { q: 6, r: 0 })).toBe(1);
     expect(islandIndexOf(s.def, { q: 0, r: 0 })).toBe(0);
     expect(islandIndexOf(s.def, { q: 3, r: 0 })).toBeNull();
-    s = reduce(s, { type: "setScenario", scenario: { setup: "mainIslandOnly", mainIsland: 1, specialRules: "Start east\n\nGold is west" } });
+    s = reduce(s, { type: "setScenario", scenario: { setup: "mainIslandOnly", mainIslands: [1], specialRules: "Start east\n\nGold is west" } });
     const sc = toScenario(s, "test")!;
     expect(sc).toMatchObject({ id: "test", name: "Isles", modules: { tides: true }, setup: "mainIslandOnly", mainIsland: 1, specialRules: ["Start east", "Gold is west"] });
     expect(validateScenario(sc).some((i) => i.code === "SCENARIO_MAIN_ISLAND")).toBe(false);
+    // §14.6: several starting islands; the last one cannot be taken off.
+    s = reduce(s, { type: "toggleStartIsland", island: 0 });
+    expect(toScenario(s, "test")).toMatchObject({ mainIsland: 0, mainIslands: [0, 1] });
+    expect(settingsOf(toScenario(s, "test")!).mainIslands).toEqual([0, 1]);
+    s = reduce(reduce(s, { type: "toggleStartIsland", island: 1 }), { type: "toggleStartIsland", island: 0 });
+    expect(s.scenario?.mainIslands).toEqual([0]);
     // Settings from a stored scenario and back.
     const gold = builtInScenario("goldCoast");
     const fromStored = settingsOf(gold);
@@ -406,6 +412,33 @@ describe("docs/rules.md §17 editor: face-down tiles and the discovery pool", ()
     expect(s.def.discovery).toBeUndefined();
     s = reduce(s, { type: "clearLayer", layer: "discovery" });
     expect(discoverCount(s.def)).toBe(0);
+    expect(isBoardDefinition(s.def)).toBe(true);
+  });
+
+  it("§17.4 bags: shared and per island, must-draw lists, and back to automatic", () => {
+    let s = reduce(reduce(beginner(), { type: "setDiscoverKind", kind: "pool" }), { type: "toggleDiscover", at });
+    s = reduce(s, { type: "setDiscoveryBag", island: null, bag: { terrains: ["gold", "gold", "forest"], require: ["gold"], requireTokens: [] } });
+    expect(s.def.discovery).toEqual({ terrains: ["gold", "gold", "forest"], require: ["gold"] });
+    s = reduce(s, { type: "setDiscoveryBag", island: 0, bag: { terrains: ["meadow"] } });
+    expect(s.def.discovery?.islands).toEqual([{ island: 0, terrains: ["meadow"] }]);
+    s = reduce(s, { type: "setDiscoveryPool", terrains: null });
+    expect(s.def.discovery).toEqual({ require: ["gold"], islands: [{ island: 0, terrains: ["meadow"] }] });
+    s = reduce(s, { type: "setDiscoveryBag", island: null, bag: null });
+    expect(s.def.discovery).toEqual({ islands: [{ island: 0, terrains: ["meadow"] }] });
+    s = reduce(s, { type: "setDiscoveryBag", island: 0, bag: null });
+    expect(s.def.discovery).toBeUndefined();
+    expect(isBoardDefinition(s.def)).toBe(true);
+  });
+
+  it("§13.3 harbour count and islands: set, used by Auto-place, removed", () => {
+    let s = reduce(beginner(), { type: "setHarborPlacement", placement: { count: 3 } });
+    expect(s.def.harborPlacement).toEqual({ count: 3 });
+    s = reduce(s, { type: "autoPlaceHarbors", seed: "x" });
+    expect(s.def.harbors).toHaveLength(3);
+    s = reduce(s, { type: "setHarborPlacement", placement: { count: 3, islands: [0, 0] } });
+    expect(s.def.harborPlacement).toEqual({ count: 3, islands: [0] });
+    s = reduce(s, { type: "setHarborPlacement", placement: null });
+    expect(s.def.harborPlacement).toBeUndefined();
     expect(isBoardDefinition(s.def)).toBe(true);
   });
 

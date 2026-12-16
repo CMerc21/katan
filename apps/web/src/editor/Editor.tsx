@@ -15,7 +15,7 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { BUILT_IN_BOARD_IDS, RESOURCES, TERRAINS, discoveryPoolFor, hasErrors, landComponents, poolHexes, validateBoard, type BoardDefinition, type DiscoverKind, type EdgeId, type HexCoord, type HexKind, type Terrain } from "@katan/engine";
+import { BUILT_IN_BOARD_IDS, RESOURCES, TERRAINS, hasErrors, landComponents, poolHexes, validateBoard, type BoardDefinition, type DiscoverKind, type EdgeId, type HexCoord, type HexKind, type Terrain } from "@katan/engine";
 import { Button } from "@/components/ui";
 import { errorText } from "@/game/labels";
 import { WAR_CHOICES, WAR_LABEL } from "@/game/setup";
@@ -24,12 +24,12 @@ import { startHotseat } from "@/game/store";
 import { TERRAIN_FILL } from "@/game/theme";
 import { useSettings } from "@/game/settings";
 import { useSession } from "@/hooks/useSession";
-import { DEFAULT_FISHING_TOKEN, DEFAULT_SCENARIO, TEMPLATE_LABEL, discoverCount, discoverOf, fishingGroundAt, fishingGroundsOf, harborEdges, harborKindOf, historyReduce, initialEditorState, isOasis, islandIndexOf, islandsOf, landEdges, oasisCount, rectangleCells, riverEdgesOf, tokenTray, toScenario, type EditorAction, type History, type SavedMeta, type ScenarioSettings, type Symmetry, type Tool } from "./model";
+import { DEFAULT_FISHING_TOKEN, DEFAULT_SCENARIO, TEMPLATE_LABEL, discoverCount, discoverOf, fishingGroundAt, fishingGroundsOf, harborEdges, harborKindOf, historyReduce, initialEditorState, isOasis, islandIndexOf, islandsOf, landEdges, oasisCount, rectangleCells, riverEdgesOf, startIslands, tokenTray, toScenario, type EditorAction, type History, type SavedMeta, type ScenarioSettings, type Symmetry, type Tool } from "./model";
+import { DiscoveryBagControls, HarborPlacementControls, TERRAIN_LABEL } from "./PoolControls";
 import { deleteDraft, deleteScenarioDraft, isDraftId, isScenarioDraftId, saveBoardRemote, saveDraft, saveScenarioDraft, saveScenarioRemote, type StoredBoard, type StoredScenario } from "./storage";
 
 const EditorCanvas = dynamic(() => import("./EditorCanvas").then((m) => m.EditorCanvas), { ssr: false, loading: () => <div className="grid h-full place-items-center text-parchment/70">Laying out the table…</div> });
 
-const TERRAIN_LABEL: Record<Terrain, string> = { forest: "Forest", claypit: "Clay pit", meadow: "Meadow", farmland: "Farmland", mountain: "Mountain", wasteland: "Wasteland", gold: "Gold", lake: "Lake" };
 const TEST_NAMES = ["Ada", "Bo", "Cy", "Di", "Eve", "Fay"];
 /** Test play leaves a copy of the board here so coming back from the game restores unsaved work. */
 const RECOVERY_KEY = "katan.editor.recovery";
@@ -262,7 +262,7 @@ export function Editor({
           break;
         case "island": {
           const island = islandIndexOf(state.def, at);
-          if (island !== null) dispatch({ type: "setScenario", scenario: { setup: "mainIslandOnly", mainIsland: island } });
+          if (island !== null) dispatch({ type: "toggleStartIsland", island });
           break;
         }
         case "oasis": {
@@ -471,9 +471,9 @@ export function Editor({
     router.push("/play");
   };
 
-  const leave = () => {
+  const leave = (to: "/boards" | "/" = "/boards") => {
     if (state.dirty && !window.confirm("Leave the editor? Your unsaved changes will be lost.")) return;
-    router.push("/boards");
+    router.push(to);
   };
 
   const loadTemplate = (id: (typeof BUILT_IN_BOARD_IDS)[number]) => {
@@ -501,22 +501,6 @@ export function Editor({
   const land = state.def.hexes.filter((h) => h.kind === "land").length;
   const faceDown = discoverCount(state.def);
   const poolTiles = useMemo(() => poolHexes(state.def).length, [state.def]);
-  const pool = useMemo(() => discoveryPoolFor(state.def), [state.def]);
-  const poolCounts = useMemo(() => {
-    const m = new Map<Terrain, number>();
-    for (const t of pool.terrains) m.set(t, (m.get(t) ?? 0) + 1);
-    return m;
-  }, [pool]);
-  const setPoolCount = (t: Terrain, delta: 1 | -1) => {
-    const list = [...pool.terrains];
-    if (delta > 0) list.push(t);
-    else {
-      const k = list.lastIndexOf(t);
-      if (k >= 0) list.splice(k, 1);
-    }
-    dispatch({ type: "setDiscoveryPool", terrains: list });
-  };
-
   const toolButton = (t: Tool, label: string, key?: string) => (
     <Button key={t} size="sm" variant={state.tool === t ? "primary" : "secondary"} aria-pressed={state.tool === t} title={key ? `${label} (${key})` : label} onClick={() => dispatch({ type: "setTool", tool: t })} data-testid={`tool-${t}`}>
       {label}
@@ -569,8 +553,11 @@ export function Editor({
           <Button size="sm" disabled={errors.length > 0} reason="Fix the problems listed under Validation first" onClick={testPlay} data-testid="test-play" title="Play it now with bots; you come back here when you leave the table">
             Test play
           </Button>
-          <Button size="sm" variant="quiet" onClick={leave} data-testid="editor-boards">
+          <Button size="sm" variant="quiet" onClick={() => leave("/boards")} data-testid="editor-boards">
             Boards
+          </Button>
+          <Button size="sm" variant="quiet" onClick={() => leave("/")} data-testid="editor-home" title="Back to the main menu">
+            Main menu
           </Button>
         </span>
       </header>
@@ -585,7 +572,7 @@ export function Editor({
               {toolButton("token", "Number", "T")}
               {toolButton("harbor", "Harbour", "H")}
               {toolButton("discover", "Face-down", "D")}
-              {state.scenario && toolButton("island", "Main island")}
+              {state.scenario && toolButton("island", "Starting islands")}
             </div>
             <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Wayfarers markers</p>
             <div className="mt-0.5 flex flex-wrap gap-1">
@@ -628,7 +615,7 @@ export function Editor({
               {state.tool === "terrain" && `Click or drag to paint ${TERRAIN_LABEL[state.terrain].toLowerCase()}; empty and sea cells become land. Right-click clears the terrain.`}
               {state.tool === "token" && "Click a hex, then type its number in the inspector on the right."}
               {state.tool === "harbor" && "Click a coastal edge to cycle 3:1 → 2:1 for each resource → none."}
-              {state.tool === "island" && "Click a hex to make its island the starting island."}
+              {state.tool === "island" && "Click a hex to add its island to the starting islands, or click again to take it off."}
               {state.tool === "river" && "Click an edge beside land to lay or lift a river segment (Rivers variant)."}
               {state.tool === "fishing" && `Click a coastal edge to add a fishing ground (number ${DEFAULT_FISHING_TOKEN}); change its number in the inspector. Click again to remove it.`}
               {state.tool === "oasis" && "Click a land hex to mark or unmark an oasis (Caravans variant)."}
@@ -747,46 +734,14 @@ export function Editor({
                 Clear
               </Button>
             </div>
+            <HarborPlacementControls def={state.def} islands={islands} startIslands={startIslands(state)} dispatch={dispatch} />
           </Section>
 
           <Section title="Face-down tiles" defaultOpen={faceDown > 0 || state.tool === "discover"} testId="section-discovery" aside={faceDown > 0 ? <span className="text-xs font-normal">{faceDown}</span> : undefined}>
             <p className="text-[11px] leading-snug text-ink-soft">
               Tiles that start face down and turn over when a road, ship or settlement touches a corner; the builder takes one of the tile&apos;s resource (gold: their choice).
             </p>
-            {poolTiles > 0 && (
-              <div className="mt-1.5" data-testid="discovery-pool">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold">
-                    Pool: {pool.terrains.length} for {poolTiles} tile{poolTiles === 1 ? "" : "s"}
-                  </span>
-                  <button type="button" className={`text-[11px] underline ${state.def.discovery ? "" : "opacity-50"}`} disabled={!state.def.discovery} onClick={() => dispatch({ type: "setDiscoveryPool", terrains: null })} data-testid="discovery-pool-auto">
-                    {state.def.discovery ? "Back to automatic" : "Automatic"}
-                  </button>
-                </div>
-                <ul className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5">
-                  {TERRAINS.map((t) => (
-                    <li key={t} className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1">
-                        <span className="inline-block h-3 w-3 rounded-sm border border-ink/40" style={{ background: TERRAIN_FILL[t] }} />
-                        {TERRAIN_LABEL[t]}
-                      </span>
-                      <span className="flex items-center">
-                        <button type="button" className="rounded px-1 hover:bg-parchment-deep" aria-label={`One fewer ${TERRAIN_LABEL[t]}`} onClick={() => setPoolCount(t, -1)} disabled={!poolCounts.get(t)}>
-                          −
-                        </button>
-                        <span className="w-4 text-center tabular-nums" data-testid={`pool-count-${t}`}>
-                          {poolCounts.get(t) ?? 0}
-                        </span>
-                        <button type="button" className="rounded px-1 hover:bg-parchment-deep" aria-label={`One more ${TERRAIN_LABEL[t]}`} onClick={() => setPoolCount(t, 1)}>
-                          +
-                        </button>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-0.5 text-[11px] text-ink-soft">Numbers for the pool are dealt automatically.</p>
-              </div>
-            )}
+            {(poolTiles > 0 || state.def.discovery !== undefined) && <DiscoveryBagControls def={state.def} islands={islandList} dispatch={dispatch} />}
             <div className="mt-1.5 flex flex-wrap gap-1">
               <Button size="sm" onClick={() => dispatch({ type: "setTool", tool: "discover" })}>
                 Mark tiles
@@ -823,7 +778,7 @@ export function Editor({
 
         {/* Canvas */}
         <main className="relative min-h-0" aria-label="Board canvas">
-          <EditorCanvas def={state.def} tool={state.tool} symmetry={state.symmetry} selected={state.selected} topDown={topDown} quality={quality} gridRadius={state.gridRadius} onCellDown={onCellDown} onCellDrag={onCellDrag} onCellUp={onCellUp} onEdge={onEdge} onSelect={(id) => dispatch({ type: "select", id })} />
+          <EditorCanvas def={state.def} tool={state.tool} symmetry={state.symmetry} selected={state.selected} topDown={topDown} quality={quality} gridRadius={state.gridRadius} islands={islandList} startIslands={startIslands(state)} onCellDown={onCellDown} onCellDrag={onCellDrag} onCellUp={onCellUp} onEdge={onEdge} onSelect={(id) => dispatch({ type: "select", id })} />
           {state.def.hexes.length === 0 && (
             <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-4" data-testid="editor-empty">
               <div className="parchment pointer-events-auto max-w-xl rounded-lg px-4 py-3 text-center text-sm shadow-lg">
@@ -1045,16 +1000,16 @@ export function Editor({
                 </label>
                 <label className="flex items-center gap-1">
                   Setup
-                  <select className="rounded-md border border-line bg-white/60 px-1 py-0.5" value={state.scenario.setup} onChange={(e) => setScenario({ setup: e.target.value as ScenarioSettings["setup"], ...(e.target.value === "mainIslandOnly" && state.scenario?.mainIsland === null ? { mainIsland: 0 } : {}) })} data-testid="scenario-setup">
+                  <select className="rounded-md border border-line bg-white/60 px-1 py-0.5" value={state.scenario.setup} onChange={(e) => setScenario({ setup: e.target.value as ScenarioSettings["setup"] })} data-testid="scenario-setup">
                     <option value="standard">Anywhere</option>
-                    <option value="mainIslandOnly">Main island only</option>
+                    <option value="mainIslandOnly">Starting islands only</option>
                   </select>
                 </label>
                 {state.scenario.setup === "mainIslandOnly" && (
                   <div className="flex flex-wrap items-center gap-1" data-testid="scenario-islands">
-                    Main island:
+                    Starting islands:
                     {islandList.map((comp, i) => (
-                      <Button key={i} size="sm" variant={state.scenario?.mainIsland === i ? "primary" : "secondary"} onClick={() => setScenario({ mainIsland: i })} data-testid={`scenario-island-${i}`}>
+                      <Button key={i} size="sm" variant={state.scenario?.mainIslands.includes(i) ? "primary" : "secondary"} aria-pressed={state.scenario?.mainIslands.includes(i) ?? false} onClick={() => dispatch({ type: "toggleStartIsland", island: i })} data-testid={`scenario-island-${i}`}>
                         {i + 1} ({comp.length})
                       </Button>
                     ))}

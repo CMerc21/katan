@@ -12,7 +12,6 @@ import {
   coastalEdges,
   createRng,
   geometryFor,
-  harborCount,
   harborPool,
   hexId,
   parseHexId,
@@ -42,6 +41,11 @@ import {
   type ScenarioSetup,
   type VariantName,
   type BannerMode,
+  type DiscoveryBag,
+  type HarborPlacement,
+  harborIslands,
+  harborTarget,
+  startIslandsOf,
 } from "@katan/engine";
 
 /** `river`, `fishing` and `oasis` are the Wayfarers markers (docs/phase10.md §8); `discover` marks face-down tiles (docs/rules.md §17). */
@@ -62,14 +66,15 @@ export interface ScenarioSettings {
   readonly pirate: boolean;
   readonly islandBonus: number;
   readonly setup: ScenarioSetup;
-  readonly mainIsland: number | null;
+  /** The starting islands (docs/rules.md §14.6), sorted; read only when `setup` is `mainIslandOnly`. */
+  readonly mainIslands: readonly number[];
   readonly victoryPoints: number;
   /** One rule per line. */
   readonly specialRules: string;
 }
 
 // Tides starts off: a designer who wants only a Wayfarers variant should not get ships and a pirate by surprise.
-export const DEFAULT_SCENARIO: ScenarioSettings = { tides: false, crown: false, banner: "off", variants: noVariants(), pirate: true, islandBonus: 2, setup: "standard", mainIsland: null, victoryPoints: 10, specialRules: "" };
+export const DEFAULT_SCENARIO: ScenarioSettings = { tides: false, crown: false, banner: "off", variants: noVariants(), pirate: true, islandBonus: 2, setup: "standard", mainIslands: [], victoryPoints: 10, specialRules: "" };
 export type Symmetry = "none" | "mirror" | "rotate";
 
 /** Display names of the built-in templates (the "random" frame is shown as Standard). */
@@ -131,10 +136,16 @@ export type EditorAction =
   | { type: "toggleDiscover"; at: HexCoord }
   /** Inspector: set one hex's face-down kind exactly (no symmetry, no brush change). */
   | { type: "setDiscover"; at: HexCoord; kind: DiscoverKind | null }
-  /** The discovery pool's terrains; null goes back to the automatic pool. */
+  /** The shared discovery pool's terrains; null goes back to the automatic terrains (requirements and island bags stay). */
   | { type: "setDiscoveryPool"; terrains: Terrain[] | null }
+  /** docs/rules.md §17.4: replace the shared bag (island null) or an island's own bag; null removes it (the shared one goes back to automatic). */
+  | { type: "setDiscoveryBag"; island: number | null; bag: DiscoveryBag | null }
+  /** docs/rules.md §13.3: the harbour count and islands; null removes the setting. */
+  | { type: "setHarborPlacement"; placement: HarborPlacement | null }
   | { type: "autoFillTokens"; seed: string }
   | { type: "autoPlaceHarbors"; seed: string }
+  /** Island tool (docs/rules.md §14.6): add or remove an island from the starting islands. */
+  | { type: "toggleStartIsland"; island: number }
   | { type: "clearLayer"; layer: "terrain" | "tokens" | "harbors" | "edges" | "oases" | "discovery" }
   | { type: "loadTemplate"; id: BuiltInBoardId }
   | { type: "load"; def: BoardDefinition; boardId: string | null; scenario?: ScenarioSettings | null }
@@ -160,7 +171,7 @@ export function settingsOf(s: Scenario): ScenarioSettings {
     pirate: s.pirate !== false,
     islandBonus: s.islandBonus ?? 0,
     setup: s.setup ?? "standard",
-    mainIsland: s.mainIsland ?? null,
+    mainIslands: startIslandsOf(s),
     victoryPoints: s.victoryPoints,
     specialRules: (s.specialRules ?? []).join("\n"),
   };
@@ -184,10 +195,23 @@ export function toScenario(state: EditorState, id = state.boardId ?? "draft"): S
     pirate: sc.pirate,
     islandBonus: sc.islandBonus,
     setup: sc.setup,
-    ...(sc.setup === "mainIslandOnly" ? { mainIsland: sc.mainIsland ?? 0 } : {}),
+    ...(sc.setup === "mainIslandOnly" ? startIslandFields(sc.mainIslands) : {}),
     victoryPoints: sc.victoryPoints,
     specialRules: rules,
   };
+}
+
+/** `mainIsland` (the first, for older readers) and `mainIslands` when there are several (docs/rules.md §14.6). */
+function startIslandFields(list: readonly number[]): { mainIsland: number; mainIslands?: number[] } {
+  const sorted = [...new Set(list)].sort((a, b) => a - b);
+  const first = sorted[0] ?? 0;
+  return sorted.length > 1 ? { mainIsland: first, mainIslands: sorted } : { mainIsland: first };
+}
+
+/** The starting islands the editor's scenario restricts setup to, or [] when setup is open. */
+export function startIslands(state: Pick<EditorState, "scenario">): number[] {
+  const sc = state.scenario;
+  return sc && sc.setup === "mainIslandOnly" ? [...(sc.mainIslands.length > 0 ? sc.mainIslands : [0])] : [];
 }
 
 /** Islands of the current definition in engine order (largest first), so the index is the island id. */
@@ -389,13 +413,53 @@ export function reduce(state: EditorState, action: EditorAction): EditorState {
       return touch(withHex(def, action.at, withDiscover(h, action.kind)));
     }
     case "setDiscoveryPool": {
-      if (action.terrains === null) {
-        if (!def.discovery) return state;
-        const { discovery: _drop, ...rest } = def;
+      const current = def.discovery ?? {};
+      const { terrains: _t, ...rest } = current;
+      void _t;
+      if (action.terrains === null) return def.discovery?.terrains ? touch(withDiscovery(def, rest)) : state;
+      return touch(withDiscovery(def, { ...rest, terrains: action.terrains.filter((t) => TERRAINS.includes(t)) }));
+    }
+    case "setDiscoveryBag": {
+      const current = def.discovery ?? {};
+      const clean = action.bag ? cleanBag(action.bag) : null;
+      if (action.island === null) {
+        const islands = current.islands;
+        const next = { ...(clean ?? {}), ...(islands && islands.length > 0 ? { islands } : {}) };
+        return touch(withDiscovery(def, next));
+      }
+      const others = (current.islands ?? []).filter((b) => b.island !== action.island);
+      const islands = clean ? [...others, { island: action.island, ...clean }].sort((a, b) => a.island - b.island) : others;
+      const { islands: _i, ...shared } = current;
+      void _i;
+      return touch(withDiscovery(def, islands.length > 0 ? { ...shared, islands } : shared));
+    }
+    case "setHarborPlacement": {
+      if (action.placement === null) {
+        if (!def.harborPlacement) return state;
+        const { harborPlacement: _drop, ...rest } = def;
         void _drop;
         return touch(rest);
       }
-      return touch({ ...def, discovery: { terrains: action.terrains.filter((t) => TERRAINS.includes(t)) } });
+      const p = action.placement;
+      const placement: HarborPlacement = {
+        ...(p.count !== undefined ? { count: Math.max(0, Math.min(30, Math.round(p.count))) } : {}),
+        ...(p.islands !== undefined ? { islands: p.islands === "start" ? "start" : [...new Set(p.islands)].sort((a, b) => a - b) } : {}),
+      };
+      if (Object.keys(placement).length === 0) {
+        const { harborPlacement: _drop, ...rest } = def;
+        void _drop;
+        return touch(rest);
+      }
+      return touch({ ...def, harborPlacement: placement });
+    }
+    case "toggleStartIsland": {
+      const base = state.scenario ?? DEFAULT_SCENARIO;
+      const current = base.setup === "mainIslandOnly" ? base.mainIslands : [];
+      const has = current.includes(action.island);
+      // The last starting island stays: with none chosen, setup would be open.
+      if (has && current.length === 1) return state;
+      const mainIslands = has ? current.filter((i) => i !== action.island) : [...current, action.island].sort((a, b) => a - b);
+      return { ...state, scenario: { ...base, setup: "mainIslandOnly", mainIslands }, dirty: true };
     }
     case "autoFillTokens": {
       // Resolve tokens with the engine's balanced generator, then write them back as fixed tokens.
@@ -420,8 +484,8 @@ export function reduce(state: EditorState, action: EditorAction): EditorState {
       return touch({ ...def, hexes, generation: { ...def.generation, tokens: "fixed" } });
     }
     case "autoPlaceHarbors": {
-      const land = def.hexes.filter((h) => h.kind === "land").length;
-      const edges = autoHarborEdges(def, harborCount(land));
+      // docs/rules.md §13.3: the board's harbour count and islands, when set.
+      const edges = autoHarborEdges(def, harborTarget(def), harborIslands(def, startIslands(state)));
       const kinds = createRng(action.seed, "harbors").shuffle(harborPool(edges.length));
       return touch({ ...def, harbors: edges.map((edge, i) => harborOf(kinds[i] ?? "any", edge)), generation: { ...def.generation, harbors: "fixed" } });
     }
@@ -447,6 +511,8 @@ export function reduce(state: EditorState, action: EditorAction): EditorState {
       if (action.scenario === null) return { ...state, scenario: null, dirty: true, tool: state.tool === "island" ? "frame" : state.tool };
       const base = state.scenario ?? DEFAULT_SCENARIO;
       let next: ScenarioSettings = { ...base, ...action.scenario };
+      // Restricting setup with no island chosen starts with the largest (docs/rules.md §14.6).
+      if (next.setup === "mainIslandOnly" && next.mainIslands.length === 0) next = { ...next, mainIslands: [0] };
       // Raiders and Crown & Castle both use knights (docs/phase11.md): turning one on turns the other off.
       if (next.crown && next.variants.raiders) next = action.scenario.crown === true ? { ...next, variants: { ...next.variants, raiders: false } } : { ...next, crown: false };
       return { ...state, scenario: { ...next, victoryPoints: Math.max(3, Math.min(30, Math.round(next.victoryPoints))), islandBonus: Math.max(0, Math.min(5, Math.round(next.islandBonus))) }, dirty: true };
@@ -467,6 +533,28 @@ function stripKeys(h: HexDef, keys: ("terrain" | "token")[]): HexDef {
 }
 
 const VALID_TOKENS: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 8, 9, 10, 11, 12]);
+
+/** `discovery` is left out entirely when it says nothing, so the automatic pool is used. */
+function withDiscovery(def: BoardDefinition, discovery: NonNullable<BoardDefinition["discovery"]>): BoardDefinition {
+  const { discovery: _drop, ...rest } = def;
+  void _drop;
+  const keep = Object.fromEntries(Object.entries(discovery).filter(([, v]) => v !== undefined && !(Array.isArray(v) && v.length === 0 && v !== discovery.terrains)));
+  return Object.keys(keep).length === 0 ? rest : { ...rest, discovery: keep as NonNullable<BoardDefinition["discovery"]> };
+}
+
+/** A bag with only known terrains and valid numbers, and no empty requirement lists. */
+function cleanBag(bag: DiscoveryBag): DiscoveryBag {
+  const terrains = bag.terrains?.filter((t) => TERRAINS.includes(t));
+  const tokens = bag.tokens?.filter((t) => VALID_TOKENS.has(t));
+  const require = bag.require?.filter((t) => TERRAINS.includes(t));
+  const requireTokens = bag.requireTokens?.filter((t) => VALID_TOKENS.has(t));
+  return {
+    ...(terrains ? { terrains } : {}),
+    ...(tokens ? { tokens } : {}),
+    ...(require && require.length > 0 ? { require } : {}),
+    ...(requireTokens && requireTokens.length > 0 ? { requireTokens } : {}),
+  };
+}
 
 /** `edges` is left out entirely when empty, so untouched boards serialise unchanged. */
 function withEdges(def: BoardDefinition, edges: readonly EdgeDef[]): BoardDefinition {
@@ -534,7 +622,7 @@ export function oasisCount(def: BoardDefinition): number {
 
 /** Actions that change the definition are recorded in history; view state is not. */
 export function isUndoable(action: EditorAction): boolean {
-  return !["setTool", "setFrameKind", "setTerrain", "setDiscoverKind", "setSymmetry", "select", "load", "markSaved", "setScenario"].includes(action.type);
+  return !["setTool", "setFrameKind", "setTerrain", "setDiscoverKind", "setSymmetry", "select", "load", "markSaved", "setScenario", "toggleStartIsland"].includes(action.type);
 }
 
 export interface History {
