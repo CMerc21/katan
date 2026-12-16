@@ -363,6 +363,8 @@ export type ModulePrompt =
   | { kind: "placeCastle"; playerId: PlayerId }
   /** Fleet attack: each pending player picks a city to lose. */
   | { kind: "downgradeCity"; playerId: PlayerId; pending: PlayerId[] }
+  /** Fleet repelled with a tie for top defender (§16.6): each pending player picks the deck to draw from. */
+  | { kind: "defenderDraw"; playerId: PlayerId; pending: PlayerId[] }
   | { kind: "placeMetropolis"; playerId: PlayerId; track: Track; from: PlayerId | null }
   | { kind: "discardProgress"; playerId: PlayerId; count: number }
   /** Deserter: the victim picks the knight to lose; then the player places one of the same level. */

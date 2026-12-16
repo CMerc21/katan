@@ -112,6 +112,8 @@ export type EventBody =
   | { kind: "robberChased"; playerId: PlayerId; vertex: VertexId }
   | { kind: "wallBuilt"; playerId: PlayerId; vertex: VertexId; free: boolean }
   | { kind: "fleetAdvanced"; position: number }
+  /** Calm seas (§16.6): a fleet face on a red above 3 during the opening `rounds` rounds; the fleet stays put. */
+  | { kind: "fleetBecalmed"; red: number; rounds: number }
   /** `idle`: the levels of the knights that were inactive, so did not count (§16.6). */
   | { kind: "fleetAttacked"; strength: number; defense: number; idle: number; result: "defended" | "raided"; defenders: PlayerId[]; losers: PlayerId[] }
   /** `removed`: the owner had no settlement piece left, so the city left the board (§16.6). */
@@ -253,6 +255,7 @@ export function eventPlayer(event: GameEvent): PlayerId | null {
     case "commoditiesProduced":
     case "knightsDeactivated":
     case "fleetAdvanced":
+    case "fleetBecalmed":
     case "fleetAttacked":
       return null;
     default: {
@@ -518,6 +521,8 @@ export function describeEvent(event: GameEvent, nameOf: (id: PlayerId) => string
       return `${nameOf(event.playerId)} walled a city`;
     case "fleetAdvanced":
       return `the barbarian fleet advances (${event.position}/7)`;
+    case "fleetBecalmed":
+      return `calm seas: the barbarian fleet stays put (red ${event.red}; it sails only on a red 1–3 in the first ${event.rounds} rounds)`;
     case "fleetAttacked":
       return event.result === "defended"
         ? `the barbarians attacked (strength ${event.strength} against ${event.defense} in active knights) and were repelled`

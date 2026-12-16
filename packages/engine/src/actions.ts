@@ -907,6 +907,7 @@ function applyCore(state: GameState, action: Action): GameState {
     case "PLAY_PROGRESS":
     case "DISCARD_PROGRESS":
     case "CHOOSE_DOWNGRADE":
+    case "CHOOSE_PROGRESS_TRACK":
     case "PLACE_METROPOLIS":
     case "CHOOSE_DESERTER":
     case "PLACE_FREE_KNIGHT":

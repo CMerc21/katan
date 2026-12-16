@@ -31,7 +31,7 @@ import {
   knightPromptActions,
   unbuildableVertices,
 } from "./knights";
-import { advanceFleet, applyChooseDowngrade, fleetPromptActions } from "./fleet";
+import { applyChooseDowngrade, applyChooseProgressTrack, fleetFace, fleetPromptActions } from "./fleet";
 import { applyBuildWall, discardThreshold, wallActions } from "./walls";
 import { victoryPoints } from "./victory";
 
@@ -95,7 +95,7 @@ function afterRoll(state: GameState, player: Player, outcome: RollOutcome): void
   const crown = crownState(state);
   crown.alchemist = null;
   if (outcome.event === undefined || outcome.red === undefined) return;
-  if (outcome.event === "fleet") advanceFleet(state);
+  if (outcome.event === "fleet") fleetFace(state, outcome.red);
   else drawForTrack(state, outcome.event, outcome.red);
 }
 
@@ -163,6 +163,9 @@ function apply(state: GameState, action: Action): boolean {
       return true;
     case "CHOOSE_DOWNGRADE":
       applyChooseDowngrade(state, action);
+      return true;
+    case "CHOOSE_PROGRESS_TRACK":
+      applyChooseProgressTrack(state, action);
       return true;
     case "PLAY_PROGRESS":
       applyPlayProgress(state, action);
