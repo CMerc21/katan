@@ -10,7 +10,7 @@ import { resolveBoard } from "./generation";
 import { RuleError } from "./errors";
 import { geometryFor, type HexId } from "./geometry";
 import { RNG_INDEX_BOARD, RNG_INDEX_DECK, rng } from "./rng";
-import { isScenario, scenarioHasErrors, scenarioRules, type ScenarioRules } from "./scenario";
+import { isScenario, rulesStartIslands, scenarioHasErrors, scenarioRules, type ScenarioRules } from "./scenario";
 import { emptyHand } from "./state";
 import {
   BANK_PER_RESOURCE,
@@ -65,10 +65,11 @@ export function createGame(options: CreateGameOptions): GameState {
     if (!isScenario(options.scenario)) throw new RuleError("INVALID_SCENARIO", "malformed scenario");
     if (scenarioHasErrors(options.scenario)) throw new RuleError("INVALID_SCENARIO", "the scenario has errors");
     rules = scenarioRules(options.scenario);
-    const resolved = resolveBoard(options.scenario.board, rng(seed, RNG_INDEX_BOARD), { allowIslands: rules.tides });
+    const start = rulesStartIslands(rules);
+    const resolved = resolveBoard(options.scenario.board, rng(seed, RNG_INDEX_BOARD), { allowIslands: rules.tides, startIslands: start });
     board = { ...resolved, seaPlayable: rules.tides };
     boardKind = "custom";
-    if (rules.setup === "mainIslandOnly" && !board.islands.some((i) => i.id === rules?.mainIsland)) {
+    if (start.some((id) => !board.islands.some((i) => i.id === id))) {
       throw new RuleError("INVALID_SCENARIO", "main island does not exist");
     }
   } else if (typeof boardOption === "string") {

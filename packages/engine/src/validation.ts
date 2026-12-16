@@ -4,9 +4,9 @@
  */
 
 import { RESOURCES, TERRAINS, producesOnToken, type Terrain } from "./board";
-import { harborKind, landHexes, seaHexes, type BoardDefinition, type HexDef } from "./definition";
+import { harborKind, landHexes, seaHexes, type BoardDefinition, type DiscoveryBag, type HexDef } from "./definition";
 import { edgeVerticesOf, geometryFor, hexId, neighbor, parseEdgeId, type EdgeId, type HexId, type VertexId } from "./geometry";
-import { PIPS, terrainPool } from "./pools";
+import { PIPS, fillDiscoveryBag, terrainPool } from "./pools";
 
 export type Severity = "error" | "warning";
 
@@ -125,12 +125,77 @@ export function validateBoard(def: BoardDefinition, options: ValidateOptions = {
     else if (h.extras.discover !== "tile" && h.extras.discover !== "pool") error("BAD_DISCOVER", `unknown discover kind on ${hexId(h.at)}`, hexId(h.at));
   }
   const poolTiles = land.filter((h) => h.extras?.discover === "pool").length;
-  if (def.discovery?.terrains) {
-    for (const t of def.discovery.terrains) if (!TERRAINS.includes(t)) error("BAD_TERRAIN", `unknown terrain ${String(t)} in the discovery pool`);
-    if (def.discovery.terrains.length < poolTiles) error("DISCOVER_POOL_SHORT", `the discovery pool has ${def.discovery.terrains.length} terrain(s) for ${poolTiles} pool tile(s)`);
+  const bagIssues = (bag: DiscoveryBag, n: number, label: string): void => {
+    for (const t of [...(bag.terrains ?? []), ...(bag.require ?? [])]) if (!TERRAINS.includes(t)) error("BAD_TERRAIN", `unknown terrain ${String(t)} in ${label}`);
+    for (const t of [...(bag.tokens ?? []), ...(bag.requireTokens ?? [])]) if (!VALID_TOKENS.has(t)) error("BAD_TOKEN", `token ${t} in ${label} is not 2–12 (and never 7)`);
+    if (bag.terrains && bag.terrains.length < n) error("DISCOVER_POOL_SHORT", `${label} has ${bag.terrains.length} terrain(s) for ${n} pool tile(s)`);
+    // §17.4: what must be drawn has to fit on the tiles and be in the bag.
+    const full = fillDiscoveryBag(bag, n);
+    const required = bag.require ?? [];
+    if (required.length > n) error("DISCOVER_REQUIRE_TOO_MANY", `${label} must draw ${required.length} terrain(s) but only ${n} tile(s) draw from it`);
+    const left = full.terrains.slice();
+    for (const t of required) {
+      const i = left.indexOf(t);
+      if (i < 0) {
+        error("DISCOVER_REQUIRE_MISSING", `${label} must draw more ${t} than it holds; add ${t} to it`);
+        break;
+      }
+      left.splice(i, 1);
+    }
+    const wantTokens = bag.requireTokens ?? [];
+    if (wantTokens.length > 0) {
+      const tokensLeft = full.tokens.slice();
+      for (const t of wantTokens) {
+        const i = tokensLeft.indexOf(t);
+        if (i < 0) {
+          error("DISCOVER_REQUIRE_MISSING", `${label} must deal more ${t}s than it holds; add ${t} to its numbers`);
+          break;
+        }
+        tokensLeft.splice(i, 1);
+      }
+      // The fewest producing tiles a draw can give: every free slot that could be a wasteland or lake, is.
+      const reqBarren = required.slice(0, n).filter((t) => !producesOnToken(t)).length;
+      const free = Math.max(0, n - Math.min(n, required.length));
+      const barren = reqBarren + Math.min(free, left.filter((t) => !producesOnToken(t)).length);
+      const minProducing = n - barren;
+      if (wantTokens.length > minProducing) error("DISCOVER_REQUIRE_TOKENS", `${label} must deal ${wantTokens.length} number(s) but a draw may have only ${minProducing} tile(s) that take a number`);
+    }
+  };
+  // §17.4: island bags, then the shared bag for every pool tile not on such an island.
+  const comps = landComponents(def);
+  const islandOf = new Map<HexId, number>();
+  comps.forEach((c, i) => c.forEach((h) => islandOf.set(h, i)));
+  const ownIslands = new Set<number>();
+  for (const b of def.discovery?.islands ?? []) {
+    const label = `island ${b.island + 1}'s face-down pool`;
+    if (!Number.isInteger(b.island) || b.island < 0 || b.island >= comps.length) {
+      error("DISCOVER_ISLAND", `${label}: the board has ${comps.length} island(s)`);
+      continue;
+    }
+    if (ownIslands.has(b.island)) {
+      error("DISCOVER_ISLAND", `${label} is set twice`);
+      continue;
+    }
+    ownIslands.add(b.island);
+    const n = land.filter((h) => h.extras?.discover === "pool" && islandOf.get(hexId(h.at)) === b.island).length;
+    if (n === 0) warn("DISCOVER_POOL_UNUSED", `${label} is set but no face-down pool tile is on that island`);
+    bagIssues(b, n, label);
   }
-  for (const t of def.discovery?.tokens ?? []) if (!VALID_TOKENS.has(t)) error("BAD_TOKEN", `token ${t} in the discovery pool is not 2–12 (and never 7)`);
-  if ((def.discovery?.terrains?.length ?? 0) > 0 && poolTiles === 0) warn("DISCOVER_POOL_UNUSED", "the discovery pool is set but no tile draws from it");
+  const sharedTiles = land.filter((h) => h.extras?.discover === "pool" && !ownIslands.has(islandOf.get(hexId(h.at)) ?? -1)).length;
+  if (def.discovery) bagIssues(def.discovery, sharedTiles, "the discovery pool");
+  if (((def.discovery?.terrains?.length ?? 0) > 0 || (def.discovery?.require?.length ?? 0) > 0) && poolTiles === 0) warn("DISCOVER_POOL_UNUSED", "the discovery pool is set but no tile draws from it");
+
+  // docs/rules.md §13.3: harbour count and islands.
+  const placement = def.harborPlacement;
+  if (placement) {
+    if (placement.count !== undefined && (!Number.isInteger(placement.count) || placement.count < 0)) error("HARBOR_COUNT", "the harbour count must be a whole number, 0 or more");
+    if (Array.isArray(placement.islands)) {
+      for (const i of placement.islands) if (!Number.isInteger(i) || i < 0 || i >= comps.length) error("HARBOR_ISLAND", `harbours on island ${i + 1}, but the board has ${comps.length}`);
+      if (placement.islands.length === 0) warn("HARBOR_NO_ISLAND", "no island is chosen for harbours, so the game has none");
+    }
+    if (def.generation.harbors === "fixed") warn("HARBOR_PLACEMENT_UNUSED", "the harbour count and islands only apply when Harbours is Shuffle");
+    else if (placement.count !== undefined && def.harbors.length > 0 && placement.count > def.harbors.length) warn("HARBOR_COUNT_SHORT", `${placement.count} harbours wanted but only ${def.harbors.length} spots are placed`);
+  }
 
   // Terrain (pool tiles are filled from the discovery pool, not here).
   const resolved = land.filter((h) => h.extras?.discover !== "pool");
@@ -239,7 +304,6 @@ export function validateBoard(def: BoardDefinition, options: ValidateOptions = {
   for (const h of oases) if (h.terrain === "wasteland" || h.terrain === "lake") error("OASIS_TERRAIN", `oasis ${hexId(h.at)} needs a producing terrain`, hexId(h.at));
 
   // Connectivity.
-  const comps = landComponents(def);
   if (comps.length > 1 && !options.allowIslands) error("LAND_SPLIT", `land is split into ${comps.length} islands; join them (or enable Tides for islands)`);
 
   // Seats.
