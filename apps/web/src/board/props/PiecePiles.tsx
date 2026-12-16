@@ -7,11 +7,12 @@
  * roads side by side like stacked planks, then a row of settlements, a row
  * of cities, and ships (Tides) or level-1 knights (Crown & Castle). The piles shrink as pieces reach the board, so a glance at the
  * table says what everyone has left. One GLB load per kind and colour; each
- * pile item is a clone sharing that geometry and those materials. Until a
+ * row is one instanced mesh of that geometry and those materials. Until a
  * model loads, or if it cannot, a plain block in the player's tint stands in.
  */
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import * as THREE from "three";
 import { KNIGHTS_PER_LEVEL, type PlayerColor } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
 import type { Bounds } from "@/board3d/layout3d";
@@ -34,28 +35,53 @@ const PER_ROW = 16;
 function Row({ layout, row, count, name, options, gap, fallback, turn = 0, perRow = PER_ROW, rowGap = 0, shadows }: { layout: PileLayout; row: number; count: number; name: PieceName; options: PieceOptions; gap: number; fallback: [number, number, number]; /** Extra turn about Y: a quarter turn lays a road's length across the row. */ turn?: number; /** Fold the row after this many, each further line `rowGap` farther across. */ perRow?: number; rowGap?: number; shadows: boolean }) {
   const n = Math.max(0, Math.min(count, Math.max(PER_ROW, perRow * 2)));
   const model = usePiece(name, options);
-  // Clones share the loaded geometry and materials; a new set only when the model or the count changes.
-  const clones = useMemo(() => (model ? Array.from({ length: n }, () => model.clone()) : []), [model, n]);
   const heading = Math.atan2(layout.along.x, layout.along.z) + turn;
   const across = PILE_ROWS[row] ?? 0;
+  // `pileLayout` builds a fresh object each render: key the slots on its numbers so the instances are rebuilt only when a pile changes.
+  const key = `${layout.origin.x},${layout.origin.z},${layout.along.x},${layout.along.z},${layout.across.x},${layout.across.z}`;
+  const slots = useMemo(
+    () =>
+      Array.from({ length: n }, (_, i) => {
+        const p = pileSlot(layout, i, perRow, gap, rowGap);
+        return new THREE.Vector3(p.x + layout.across.x * across, 0, p.z + layout.across.z * across);
+      }),
+    // `key` stands for `layout`.
+    [key, n, perRow, gap, rowGap, across],
+  );
+  // One instanced draw per material slot for the whole row, rather than a clone (and its draw calls) per piece.
+  const instanced = useMemo(() => {
+    const mesh = model?.children[0] as THREE.Mesh | undefined;
+    if (!model || !mesh || n === 0) return null;
+    model.updateMatrix();
+    mesh.updateMatrix();
+    const local = new THREE.Matrix4().multiplyMatrices(model.matrix, mesh.matrix);
+    const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, n);
+    const turnScale = new THREE.Matrix4().compose(new THREE.Vector3(), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading), new THREE.Vector3(PILE_SCALE, PILE_SCALE, PILE_SCALE));
+    const m = new THREE.Matrix4();
+    slots.forEach((at, i) => {
+      m.copy(turnScale).setPosition(at).multiply(local);
+      inst.setMatrixAt(i, m);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    inst.castShadow = mesh.castShadow;
+    inst.receiveShadow = mesh.receiveShadow;
+    inst.name = `${name}-pile`;
+    inst.computeBoundingSphere();
+    return inst;
+  }, [model, n, slots, heading, name]);
+  // The geometry is the shared cache's and the materials are the model's (usePiece disposes them); only the instance buffers are ours.
+  useEffect(() => () => void instanced?.dispose(), [instanced]);
+  if (instanced) return <primitive object={instanced} />;
   return (
     <>
-      {Array.from({ length: n }, (_, i) => {
-        const p = pileSlot(layout, i, perRow, gap, rowGap);
-        const clone = clones[i];
-        return (
-          <group key={i} position={[p.x + layout.across.x * across, 0, p.z + layout.across.z * across]} rotation={[0, heading, 0]} scale={PILE_SCALE}>
-            {clone ? (
-              <primitive object={clone} />
-            ) : (
-              <mesh position={[0, fallback[1] / 2, 0]} castShadow={shadows}>
-                <boxGeometry args={fallback} />
-                <meshStandardMaterial color={options.color} flatShading />
-              </mesh>
-            )}
-          </group>
-        );
-      })}
+      {slots.map((at, i) => (
+        <group key={i} position={at} rotation={[0, heading, 0]} scale={PILE_SCALE}>
+          <mesh position={[0, fallback[1] / 2, 0]} castShadow={shadows}>
+            <boxGeometry args={fallback} />
+            <meshStandardMaterial color={options.color} flatShading />
+          </mesh>
+        </group>
+      ))}
     </>
   );
 }

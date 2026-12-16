@@ -30,7 +30,7 @@ Companion to `CLAUDE.md`, `docs/rules.md`, `docs/phase2.md`–`docs/phase5.md` a
 
 ## 3. Bot pacing
 
-Client-side only. Before a bot's first event of a turn the plan inserts a "thinking…" pause of 600–1200 ms seeded from the event `seq` (same on every client), a 300–500 ms beat before a bot build or trade offer, and 300 ms before it ends its turn. A bot turn lands at 3–6 s on Normal, 1–2 s on Fast, instant on Off. Humans' own actions animate unpadded.
+Client-side only. Before a bot's first event of its own turn the plan inserts a "thinking…" pause of 400–800 ms seeded from the event `seq` (same on every client); a bot answering on someone else's turn (a discard, a trade reply) pauses 200–350 ms; a 200–320 ms beat comes before a bot build or trade offer, and 150 ms before it ends its turn. A bot turn lands at about 3.5 s on Normal in the base game and about 5 s in Crown & Castle (medians over a simulated game; it was 4.4 s and 7 s before the December 2026 speed pass), a third of that on Fast, instant on Off. Humans' own actions animate unpadded.
 
 ## 4. Avatars (`packages/avatars`)
 

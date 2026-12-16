@@ -58,3 +58,19 @@ How the outdoor scenes are built:
 * **Bay** (`Mountains`, `buildBayGeometry`, `bayHeight`). A ring of terrain from the waterline (`BAY_WATER` past the board's radius) back `BAY_DEPTH`: sea bed, beach, foothills, a ridged range up to about `BAY_PEAK`, coloured by height and slope (sand, grass, rock, snow), with seeded pines on the foothills (Medium and High). Whatever stands on the camera's side of the board sinks out of the way (`sink` in `ambient.ts`: gone within 48° of the camera's azimuth, fully up beyond 82°), so the range always frames the far side and never hides the board, however the camera is turned.
 * **Rafts** (`Rafts`, `raftRects`, `buildRaftGeometry`). With no table, the bank, each seat's piece pile (and improvement card) and the dice tray stand on plank rafts. `GameScreen` passes those props as `tableProps`, and `Board3D` lifts them and the dice tray to `RAFT_DECK`. Ship piles stand in two lines of eight (`SHIPS_PER_ROW`) so a pile fits its raft, which is deeper under Tides. The barbarian fleet's track (`BarbarianTrack` with `outdoor`) becomes a pale shoal raised a little out of the water, with its pills to the left of the chain.
 * **Camera.** Outdoors the playing view is a little lower (49°, the table's is 56°) so more of the surroundings is in frame, and the camera can tilt down to 7° above the horizon to look across the water.
+
+## §6 Draw calls (December 2026 speed pass)
+
+A playtest found the game slow, and the diorama's cost was in draw calls rather than in the engine (an action costs 1 to 2 ms, a bot decision included). Measured on the beginner board after 260 bot actions, in the mountain bay:
+
+| | before | after |
+|---|---|---|
+| Draw calls a frame, Low | 1,362 | 405 |
+| Draw calls a frame, Medium | 2,389 | 741 |
+| Draw calls a frame, High | 4,421 | 1,528 |
+
+- `loadPiece.preparePartsGeometry` merges a Blender piece's parts by kind (`PART_SLOTS`: player, neutral, baked, glow) and carries the baked and lit colours as vertex colours, so a piece is at most four draws (a settlement was 21, a city 16). `partMaterials` builds one material per slot; `dim` and the caller's `neutral` work as before.
+- `PiecePiles` draws each pile row as one `InstancedMesh` of the loaded model instead of a clone per piece (the four piles were 856 draws on their own).
+- `Harbor` merges the pier, gallows and sign board into one shared geometry (`pierGeometry`) and each port's plank dashes into one, painted in vertex colours (225 draws for nine harbours → 81).
+
+The picture is unchanged: screenshots before and after differ in a dozen pixels, and the visual baselines pass. Triangles are unchanged (about 0.7 M on Low, most of them the piles' cities); a lower-detail pile model is the next lever if frame rate is still short on weak GPUs.
