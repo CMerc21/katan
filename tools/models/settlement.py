@@ -1,72 +1,132 @@
-"""Settlement: a tall timber-framed house on a round plinth, with a steep shingled gable roof, a stone chimney, a barrel and a bush by the wall. Roof and plinth take the player's colour."""
-import os, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import math
-from kit import reset, palette, mat, cyl, box, ico, torus, limb, sphere, window, gable_house, export  # noqa: E402
+"""Settlements, three designs (`-- <out.glb> a|b|c`). Roof and base take the player's colour.
 
+a  The thatched cottage: low cream walls in a timber frame under a heavy two-tier thatch, a stone chimney.
+b  The roundhouse: a round stone wall under a tall two-tier conical roof, a porch over the door.
+c  The longhouse: a stave hall, two steep roofs one over the other, crossed gable boards carved into horns.
+"""
+import math, os, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kit import reset, box, cyl, sphere, export  # noqa: E402
+from mini import palette, base, frustum, ngon, thatch, door, lit_window, barrel, bush, logs, rock, group, move, mesh, bend_tip, jitter, TAU  # noqa: E402
+
+design = sys.argv[sys.argv.index("--") + 2] if len(sys.argv) > sys.argv.index("--") + 2 else "a"
 reset()
 P = palette()
-cyl(0.50, 0.07, (0, 0, 0.035), P["player"], 12, 0.018)
-cyl(0.45, 0.03, (0, 0, 0.085), P["grass"], 12, 0.01)
-# Tall walls under a steep roof with short eaves: from the playing camera (about 50 degrees up) the old low cottage was
-# all roof, a flat tile of the player's colour. These proportions leave the pale walls in view below it.
-W, D, H, RH, z0 = 0.5, 0.4, 0.46, 0.4, 0.10
-box(W + 0.03, D + 0.03, 0.05, (0, 0, z0 + 0.025), P["stone"], 0.01)
-gable_house(0, 0, z0, W, D, H, RH, P["plaster"], P["player_roof"], P["timber"], glow=P["glow"], door=P["door"], overhang=0.05)
-# Cross braces on the long walls, windows on the gable end
-for y in (-D / 2, D / 2):
-    box(0.035, 0.03, H * 0.85, (W * 0.25 * (1 if y > 0 else -1), y, z0 + H / 2), P["timber"], 0.004, (0, 0.6, 0))
-window(W / 2 + 0.006, 0.0, z0 + 0.2, 0.1, 0.1, P["glow"], P["timber"], face="side")
-box(0.03, 0.05, 0.035, (W / 2 + 0.012, 0, z0 + H + RH * 0.45), P["glow"], 0.004)
-# Stone chimney with a pot
-box(0.1, 0.1, 0.3, (0.17, 0.1, z0 + H + RH * 0.55), P["stone"], 0.012)
-box(0.125, 0.125, 0.035, (0.17, 0.1, z0 + H + RH * 0.55 + 0.155), P["stone_dark"], 0.008)
-cyl(0.03, 0.05, (0.17, 0.1, z0 + H + RH * 0.55 + 0.19), P["door"], 8, 0.006)
-# A barrel by the door and a bush at the corner
-cyl(0.045, 0.1, (0.2, -D / 2 - 0.07, z0 + 0.05), P["wood"], 10, 0.012)
-for z in (0.025, 0.075):
-    torus(0.046, 0.006, (0.2, -D / 2 - 0.07, z0 + z), P["steel_dark"], seg=16, ring=5)
-BUSH = mat("bush", "#4f8a3c")
-BUSH_LIGHT = mat("bush_light", "#74ad4c")
-for x, y, z, r, m in ((-0.33, -0.12, 0.05, 0.07, BUSH), (-0.35, -0.02, 0.04, 0.055, BUSH_LIGHT), (-0.3, -0.19, 0.035, 0.045, BUSH_LIGHT)):
-    ico(r, (x, y, z0 + z), m, 1, (1, 1, 0.85))
-# Diagonal braces and a mid rail on the front, shutters and a flower box under the window
-box(W, 0.03, 0.03, (0, -D / 2, z0 + H * 0.5), P["timber"], 0.004)
-wx = W * 0.22
-for sx in (-1, 1):
-    box(0.035, 0.014, 0.11, (wx + sx * 0.088, -D / 2 - 0.018, z0 + H * 0.58), P["door"], 0.004)
-box(0.15, 0.04, 0.035, (wx, -D / 2 - 0.03, z0 + H * 0.58 - 0.085), P["wood"], 0.006)
-FLOWER = mat("flower_cloth", "#e8c64a", 0.9)
-for i in range(5):
-    ico(0.016, (wx - 0.055 + i * 0.027, -D / 2 - 0.032, z0 + H * 0.58 - 0.06), FLOWER if i % 2 else P["ivy"], 0, (1, 1, 1))
-# Door furniture and a stone step
-for dz in (0.05, 0.13):
-    box(0.085, 0.01, 0.012, (-W * 0.2, -D / 2 - 0.03, z0 + dz), P["iron"], 0.002)
-box(0.17, 0.07, 0.02, (-W * 0.2, -D / 2 - 0.05, z0 + 0.008), P["stone_light"], 0.006)
-# A lantern by the door
-limb((-W * 0.2 + 0.09, -D / 2 - 0.01, z0 + 0.25), (-W * 0.2 + 0.09, -D / 2 - 0.045, z0 + 0.26), 0.005, 0.005, P["iron"], 5)
-box(0.026, 0.026, 0.036, (-W * 0.2 + 0.09, -D / 2 - 0.047, z0 + 0.235), P["glow"], 0.004)
-box(0.032, 0.032, 0.008, (-W * 0.2 + 0.09, -D / 2 - 0.047, z0 + 0.257), P["iron"], 0.002)
-# A woodpile against the back wall and an axe in the chopping block
-for i, (dx, dz) in enumerate(((-0.06, 0), (0, 0), (0.06, 0), (-0.03, 0.05), (0.03, 0.05), (0, 0.1))):
-    limb((-0.12 + dx, D / 2 + 0.03, z0 + 0.028 + dz), (-0.12 + dx, D / 2 + 0.15, z0 + 0.028 + dz), 0.028, 0.028, P["wood" if i % 2 else "timber"], 10)
-cyl(0.045, 0.06, (0.12, D / 2 + 0.1, z0 + 0.03), P["wood"], 10, 0.006)
-limb((0.12, D / 2 + 0.1, z0 + 0.06), (0.17, D / 2 + 0.13, z0 + 0.16), 0.007, 0.007, P["timber"], 6)
-box(0.04, 0.01, 0.03, (0.125, D / 2 + 0.103, z0 + 0.075), P["steel"], 0.002, (0, 0.5, 0.5))
-# A wattle fence along one side and stepping stones to the door
-for i in range(5):
-    a = math.radians(200 + i * 14)
-    x, y = 0.41 * math.cos(a), 0.41 * math.sin(a)
-    limb((x, y, z0), (x, y, z0 + 0.1), 0.01, 0.008, P["timber"], 6)
-    if i:
-        for dz in (0.035, 0.075):
-            limb((px, py, z0 + dz), (x, y, z0 + dz), 0.007, 0.007, P["wood"], 6)
-    px, py = x, y
-for i, (x, y) in enumerate(((-W * 0.2, -D / 2 - 0.13), (-W * 0.16, -D / 2 - 0.2))):
-    ico(0.035, (x, y, z0 - 0.002), P["pebble"], 0, (1.2, 1, 0.25))
-# Tufts of grass round the plinth
-for i in range(9):
-    a = 2 * math.pi * i / 9 + 0.4
-    for k in range(3):
-        cyl(0.007, 0.045, (0.4 * math.cos(a) + 0.012 * k, 0.4 * math.sin(a) + 0.008 * (k % 2), z0 + 0.02), P["tuft"], 4, 0.0, r2=0.0, rot=(0.2 * (k - 1), 0.15, 0))
-export("settlement")
+
+
+def cottage():
+    g = base(P)
+    W, D, H = 0.62, 0.5, 0.3
+    box(W + 0.05, D + 0.05, 0.07, (0, 0, g + 0.03), P["stone_dark"], 0.015)
+    z = g + 0.06
+    box(W, D, H, (0, 0, z + H / 2), P["plaster"], 0.02)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(0.065, 0.065, H + 0.01, (sx * (W / 2 - 0.012), sy * (D / 2 - 0.012), z + H / 2), P["timber"], 0.01)
+    for sy in (-1, 1):
+        box(W + 0.03, 0.05, 0.05, (0, sy * (D / 2 - 0.004), z + H * 0.52), P["timber"], 0.008)
+    door(P, (-0.12, -D / 2 - 0.004, z), 0.13, 0.22)
+    lit_window(P, (0.15, -D / 2 - 0.004, z + 0.1), 0.1, 0.12)
+    lit_window(P, (W / 2 + 0.004, 0.0, z + 0.1), 0.1, 0.12, face="side")
+    lit_window(P, (-W / 2 - 0.004, 0.0, z + 0.1), 0.1, 0.12, face="left")
+    # The thatch: a wide shaggy skirt, a second tier over it, a bound ridge.
+    r = z + H - 0.05
+    thatch(0.92, 0.8, 0.5, 0.32, 0.3, (0, 0, r), P["player"], seed=4, shag=0.035, bulge=0.05)
+    thatch(0.64, 0.5, 0.36, 0.06, 0.3, (0, 0, r + 0.2), P["player"], seed=9, shag=0.03, bulge=0.045)
+    cyl(0.05, 0.46, (0, 0, r + 0.5), P["timber"], 8, 0.012, rot=(0, math.pi / 2, 0))
+    for sx in (-1, 1):
+        for k in (-1, 1):
+            box(0.03, 0.03, 0.2, (sx * 0.2, 0, r + 0.53), P["timber"], 0.006, (k * 0.6, 0, 0))
+    # Chimney through the back slope
+    frustum(0.15, 0.15, 0.12, 0.12, 0.62, (0.2, 0.16, z + 0.1), P["stone"], 0.014)
+    box(0.17, 0.17, 0.05, (0.2, 0.16, z + 0.72), P["stone_dark"], 0.012)
+    box(0.09, 0.09, 0.04, (0.2, 0.16, z + 0.76), P["black"], 0.008)
+    # A step, a barrel, a bush and the woodpile
+    box(0.2, 0.1, 0.035, (-0.12, -D / 2 - 0.06, g + 0.012), P["stone_light"], 0.01)
+    barrel(P, (0.33, -D / 2 - 0.08, g))
+    bush(P, (-0.37, -0.2, g), 0.075, 3)
+    logs(P, (-0.02, D / 2 + 0.1, g), 3, 0.2, 0.034, rot=0.0)
+
+
+def roundhouse():
+    g = base(P)
+    R, H = 0.34, 0.3
+    ngon(12, R + 0.035, R + 0.025, 0.07, (0, 0, g - 0.005), P["stone_dark"], 0.014)
+    z = g + 0.05
+    ngon(12, R, R - 0.02, H, (0, 0, z), P["stone_light"], 0.012)
+    # A few proud stones break the wall up
+    for i, (a, dz, w) in enumerate(((0.5, 0.06, 0.09), (1.3, 0.17, 0.08), (2.3, 0.08, 0.1), (3.4, 0.19, 0.08), (4.0, 0.07, 0.09), (5.6, 0.18, 0.08), (0.1, 0.2, 0.07))):
+        box(0.03, w, 0.06, ((R - 0.008) * math.cos(a), (R - 0.008) * math.sin(a), z + dz), P["stone" if i % 2 else "stone_dark"], 0.008, (0, 0, a))
+    # The conical roof in two tiers with a timber band between, the tip a little bent
+    r = z + H - 0.04
+    ngon(12, 0.5, 0.25, 0.26, (0, 0, r), P["player"], 0.014)
+    ngon(12, 0.27, 0.24, 0.05, (0, 0, r + 0.25), P["timber"], 0.008)
+    tip = ngon(12, 0.31, 0.0, 0.5, (0, 0, r + 0.28), P["player"], 0.0)
+    bend_tip(tip, 0.2, (0.5, 0.25))
+    sphere(0.035, (0.045, 0.022, r + 0.775), P["gold"], 8, 6)
+    # Porch: two posts and a little gable over the door
+    y = -R + 0.02
+    door(P, (0, y - 0.02, z), 0.14, 0.22)
+    for sx in (-1, 1):
+        cyl(0.025, 0.27, (sx * 0.13, y - 0.14, g + 0.13), P["timber"], 6, 0.006)
+    frustum(0.36, 0.3, 0.36, 0.0, 0.12, (0, y - 0.07, g + 0.26), P["player_dark"], 0.01, rot=(0, 0, math.pi / 2))
+    box(0.04, 0.32, 0.04, (0, y - 0.07, g + 0.385), P["timber"], 0.008)
+    for a in (-0.55, math.pi + 0.55):
+        lit_window(P, ((R - 0.005) * math.cos(a), (R - 0.005) * math.sin(a), z + 0.1), 0.085, 0.11, face="side" if math.cos(a) > 0 else "left")
+    # A wattle fence round the back, a hay pile, a stump
+    prev = None
+    for i in range(5):
+        a = math.radians(40 + i * 25)
+        x, yy = 0.43 * math.cos(a), 0.43 * math.sin(a)
+        cyl(0.018, 0.16, (x, yy, g + 0.07), P["timber"], 6, 0.004)
+        if prev:
+            for dz in (0.05, 0.11):
+                mx, my = (x + prev[0]) / 2, (yy + prev[1]) / 2
+                box(math.hypot(x - prev[0], yy - prev[1]) + 0.02, 0.016, 0.024, (mx, my, g + dz), P["plank"], 0.004, (0, 0, math.atan2(yy - prev[1], x - prev[0])))
+        prev = (x, yy)
+    ngon(8, 0.085, 0.03, 0.17, (0.37, -0.2, g), P["thatch"], 0.01)
+    ngon(8, 0.06, 0.055, 0.03, (0.37, -0.2, g + 0.09), P["thatch_dark"], 0.004)
+    barrel(P, (-0.37, -0.17, g), 0.048, 0.1)
+
+
+def longhouse():
+    g = base(P)
+    with group() as hall:
+        L = 0.78
+        box(0.62, L + 0.02, 0.08, (0, 0, g + 0.03), P["stone_dark"], 0.015)
+        z = g + 0.06
+        # Low plank walls show under the eaves
+        box(0.5, L - 0.06, 0.16, (0, 0, z + 0.08), P["plank"], 0.012)
+        # Lower roof, then the steep upper one
+        frustum(0.74, L, 0.34, L, 0.3, (0, 0, z + 0.1), P["player_dark"], 0.014)
+        frustum(0.44, L - 0.1, 0.0, L - 0.1, 0.44, (0, 0, z + 0.36), P["player"], 0.012)
+        for dz, w in ((0.1, 0.76), (0.36, 0.46)):
+            for sx in (-1, 1):
+                box(0.035, L + 0.03, 0.035, (sx * w / 2, 0, z + dz + 0.012), P["timber"], 0.008)
+        box(0.05, L + 0.02, 0.05, (0, 0, z + 0.8), P["timber"], 0.01)
+        # Gable ends: planks, then the crossed boards that run on past the ridge as horns
+        for sy in (-1, 1):
+            y = sy * (L / 2 - 0.05)
+            mesh([(-0.2, 0, 0), (0.2, 0, 0), (0, 0, 0.4), (-0.2, sy * 0.03, 0), (0.2, sy * 0.03, 0), (0, sy * 0.03, 0.4)], [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)], P["plank"], (0, y, z + 0.38))
+            ye = sy * (L / 2 + 0.004)
+            mesh([(-0.33, 0, 0), (0.33, 0, 0), (0.15, 0, 0.28), (-0.15, 0, 0.28), (-0.33, sy * 0.03, 0), (0.33, sy * 0.03, 0), (0.15, sy * 0.03, 0.28), (-0.15, sy * 0.03, 0.28)], [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], P["plank"], (0, ye - sy * 0.02, z + 0.1))
+            slope = math.atan2(0.44, 0.22)
+            for sx in (-1, 1):
+                box(0.64, 0.045, 0.06, (sx * 0.077, sy * (L / 2 - 0.035), z + 0.646), P["timber"], 0.01, (0, sx * slope, 0))
+                sphere(0.04, (-sx * 0.072, sy * (L / 2 - 0.035), z + 0.945), P["gold"], 8, 6)
+        y = -L / 2 - 0.006
+        door(P, (0, y, z), 0.15, 0.23)
+        sphere(0.045, (0, y - 0.012, z + 0.5), P["glow"], 8, 6, (1, 0.3, 1))
+        for sx in (-1, 1):
+            lit_window(P, (sx * 0.252, 0.12, z + 0.02), 0.09, 0.09, face="side" if sx > 0 else "left", arched=False)
+    move(hall.parts, rot_z=math.radians(-24))
+    logs(P, (0.36, 0.12, g), 3, 0.18, 0.032, rot=math.radians(66))
+    o = rock(0.07, (-0.4, 0.08, g + 0.09), P["stone"], 7, (0.55, 0.9, 1.9), 0.12)
+    o.rotation_euler = (0.1, 0.12, 0.5)
+    barrel(P, (0.3, -0.3, g), 0.048, 0.1)
+    bush(P, (-0.3, 0.3, g), 0.065, 5)
+
+
+{"a": cottage, "b": roundhouse, "c": longhouse}[design]()
+export(f"settlement_{design}")

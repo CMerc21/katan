@@ -1,20 +1,62 @@
-"""Road: a plank causeway. Five broad, slightly uneven boards in the player's colour on two timber runners."""
-import os, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import reset, palette, mat, box, export  # noqa: E402
+"""Roads, three designs (`-- <out.glb> a|b|c`). Length along Y (glTF Z, which the game lays along the edge), one unit long.
 
+a  The causeway: pale cobbles between two kerbs in the player's colour.
+b  The log road: round logs laid side by side in the player's colour on timber runners, roped at the ends.
+c  The beam: one squared timber in the player's colour, strapped with gilt bands, like the game piece it stands for.
+"""
+import math, os, random, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kit import reset, box, cyl, sphere, export  # noqa: E402
+from mini import palette, frustum, ngon  # noqa: E402
+
+design = sys.argv[sys.argv.index("--") + 2] if len(sys.argv) > sys.argv.index("--") + 2 else "a"
 reset()
 P = palette()
-PLANK = mat("player_wood", "#a12a1e", 0.8, surface_kind="wood")
-L, W = 1.0, 0.2
-# Length along Y (glTF Z, which the game lays along the edge).
-for s in (-1, 1):
-    box(0.035, L, 0.05, (s * (W / 2 - 0.02), 0, 0.025), P["timber"], 0.006)
-# Five broad boards, not nine narrow ones with nails: at play size the narrow ones read as a ladder laid on the board.
-n = 5
-gap = 0.014
-board = (L - gap * (n - 1)) / n
-for i in range(n):
-    y = -L / 2 + board / 2 + i * (board + gap)
-    box(W + 0.02 - 0.014 * (i % 3 == 1) - 0.008 * (i % 4 == 2), board, 0.035 - 0.004 * (i % 2), (0, y, 0.05 + 0.0175 - 0.002 * (i % 2)), PLANK, 0.006)
-export("road")
+L = 1.0
+
+
+def causeway():
+    W = 0.24
+    box(W, L, 0.05, (0, 0, 0.025), P["stone_dark"], 0.01)
+    for sx in (-1, 1):
+        box(0.055, L, 0.1, (sx * (W / 2 - 0.02), 0, 0.05), P["player"], 0.016)
+    rnd = random.Random(5)
+    rows = 9
+    for i in range(rows):
+        y = -L / 2 + (i + 0.5) * L / rows
+        cols = 2 if i % 2 else 1
+        for k in range(cols):
+            w = (W - 0.1) / cols
+            x = (k - (cols - 1) / 2) * w
+            box(w - 0.012, L / rows - 0.014, 0.03 + rnd.random() * 0.012, (x, y, 0.062), P[("cobble", "stone_light", "stone")[rnd.randrange(3)]], 0.012)
+
+
+def log_road():
+    W = 0.25
+    for sx in (-1, 1):
+        box(0.05, L, 0.05, (sx * (W / 2 - 0.055), 0, 0.025), P["timber"], 0.008)
+    n = 10
+    rnd = random.Random(3)
+    for i in range(n):
+        y = -L / 2 + (i + 0.5) * L / n
+        r = 0.045 + rnd.random() * 0.006
+        cyl(r, W - 0.02 + rnd.random() * 0.03, (rnd.uniform(-0.006, 0.006), y, 0.045 + r * 0.55), P["player" if i % 2 else "player_dark"], 8, 0.01, rot=(0, math.pi / 2, 0))
+    for sy in (-1, 1):
+        for sx in (-1, 1):
+            cyl(0.026, 0.15, (sx * (W / 2 - 0.004), sy * (L / 2 - 0.05), 0.075), P["timber"], 6, 0.006)
+        box(W + 0.01, 0.022, 0.022, (0, sy * (L / 2 - 0.05), 0.128), P["rope"], 0.004)
+
+
+def beam():
+    W, H = 0.2, 0.12
+    box(W, L, H, (0, 0, H / 2), P["player"], 0.022)
+    box(W - 0.08, L - 0.2, 0.02, (0, 0, H), P["player_dark"], 0.006)
+    for y in (-L / 2 + 0.07, 0, L / 2 - 0.07):
+        box(W + 0.022, 0.07 if y else 0.09, H + 0.012, (0, y, H / 2 + 0.002), P["gold"], 0.008)
+        for sx in (-1, 1):
+            sphere(0.018, (sx * 0.055, y, H + 0.01), P["iron"], 6, 4)
+
+
+{"a": causeway, "b": log_road, "c": beam}[design]()
+export(f"road_{design}", texture=512)

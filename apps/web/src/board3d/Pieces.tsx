@@ -138,7 +138,8 @@ export function SettlementFigure({ vertex, color, fresh = false, seq = null, gho
   const model = usePiece("settlement", { color: colorOf(color), neutral: P.WALL_PLASTER, ghost, castShadow: cast, receiveShadow: shadows });
   return (
     <group ref={group} position={[p.x, SLAB_HEIGHT, p.z]} name={`settlement:${vertex}`}>
-      <Plinth color={colorOf(color)} radius={SETTLEMENT_PLINTH} ghost={ghost} shadows={shadows} />
+      {/* The models stand on their own base in the owner's colour; the plinth is the procedural figure's. */}
+      {!model && <Plinth color={colorOf(color)} radius={SETTLEMENT_PLINTH} ghost={ghost} shadows={shadows} />}
       {model ? (
         <primitive object={model} />
       ) : (
@@ -214,7 +215,7 @@ export function CityFigure({ vertex, color, fresh = false, seq = null, ghost = f
   const model = usePiece("city", cityPieceOptions(color, ghost, cast, shadows));
   return (
     <group ref={group} position={[p.x, SLAB_HEIGHT, p.z]} name={`city:${vertex}`}>
-      <Plinth color={colorOf(color)} radius={CITY_PLINTH} ghost={ghost} shadows={shadows} />
+      {!model && <Plinth color={colorOf(color)} radius={CITY_PLINTH} ghost={ghost} shadows={shadows} />}
       {model ? (
         <primitive object={model} />
       ) : (

@@ -181,6 +181,39 @@ def build(kind, P):
                 limb((x + dx * 0.4, dy * 0.4, 0.02), top, 0.004, 0.003, P["wheat_dark"], 4)
                 sphere(0.014, (top[0], top[1], top[2] + 0.012), P["wheat" if (i + k) % 4 else "wheat_dark"], 6, 4, (0.8, 0.8, 2.0))
             cyl(0.02, 0.012, (x, 0, 0.055), P["twine"], 6, 0.0)
+    elif kind == "stook":
+        # Sheaves stood on end and leaned into each other to dry, ears up
+        n = 6
+        for i in range(n):
+            a = 2 * math.pi * i / n + 0.3
+            foot = (0.062 * math.cos(a), 0.062 * math.sin(a), 0.0)
+            top = (0.012 * math.cos(a), 0.012 * math.sin(a), 0.13)
+            limb(foot, top, 0.026, 0.014, P["wheat" if i % 2 else "wheat_dark"], 5)
+            sphere(0.024, (top[0] * 1.6, top[1] * 1.6, 0.15), P["wheat"], 6, 4, (0.9, 0.9, 1.5))
+            mid = tuple(f + (t - f) * 0.55 for f, t in zip(foot, top))
+            sphere(0.021, mid, P["twine"], 6, 3, (1, 1, 0.45))
+        sphere(0.03, (0, 0, 0.165), P["wheat_dark"], 6, 4, (1, 1, 1.3))
+    elif kind == "haystack":
+        # A rick: hay heaped round a pole, combed down in tiers, a ladder against it and a pitchfork stuck in
+        lathe([(0.1, 0), (0.135, 0.03), (0.125, 0.085), (0.1, 0.09), (0.11, 0.1), (0.09, 0.16), (0.066, 0.165), (0.075, 0.175), (0.04, 0.225), (0, 0.25)], (0, 0, 0), P["wheat"], 14, ripple=(9, 0.07, 0.0))
+        lathe([(0.138, 0.0), (0.142, 0.012), (0.12, 0.03)], (0, 0, 0), P["wheat_dark"], 14, ripple=(9, 0.07, 0.4))
+        cyl(0.008, 0.09, (0, 0, 0.275), P["timber"], 5, 0.0)
+        for s in (-1, 1):
+            limb((0.15, s * 0.03, 0.0), (0.085, s * 0.03, 0.17), 0.007, 0.007, P["timber"], 4)
+        for k in range(4):
+            t = 0.2 + 0.2 * k
+            limb((0.15 - 0.065 * t, -0.03, 0.17 * t), (0.15 - 0.065 * t, 0.03, 0.17 * t), 0.005, 0.005, P["timber"], 4)
+        limb((-0.1, -0.09, 0.0), (-0.07, -0.05, 0.2), 0.006, 0.005, P["timber"], 4)
+        for k in (-1, 0, 1):
+            limb((-0.07 + k * 0.014, -0.05, 0.2), (-0.066 + k * 0.016, -0.044, 0.245), 0.003, 0.002, P["iron"], 4)
+    elif kind == "hayBale":
+        # Round bales off the field: two lying side by side and a third rolled up on top of them
+        for i, (x, y, z, rz) in enumerate(((-0.06, 0.0, 0.055, 0.0), (0.06, 0.012, 0.055, 0.12), (0.0, 0.004, 0.148, -0.08))):
+            cyl(0.055, 0.1, (x, y, z), P["wheat" if i != 1 else "wheat_dark"], 10, 0.008, rot=(math.pi / 2, 0, rz))
+            for dy in (-0.028, 0.028):
+                cyl(0.0565, 0.012, (x - dy * math.sin(rz), y + dy * math.cos(rz), z), P["twine"], 10, 0.0, rot=(math.pi / 2, 0, rz))
+            for sy in (-1, 1):
+                cyl(0.03, 0.006, (x - sy * 0.05 * math.sin(rz), y + sy * 0.05 * math.cos(rz), z), P["wheat_dark" if i != 1 else "wheat"], 8, 0.0, rot=(math.pi / 2, 0, rz))
     elif kind == "mound":
         cyl(0.2, 0.05, (0, 0, 0.025), P["terrace_low"], 8, 0.008, r2=0.18)
         cyl(0.15, 0.045, (0.02, 0.01, 0.07), P["terrace_mid"], 8, 0.008, r2=0.13)
@@ -192,16 +225,6 @@ def build(kind, P):
         for i, (x, y, z) in enumerate(((-0.1, 0.12, 0.05), (0.13, 0.05, 0.05), (-0.02, 0.11, 0.092), (0.0, -0.13, 0.05))):
             for k in range(3):
                 cyl(0.005, 0.035, (x + 0.008 * k, y + 0.005 * (k % 2), z + 0.016), P["grass"], 4, 0.0, r2=0.0, rot=(0.2 * (k - 1), 0.15, 0))
-    elif kind == "kiln":
-        clip_below(sphere(0.14, (0, 0, 0.0), P["kiln"], 10, 8, (1, 1, 0.95)))
-        for a in [0.4, 1.3, 2.4, 3.6, 4.6, 5.4]:
-            box(0.04, 0.006, 0.022, (math.cos(a) * 0.125, math.sin(a) * 0.125, 0.06), P["brick"], 0.0, (0, 0, a + math.pi / 2))
-        box(0.075, 0.04, 0.08, (0, -0.13, 0.04), P["brick_dark"], 0.004)
-        box(0.055, 0.02, 0.06, (0, -0.152, 0.035), P["glow_fire"], 0.0)
-        box(0.05, 0.05, 0.28, (0.08, 0.06, 0.14), P["brick"], 0.004)
-        box(0.065, 0.065, 0.02, (0.08, 0.06, 0.285), P["brick_dark"], 0.003)
-        for i in range(3):
-            box(0.06, 0.04, 0.02, (-0.15, 0.06 + i * 0.0, 0.01 + i * 0.022), P["brick" if i % 2 else "brick_dark"], 0.003)
     elif kind == "brickStack":
         for layer in range(3):
             for i in range(3):
@@ -315,7 +338,7 @@ def build(kind, P):
     return True
 
 
-KINDS = ["pine", "oak", "cabin", "shepherdHut", "sheep", "wheat", "mound", "kiln", "brickStack", "cart", "peak", "mine", "goldNugget", "silverNugget", "cactus", "rock", "bonePile", "logPile", "stump", "fallenLog", "fence", "rope", "crook", "coin", "reed"]
+KINDS = ["pine", "oak", "cabin", "shepherdHut", "sheep", "wheat", "stook", "haystack", "hayBale", "mound", "brickStack", "cart", "peak", "mine", "goldNugget", "silverNugget", "cactus", "rock", "bonePile", "logPile", "stump", "fallenLog", "fence", "rope", "crook", "coin", "reed"]
 os.makedirs(OUT, exist_ok=True)
 for kind in KINDS:
     if ONLY and kind not in ONLY:
