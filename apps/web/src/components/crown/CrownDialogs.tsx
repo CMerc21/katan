@@ -9,11 +9,11 @@
  */
 
 import { useState } from "react";
-import { COMMODITIES, RESOURCES, isHiddenProgress, type Action, type CommodityHand, type Hand, type VertexId } from "@katan/engine";
+import { COMMODITIES, RESOURCES, TRACKS, isHiddenProgress, type Action, type CommodityHand, type Hand, type VertexId } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
-import { COMMODITY_LABEL, PROGRESS_CARD_HELP, PROGRESS_CARD_LABEL, RESOURCE_LABEL, cardLabel, playerName } from "@/game/labels";
+import { COMMODITY_LABEL, PROGRESS_CARD_HELP, PROGRESS_CARD_LABEL, RESOURCE_LABEL, TRACK_LABEL, cardLabel, playerName } from "@/game/labels";
 import { COMMODITY_COLOR, PLAYER_FILL, RESOURCE_COLOR } from "@/game/theme";
-import { CardFace, ProgressCardFace } from "../cards";
+import { CardFace, ProgressBack, ProgressCardFace } from "../cards";
 import { Button, Modal, Stepper } from "../ui";
 import { Sheet } from "./Sheet";
 
@@ -44,6 +44,46 @@ export function DowngradeDialog({ legal, onDispatch }: { legal: Action[]; onDisp
       <p className="mb-2 text-xs text-ink-soft">It becomes a settlement again and its wall is lost. A metropolis is safe.</p>
       <VertexButtons actions={choices} label={(v) => `City at ${v}`} onDispatch={onDispatch} testPrefix="downgrade" />
     </Sheet>
+  );
+}
+
+/**
+ * The barbarians were repelled and several players tied for the strongest defence (docs/rules.md §16.6):
+ * each of them, in seat order, picks the deck to draw a progress card from. The three decks are laid out
+ * face down in their track colours; an empty deck cannot be picked.
+ */
+export function DefenderDrawDialog({ view, legal, onDispatch }: { view: RedactedState; legal: Action[]; onDispatch: (a: Action) => void }) {
+  const choices = legal.filter((a): a is Extract<Action, { type: "CHOOSE_PROGRESS_TRACK" }> => a.type === "CHOOSE_PROGRESS_TRACK");
+  const left = view.crown?.decks;
+  const pending = view.phase.kind === "modulePrompt" && view.phase.prompt.kind === "defenderDraw" ? view.phase.prompt.pending : [];
+  return (
+    <Modal title="The realm held: choose your reward">
+      <p className="mb-3 text-sm text-ink-soft">
+        You tied for the strongest defence, so there is no Defender of the Realm this time. Draw one progress card from the deck of your choice.
+        {pending.length > 0 && ` ${pending.map((id) => playerName(view, id)).join(", ")} choose${pending.length === 1 ? "s" : ""} next.`}
+      </p>
+      <div className="flex justify-center gap-4" role="group" aria-label="Progress decks" data-testid="defender-draw">
+        {TRACKS.map((t) => {
+          const action = choices.find((a) => a.track === t);
+          const count = left?.[t] ?? 0;
+          return (
+            <button
+              key={t}
+              type="button"
+              className="group flex flex-col items-center gap-1.5 rounded-lg p-1.5 transition enabled:hover:-translate-y-1 enabled:hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!action}
+              onClick={() => action && onDispatch(action)}
+              aria-label={`Draw a ${TRACK_LABEL[t].toLowerCase()} card (${count} left)`}
+              data-testid={`defender-draw-${t}`}
+            >
+              <ProgressBack track={t} size={92} />
+              <span className="text-sm font-semibold">{TRACK_LABEL[t]}</span>
+              <span className="text-xs text-ink-soft">{count} left</span>
+            </button>
+          );
+        })}
+      </div>
+    </Modal>
   );
 }
 

@@ -1,17 +1,20 @@
 /**
  * The dials on the create-game form (docs/phase16.md §6): points to win and,
- * under Crown & Castle, the war mode of Banner & Blade (docs/rules.md §18.1).
+ * under Crown & Castle, the war mode of Banner & Blade (docs/rules.md §18.1)
+ * and calm seas, the barbarians' grace period (docs/rules.md §16.6).
  * Pure: a chosen board or scenario plus the dials gives the scenario the game
  * is made from. Nothing changes for a game that leaves the dials alone.
  */
 
-import { DEFAULT_VICTORY_POINTS, MAX_VICTORY_POINTS, MIN_VICTORY_POINTS, type BannerMode, type BoardDefinition, type Scenario } from "@katan/engine";
+import { DEFAULT_FLEET_GRACE, DEFAULT_VICTORY_POINTS, MAX_VICTORY_POINTS, MIN_VICTORY_POINTS, type BannerMode, type BoardDefinition, type Scenario } from "@katan/engine";
 
 export type WarChoice = BannerMode | "off";
 
 export interface GameSetup {
   readonly victoryPoints: number;
   readonly war: WarChoice;
+  /** Crown & Castle: the fleet sails only on a red 1–3 in the opening rounds (docs/rules.md §16.6). */
+  readonly calmSeas: boolean;
 }
 
 export const WAR_CHOICES: readonly WarChoice[] = ["off", "calm", "cutthroat"];
@@ -32,6 +35,7 @@ export function baseSetup(scenario: Scenario | null): GameSetup {
   return {
     victoryPoints: scenario?.victoryPoints ?? DEFAULT_VICTORY_POINTS,
     war: warAvailable(scenario) ? (scenario?.modules.banner ?? "off") : "off",
+    calmSeas: warAvailable(scenario) && (scenario?.fleetGrace ?? 0) > 0,
   };
 }
 
@@ -47,6 +51,8 @@ export function setupSuffix(scenario: Scenario | null, setup: GameSetup): string
   if (clampPoints(setup.victoryPoints) !== base.victoryPoints) parts.push(`${clampPoints(setup.victoryPoints)} points`);
   const war = warAvailable(scenario) ? setup.war : "off";
   if (war !== base.war) parts.push(war === "off" ? "no war" : `${WAR_LABEL[war]} war`);
+  const calm = warAvailable(scenario) && setup.calmSeas;
+  if (calm !== base.calmSeas) parts.push(calm ? "calm seas" : "no calm seas");
   return parts.join(" · ");
 }
 
@@ -63,5 +69,8 @@ export function withSetup(scenario: Scenario | null, definition: BoardDefinition
   const modules: { tides?: boolean; crown?: boolean; banner?: BannerMode } = { ...base.modules };
   delete modules.banner;
   if (warAvailable(scenario) && setup.war !== "off") modules.banner = setup.war;
-  return { ...base, name: `${base.name} · ${suffix}`, victoryPoints: clampPoints(setup.victoryPoints), modules };
+  const fleetGrace = warAvailable(scenario) && setup.calmSeas ? (base.fleetGrace || DEFAULT_FLEET_GRACE) : 0;
+  const out: Scenario = { ...base, name: `${base.name} · ${suffix}`, victoryPoints: clampPoints(setup.victoryPoints), modules, fleetGrace };
+  if (fleetGrace === 0) delete (out as { fleetGrace?: number }).fleetGrace;
+  return out;
 }

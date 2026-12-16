@@ -281,6 +281,7 @@ export const PROMPT_TEXT: Record<ModulePromptKind, string> = {
   neighborlyHelp: "Give a card to the poorest player, or pass",
   placeCastle: "Choose the settlement that becomes your castle",
   downgradeCity: "Choose a city to lose",
+  defenderDraw: "Choose a progress card to draw",
   placeMetropolis: "Place your metropolis on a city",
   discardProgress: "Discard down to four progress cards",
   deserter: "Choose a knight to desert",
@@ -345,6 +346,8 @@ export function actionLabel(action: Action): string {
       return `Discard ${PROGRESS_CARD_LABEL[action.card]}`;
     case "CHOOSE_DOWNGRADE":
       return "Give up this city";
+    case "CHOOSE_PROGRESS_TRACK":
+      return `Draw a ${TRACK_LABEL[action.track].toLowerCase()} card`;
     case "PLACE_METROPOLIS":
       return "Place metropolis";
     case "CHOOSE_DESERTER":

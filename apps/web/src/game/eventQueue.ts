@@ -115,6 +115,7 @@ export const BASE_DURATION: Record<GameEventKind, number> = {
   robberChased: 450,
   wallBuilt: 350,
   fleetAdvanced: 400,
+  fleetBecalmed: 400,
   fleetAttacked: 3200,
   cityDowngraded: 700,
   defenderAwarded: 1600,
@@ -867,6 +868,8 @@ function applyCrownEvent(view: RedactedState, event: GameEvent, pending: CrownPe
       return withCrownPlayer(next, event.playerId, (p) => ({ ...p, walls: [...p.walls, event.vertex] }));
     case "fleetAdvanced":
       return withCrown(next, (c) => ({ ...c, fleet: event.position }));
+    case "fleetBecalmed":
+      return next; // calm seas (docs/rules.md §16.6): the fleet stays where it was
     case "fleetAttacked":
       return next; // the awards, downgrades and `knightsDeactivated` follow as their own events
     case "cityDowngraded":
@@ -1251,6 +1254,7 @@ export function applyEventToView(view: RedactedState, event: GameEvent): Redacte
     case "robberChased":
     case "wallBuilt":
     case "fleetAdvanced":
+    case "fleetBecalmed":
     case "fleetAttacked":
     case "cityDowngraded":
     case "defenderAwarded":

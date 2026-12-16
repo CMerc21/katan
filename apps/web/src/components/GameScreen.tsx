@@ -33,7 +33,7 @@ import { DiscardBar, EndedOverlay, GoldDialog, HandoffOverlay, ResourcePicker, S
 import { FishSheet } from "./wayfarers/FishSheet";
 import { NeighborlyDialog } from "./wayfarers/NeighborlyDialog";
 // Crown & Castle (docs/phase11.md §11)
-import { CommercialSwapDialog, DeserterDialog, DiscardProgressDialog, DowngradeDialog, FreeKnightDialog, GiveCardsDialog, MetropolisDialog, RetreatDialog, SpyDialog } from "./crown/CrownDialogs";
+import { CommercialSwapDialog, DefenderDrawDialog, DeserterDialog, DiscardProgressDialog, DowngradeDialog, FreeKnightDialog, GiveCardsDialog, MetropolisDialog, RetreatDialog, SpyDialog } from "./crown/CrownDialogs";
 import { ImprovementSheet } from "./crown/ImprovementSheet";
 import { BuildMenu, KnightMenu } from "./crown/KnightMenu";
 // Banner & Blade (docs/phase16.md §7)
@@ -636,6 +636,7 @@ function GameScreenInner({ driver, onExit }: { driver: GameDriver; onExit?: (() 
       {interactive && crownOn && dialog?.kind === "progress" && <ProgressSheet view={view} me={me} legal={legal} initial={dialog.card} onDispatch={run} onMode={setMode} onClose={() => setDialog(null)} />}
       {interactive && crownOn && prompt === "discardProgress" && <DiscardProgressDialog view={view} legal={legal} onDispatch={run} />}
       {interactive && crownOn && prompt === "spy" && <SpyDialog view={view} legal={legal} onDispatch={run} />}
+      {interactive && crownOn && prompt === "defenderDraw" && <DefenderDrawDialog view={view} legal={legal} onDispatch={run} />}
       {interactive && crownOn && prompt === "commercialHarbor" && <CommercialSwapDialog view={view} legal={legal} onDispatch={run} />}
       {interactive && crownOn && prompt === "giveCards" && crownHand && <GiveCardsDialog view={view} me={me} hand={crownHand.hand} commodities={crownHand.commodities} legal={legal} onDispatch={run} />}
 

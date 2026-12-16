@@ -30,6 +30,10 @@ describe("docs/phase15.md §5 scenes", () => {
     expect(parseSettings({ scene: "sea" }).scene).toBe("sea");
     expect(parseSettings({ scene: "moon" }).scene).toBe(DEFAULT_SCENE);
     expect(parseSettings({}).scene).toBe(DEFAULT_SCENE);
+    // docs/phase17.md §9: the interface size is one of the offered steps, 100% otherwise.
+    expect(parseSettings({ uiScale: 0.9 }).uiScale).toBe(0.9);
+    expect(parseSettings({ uiScale: 3 }).uiScale).toBe(1);
+    expect(parseSettings({}).uiScale).toBe(DEFAULT_SETTINGS.uiScale);
   });
 
   it("the ocean lies under the sea tiles' tops and reaches well past the board", () => {

@@ -20,9 +20,19 @@ export interface Settings {
   readonly followTurns: boolean;
   /** Where the board stands: the table, the open sea or the mountain bay (docs/phase15.md §5). */
   readonly scene: SceneId;
+  /** The size of the in-game HUD, 1 for as designed (docs/phase17.md §9). */
+  readonly uiScale: UiScale;
 }
 
-export const DEFAULT_SETTINGS: Settings = { animation: "normal", sound: false, quality: "auto", followTurns: false, scene: DEFAULT_SCENE };
+/** The HUD sizes offered under Settings → Interface size. */
+export const UI_SCALES = [0.8, 0.9, 1, 1.1, 1.25] as const;
+export type UiScale = (typeof UI_SCALES)[number];
+
+export function isUiScale(v: unknown): v is UiScale {
+  return typeof v === "number" && (UI_SCALES as readonly number[]).includes(v);
+}
+
+export const DEFAULT_SETTINGS: Settings = { animation: "normal", sound: false, quality: "auto", followTurns: false, scene: DEFAULT_SCENE, uiScale: 1 };
 
 const KEY = "katan.settings";
 const listeners = new Set<(s: Settings) => void>();
@@ -43,6 +53,7 @@ export function parseSettings(raw: unknown): Settings {
     quality: isQuality(obj.quality) ? obj.quality : DEFAULT_SETTINGS.quality,
     followTurns: typeof obj.followTurns === "boolean" ? obj.followTurns : DEFAULT_SETTINGS.followTurns,
     scene: isSceneId(obj.scene) ? obj.scene : DEFAULT_SETTINGS.scene,
+    uiScale: isUiScale(obj.uiScale) ? obj.uiScale : DEFAULT_SETTINGS.uiScale,
   };
 }
 

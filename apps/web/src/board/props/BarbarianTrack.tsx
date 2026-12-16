@@ -148,6 +148,9 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
   const from = at(previous.current);
   const to = at(c.fleet);
   if (previous.current !== c.fleet) previous.current = c.fleet;
+  // Calm seas (docs/rules.md §16.6): the last calm round, while the game is still inside it, else 0.
+  const grace = view.scenario?.fleetGrace ?? 0;
+  const calmUntil = grace > 0 && view.phase.kind !== "setup" && view.turn < grace * view.players.length ? grace : 0;
   return (
     <group name="barbarian-track" position={[0, outdoor ? SHOAL_LIFT : 0, 0]}>
       {/* The track's sea hexes, from the open sea to the board's corner. */}
@@ -209,6 +212,11 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
           {strength > 0 && (
             <div className="hud-threat-verdict" data-testid="fleet-verdict" data-holds={holds ? "true" : "false"}>
               {holds ? "The realm would hold" : `${strength - defence} more needed to hold`}
+            </div>
+          )}
+          {calmUntil > 0 && (
+            <div className="hud-threat-event" data-testid="fleet-calm" title="Calm seas (docs/rules.md §16.6): a fleet face moves the fleet only on a red 1, 2 or 3 in the opening rounds">
+              Calm seas: sails only on a red 1–3 until round {calmUntil + 1}
             </div>
           )}
           {c.fleet > 0 && <span className="sr-only" data-testid="fleet-ship">the fleet is at sea</span>}

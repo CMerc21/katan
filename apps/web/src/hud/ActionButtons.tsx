@@ -4,9 +4,10 @@
  * The round buttons bottom right (docs/phase12.md §5): Cards (small), Trade
  * and End turn, each with a gold ring when enabled. During the roll phase
  * the End turn slot becomes the Roll button: half again as large, solid
- * gold, with two dice on it. End turn pulses when it is the
- * only thing left to do. While the animation queue drains the slot becomes
- * Skip.
+ * gold, with two dice on it. Once rolled, End turn takes the same large
+ * slot (docs/phase17.md §9) and blinks: slowly when nothing is left to build
+ * or a while into the turn, faster as the turn timer runs down. While the
+ * animation queue drains the slot becomes Skip.
  */
 
 import type { ReactNode } from "react";
@@ -58,7 +59,7 @@ function RollDice({ red }: { red: boolean }) {
   );
 }
 
-function Round({ icon, label, help, action, testId, size = "large", pulse = false, count, pressed, art }: { icon: IconName; label: string; help: string; action: RoundAction; testId: string; size?: "large" | "small" | "hero"; pulse?: boolean; count?: number | undefined; pressed?: boolean | undefined; art?: ReactNode }) {
+function Round({ icon, label, help, action, testId, size = "large", pulse = false, urgency = 0, count, pressed, art }: { icon: IconName; label: string; help: string; action: RoundAction; testId: string; size?: "large" | "small" | "hero"; pulse?: boolean; urgency?: number; count?: number | undefined; pressed?: boolean | undefined; art?: ReactNode }) {
   const tip = useTipHandlers(
     <>
       <b>{label}</b>
@@ -73,6 +74,7 @@ function Round({ icon, label, help, action, testId, size = "large", pulse = fals
       data-size={size}
       data-enabled={action.enabled ? "true" : "false"}
       data-pulse={pulse && action.enabled ? "true" : undefined}
+      data-urgency={urgency > 0 && action.enabled ? String(urgency) : undefined}
       data-count={count !== undefined && count > 0 ? String(count) : undefined}
       disabled={!action.enabled}
       aria-disabled={!action.enabled ? true : undefined}
@@ -97,8 +99,8 @@ export interface ActionButtonsProps {
   /** §5.6: take back the last paid build; shown only while it is legal. */
   undo: RoundAction | null;
   endTurn: RoundAction;
-  /** End turn is the only remaining action: pulse gold. */
-  endTurnPulse: boolean;
+  /** How hard End turn blinks, 0 (still) to 3 (fast); see `endTurnUrgency` in model.ts. */
+  endTurnUrgency: number;
   trade: RoundAction;
   cards: RoundAction;
   cardCount: number;
@@ -112,7 +114,7 @@ export interface ActionButtonsProps {
 }
 
 export function ActionButtons(props: ActionButtonsProps) {
-  const { roll, undo, endTurn, endTurnPulse, trade, cards, cardCount, cardsOpen, specialBuildDone, draining, onSkip, redDie = false } = props;
+  const { roll, undo, endTurn, endTurnUrgency, trade, cards, cardCount, cardsOpen, specialBuildDone, draining, onSkip, redDie = false } = props;
   if (draining) {
     return (
       <div className="hud-actions" aria-label="Actions">
@@ -126,11 +128,11 @@ export function ActionButtons(props: ActionButtonsProps) {
       <Round icon="cards" label={HUD_COPY.actions.cards.label} help={HUD_COPY.actions.cards.help} action={cards} testId="cards" size="small" count={cardCount} pressed={cardsOpen} />
       <Round icon="trade" label={HUD_COPY.actions.trade.label} help={HUD_COPY.actions.trade.help} action={trade} testId="trade" />
       {roll ? (
-        <Round icon="dice" label={HUD_COPY.actions.roll.label} help={HUD_COPY.actions.roll.help} action={roll} testId="roll" size="hero" art={<RollDice red={redDie} />} pulse />
+        <Round key="roll" icon="dice" label={HUD_COPY.actions.roll.label} help={HUD_COPY.actions.roll.help} action={roll} testId="roll" size="hero" art={<RollDice red={redDie} />} pulse />
       ) : specialBuildDone ? (
-        <Round icon="hourglass" label="Done" help="Finish your special build." action={specialBuildDone} testId="special-build-done" pulse />
+        <Round key="special-build-done" icon="hourglass" label="Done" help="Finish your special build." action={specialBuildDone} testId="special-build-done" pulse />
       ) : (
-        <Round icon="hourglass" label={HUD_COPY.actions.endTurn.label} help={HUD_COPY.actions.endTurn.help} action={endTurn} testId="end-turn" pulse={endTurnPulse} />
+        <Round key="end-turn" icon="hourglass" label={HUD_COPY.actions.endTurn.label} help={HUD_COPY.actions.endTurn.help} action={endTurn} testId="end-turn" size={endTurn.enabled ? "hero" : "large"} urgency={endTurnUrgency} />
       )}
     </div>
   );

@@ -32,10 +32,9 @@ import { HUD_COPY } from "./hudCopy";
 import { Icon } from "./icons";
 import { LeftRail, type RailKey } from "./LeftRail";
 import { ModuleStrip } from "./ModuleStrip";
-import { costRows, devCount, pushRoll, waitingText, type Roll } from "./model";
-import { Narration } from "./Narration";
+import { costRows, devCount, endTurnUrgency, pushRoll, waitingText, type Roll } from "./model";
 import { StageMoments } from "./StageMoments";
-import { narrate, nothingToBuild, playableCards, type Story } from "./story";
+import { nothingToBuild, playableCards } from "./story";
 import { ChatPanel, EmotePanel, InfoPanel, LeavePanel, LogList, StatsPanel, type ChatMessage } from "./panels";
 import { PlayerBanner } from "./PlayerBanner";
 import { Chip } from "./primitives";
@@ -45,6 +44,7 @@ import { SidePanel } from "./SidePanel";
 import { TurnBanner } from "./TurnBanner";
 import { TurnTimer } from "./TurnTimer";
 import type { WagonControls } from "./WayfarersActions";
+import { useSettings } from "@/game/settings";
 
 export interface HudLayerProps {
   driver: GameDriver;
@@ -192,15 +192,13 @@ export function HudLayer(props: HudLayerProps) {
   // Banners: the local player first, then seat order.
   const ordered = useMemo(() => [...view.players].sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : 0)), [view.players, me]);
 
-  // Dice history and the narration line from the queue (docs/phase17.md §4). The line says what every event
-  // did, so the toasts that repeated a roll, the robber or an attack in the corner are gone; the one toast left
-  // explains an event card, which the line only names.
-  const [story, setStory] = useState<Story | null>(null);
+  // Dice history from the queue. The narration line that stood beside the dice (docs/phase17.md §4) was
+  // taken out in §8 as clutter: the stage moments, the log and the banners tell the same story. The one
+  // toast left explains an event card.
   const toldSeq = useRef(-1);
   const tell = (e: GameEvent) => {
     if (e.seq <= toldSeq.current) return;
     toldSeq.current = e.seq;
-    setStory((prev) => narrate(prev, e, view, me));
     if (e.kind === "diceRolled") {
       setRolls((h) => pushRoll(h, { seq: e.seq, dice: [e.dice[0], e.dice[1]], event: e.event ?? null }, Infinity));
       if (e.card?.event) pushToast(`${EVENT_CARD_LABEL[e.card.event]}: ${EVENT_CARD_HELP[e.card.event]}`, "event-card");
@@ -259,7 +257,29 @@ export function HudLayer(props: HudLayerProps) {
   // docs/phase17.md §5: the badge counts what can be played now, not what is held; End turn asks for the click when it is the move.
   const playable = interactive && !draining ? playableCards(legal) : 0;
   const endTurnIsTheMove = acting && nothingToBuild(legal);
-  const status = draining ? "…" : (waitingText(view, me, waitingOn, seats) ?? (endTurnIsTheMove && mode === null ? HUD_COPY.story.nothingToBuild : bannerText(view, me)));
+  // docs/phase17.md §9: no "nothing to build" line; End turn's blink says it, and quickens as the turn wears on.
+  // Nor "Build, trade, or end your turn": on your own turn with nothing pending the line stays away.
+  const ownTurnAtRest = acting && !view.pendingTrade && mode === null;
+  const status = draining ? "…" : (waitingText(view, me, waitingOn, seats) ?? (ownTurnAtRest ? "" : bannerText(view, me)));
+  const [settings] = useSettings();
+  const actingSince = useRef<{ key: string; at: number } | null>(null);
+  const actingKey = acting ? `${view.turn}:${me}` : "";
+  if (actingKey && actingSince.current?.key !== actingKey) actingSince.current = { key: actingKey, at: Date.now() };
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!actingKey) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [actingKey]);
+  const clock = acting ? (driver.turnClock?.() ?? null) : null;
+  const urgency = !endTurnEnabled
+    ? 0
+    : endTurnUrgency({
+        elapsedS: actingSince.current ? (now - actingSince.current.at) / 1000 : 0,
+        clock: clock && clock.playerId === me ? { left: clock.seconds - (now - clock.since) / 1000, total: clock.seconds } : null,
+        nothingLeft: endTurnIsTheMove && mode === null,
+      });
   const togglePanel = useCallback((key: RailKey) => setPanel((p) => (p === key ? null : key)), []);
   const send = useCallback(
     (text: string) => {
@@ -278,7 +298,7 @@ export function HudLayer(props: HudLayerProps) {
 
   return (
     <HelpTipProvider>
-      <div className="hud-layer" data-testid="hud">
+      <div className="hud-layer" data-testid="hud" data-ui-scale={settings.uiScale} style={settings.uiScale === 1 ? undefined : { zoom: settings.uiScale }}>
         {/* First in tree order, so they paint under every other HUD element. */}
         <div className="hud-scrim hud-scrim-top" aria-hidden="true" />
         <div className="hud-scrim hud-scrim-bottom" aria-hidden="true" />
@@ -358,7 +378,6 @@ export function HudLayer(props: HudLayerProps) {
           <div className="relative">
             <div className="hud-above-tray hud-above-tray-left">
               <DiceWidget step={step} view={view} rolls={rolls.slice(-6)} />
-              <Narration story={story} />
             </div>
             {aboveTray && <div className="hud-above-tray hud-above-story left-1/2 -translate-x-1/2">{aboveTray}</div>}
             {mode !== null && !draining && (
@@ -396,7 +415,7 @@ export function HudLayer(props: HudLayerProps) {
             roll={interactive && phase.kind === "roll" && isCurrent ? { enabled: has("ROLL"), reason: "Finish the current step first", onClick: () => onDispatch({ type: "ROLL", playerId: me }) } : null}
             undo={undoEnabled ? { enabled: true, onClick: () => onDispatch({ type: "UNDO_BUILD", playerId: me }) } : null}
             endTurn={{ enabled: endTurnEnabled, reason: acting ? "Finish the current step first" : "Not your turn", onClick: () => onDispatch({ type: "END_TURN", playerId: me }) }}
-            endTurnPulse={endTurnIsTheMove}
+            endTurnUrgency={urgency}
             trade={{ enabled: tradeEnabled, reason: view.pendingTrade ? "An offer is already open" : "Trade on your turn, after rolling", onClick: onTrade }}
             cards={{ enabled: interactive && cardsReason === null, reason: cardsReason ?? "Wait for the animation", onClick: () => setCardsOpen((o) => !o) }}
             cardCount={playable}
@@ -409,7 +428,7 @@ export function HudLayer(props: HudLayerProps) {
           </div>
         </div>
 
-        <div className="hud-status hud-panel" aria-live="polite">
+        <div className="hud-status hud-panel" aria-live="polite" data-empty={status === "" && !error && !view.pendingTrade && !driver.turnClock?.() ? "true" : undefined}>
           <span data-testid="banner">{status}</span>
           <TurnTimer driver={driver} view={view} me={me} />
           {view.pendingTrade?.from === me && view.pendingTrade.rejectedBy.length > 0 && (
