@@ -129,8 +129,14 @@ test("Crown & Castle — Standard hotseat: setup, a roll with the event die, the
   await expect(page.getByTestId("end-turn")).toBeEnabled();
   for (const id of ["knight", "knight-promote", "improve", "wall"]) await expect(page.getByTestId(id)).toBeAttached();
   // Every player starts with a city (docs/rules.md §16.9) and no commodities, so improving waits on commodities and a wall only on clay.
-  await expect(page.getByTestId("improve")).toBeDisabled();
-  await expect(page.getByTestId("improve")).toHaveAttribute("title", "Not enough commodities for the next level");
+  // (Unless this very roll paid her city a commodity: the framing decides which corners the setup clicks land on, docs/phase17.md §1.)
+  const goods = page.getByTestId("commodities").locator("[data-commodity]");
+  let held = 0;
+  for (let k = 0; k < (await goods.count()); k++) held += Number(((await goods.nth(k).getAttribute("aria-label")) ?? "0").split(" ")[0]);
+  if (held === 0) {
+    await expect(page.getByTestId("improve")).toBeDisabled();
+    await expect(page.getByTestId("improve")).toHaveAttribute("title", "Not enough commodities for the next level");
+  } else await expect(page.getByTestId("improve")).toBeEnabled();
   const hand = page.getByTestId("hand");
   const count = async (resource: string) => Number(((await hand.locator(`[data-resource="${resource}"]`).getAttribute("aria-label")) ?? "0").split(" ")[0]);
   if ((await count("clay")) < 2) {
@@ -166,7 +172,8 @@ test("Crown & Castle — Standard hotseat: setup, a roll with the event die, the
       await page.getByTestId("knight-activate").click();
       await expect(page.getByTestId("log")).toContainText("Ada activated a knight");
       await expect(page.getByTestId("defense-p1-ada")).toContainText("1");
-      await expect(page.getByTestId("fleet-odds")).toHaveText("0 vs 1");
+      // docs/rules.md §16.9: every seat's second setup placement is a city, so the fleet's strength is 3 against Ada's one active knight.
+      await expect(page.getByTestId("fleet-odds")).toHaveText("3 vs 1");
     } else {
       // docs/rules.md §16.5: a fresh knight may be promoted at once, so the row is on exactly when wool and ore remain.
       const promotable = (await count("wool")) >= 1 && (await count("ore")) >= 1;
