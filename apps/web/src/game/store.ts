@@ -19,6 +19,8 @@ export interface HotseatConfig {
   readonly seed: string;
   /** Where leaving the game goes (the editor, after a test play); default the home lobby. */
   readonly returnTo?: string;
+  /** docs/rules.md §19: seconds per wait; 0 or absent is no timer. */
+  readonly turnSeconds?: number;
 }
 
 let current: GameDriver | null = null;
@@ -31,6 +33,7 @@ export function startHotseat(config: HotseatConfig): GameDriver {
     if (p.bot) bots[p.id] = p.bot;
     if (p.avatar) avatars[p.id] = p.avatar;
   }
+  current?.close?.();
   current = HotseatDriver.create({
     seed: config.seed,
     players: config.players.map((p) => ({ id: p.id, name: p.name })),
@@ -38,6 +41,7 @@ export function startHotseat(config: HotseatConfig): GameDriver {
     ...(config.scenario ? { scenario: config.scenario } : {}),
     bots,
     avatars,
+    ...(config.turnSeconds ? { turnSeconds: config.turnSeconds } : {}),
   });
   returnTo = config.returnTo ?? null;
   return current;
@@ -53,6 +57,7 @@ export function currentDriver(): GameDriver | null {
 }
 
 export function clearDriver(): void {
+  current?.close?.();
   current = null;
 }
 

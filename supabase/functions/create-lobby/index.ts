@@ -13,6 +13,7 @@ Deno.serve(handle(async ({ sql, userId, body }) => {
     avatar: body.avatar,
     color: body.color,
     ...(body.absentMinutes !== undefined ? { absentMinutes: Number(body.absentMinutes) } : {}),
+    ...(body.turnSeconds !== undefined ? { turnSeconds: Number(body.turnSeconds) } : {}),
   });
   return { ...r };
 }));

@@ -11,6 +11,7 @@ export { chooseHard, plan, positionScore } from "./hard";
 export * from "./simulate";
 export * from "./crown";
 export * from "./names";
+export * from "./timer";
 
 /** docs/phase5.md §6.1 */
 export function createBot(level: BotLevel): BotPolicy {

@@ -52,6 +52,8 @@ verify_jwt = false
 verify_jwt = false
 [functions.hand-to-bot]
 verify_jwt = false
+[functions.turn-timeout]
+verify_jwt = false
 [functions.botify-absent]
 verify_jwt = false
 [functions.abandon-game]

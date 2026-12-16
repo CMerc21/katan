@@ -495,3 +495,21 @@ Each battle honour is 1 victory point, added to §16.8. Points for buildings mov
 ### §18.11 Duels
 
 While war is open, the **displace** action of §16.5 may also be aimed at an opposing knight of the **same** level (a knight of a higher level is still out of reach). The two fight a duel: each side rolls one die (dice from the seed, §12), the higher die wins and a tie goes to the defender. If the challenger wins, the other knight is displaced exactly as in §16.5 (its owner moves it along their own roads or loses it). If the challenger loses, it stays on the vertex it came from. Either way the challenger has acted and becomes inactive. Nobody loses a level in a duel and no battle honour is earned.
+
+## §19 Turn timer
+
+A table option, off unless the host sets it (decided with the user, 2026-12-16; how a timeout plays out is Claude's call, to revisit if it feels wrong).
+
+### §19.1 The clock
+
+When the game is created the host may give each wait a time limit (30 seconds to 5 minutes; off by default). The clock starts whenever the game begins waiting on a player: a new turn, or a different player whose choice is needed (a setup placement, a discard, a gold choice, a trade answer, any prompt). It does not restart while the same player keeps acting in the same turn, so building does not buy more time. Bots are never timed.
+
+### §19.2 Running out
+
+When the clock runs out, the table plays the least it can for that player until the game no longer waits on them:
+
+- if they may end their turn (or finish a special build, or turn down or withdraw a trade), they do;
+- otherwise, if they have not rolled, they roll;
+- any other required choice (a setup placement, a discard, moving the robber, a steal, a gold or progress choice) is made the way a medium bot would make it.
+
+A timeout never spends resources on the player's behalf outside a required choice. The actions are ordinary actions in the log, so replay (§12) is unchanged. Online, any player at the table may ask the server to apply a timeout; the server checks the clock itself.

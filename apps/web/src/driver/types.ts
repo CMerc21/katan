@@ -44,6 +44,16 @@ export interface SeatInfo {
   readonly avatar: AvatarSpec | null;
 }
 
+/** docs/rules.md §19: the clock on whoever the game waits on. */
+export interface TurnClock {
+  /** Seconds per wait. */
+  readonly seconds: number;
+  /** When the current wait began (epoch ms, this device's clock). */
+  readonly since: number;
+  /** Who the game waits on. */
+  readonly playerId: string;
+}
+
 export interface GameDriver {
   /** Subscribe to view updates; the callback fires as soon as a view is available. */
   subscribe(cb: (view: RedactedState) => void): () => void;
@@ -81,6 +91,11 @@ export interface GameDriver {
   /** Online: the chat so far, then every new line. Absent on hotseat (chat stays on the screen). */
   subscribeChat?(cb: (messages: readonly ChatLine[]) => void): () => void;
   abandonGame?(): Promise<Result<void, DriverError>>;
+
+  /** docs/rules.md §19: the turn clock, or null when the table has no timer (or waits on no human). */
+  turnClock?(): TurnClock | null;
+  /** Online: ask the server to apply a timeout once the clock has run out (hotseat applies its own). */
+  expireTurn?(): Promise<Result<void, DriverError>>;
 
   /** Release sockets and timers. */
   close?(): void;

@@ -10,9 +10,9 @@
 
 import { isAvatarSpec } from "@katan/avatars";
 import type { BotLevel } from "@katan/bots";
-import { legalActionsForView, type Action } from "@katan/engine";
+import { legalActionsForView, nextActor, viewToState, type Action } from "@katan/engine";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ChatLine, ConnectionState, DriverError, GameDriver, RedactedState, Result, SeatInfo } from "./types";
+import type { ChatLine, ConnectionState, DriverError, GameDriver, RedactedState, Result, SeatInfo, TurnClock } from "./types";
 
 export type Reply = ({ ok: true } & Record<string, unknown>) | { ok: false; code: string; message: string };
 
@@ -26,6 +26,8 @@ export interface ViewRow {
    * redacted view never sees them.
    */
   legal?: Action[];
+  /** docs/rules.md §19: when the current wait began (ISO), as the row carries it. */
+  wait_since?: string | null;
 }
 
 export interface GameApi {
@@ -139,6 +141,14 @@ export class SupabaseDriver implements GameDriver {
     // Views only ever move forward; a late event for an older version is dropped.
     if (raw.version < this.version) return;
     const row = { ...raw, view: compatibleView(raw.view) };
+    // docs/rules.md §19: a wait that began while this client watched is timed from when it arrived (clocks
+    // differ between machines); one already running on load is timed from the server's stamp.
+    const stamp = raw.wait_since ?? null;
+    if (stamp !== this.waitStamp) {
+      this.waitStamp = stamp;
+      const server = stamp ? Date.parse(stamp) : NaN;
+      this.waitSince = Number.isNaN(server) ? Date.now() : this.version < 0 ? Math.min(server, Date.now()) : Date.now();
+    }
     this.version = row.version;
     this.view = row.view;
     this.serverLegal = row.legal ?? null;
@@ -255,6 +265,23 @@ export class SupabaseDriver implements GameDriver {
   /** The lobby's absent-player threshold, set by the play page from the lobby projection. */
   absentAfter: number | null = null;
 
+  /** docs/rules.md §19: seconds per wait, set by the play page from the lobby projection (0 is off). */
+  turnSeconds = 0;
+  private waitStamp: string | null = null;
+  private waitSince = Date.now();
+
+  turnClock(): TurnClock | null {
+    if (this.turnSeconds <= 0 || !this.view || this.view.phase.kind === "ended") return null;
+    const playerId = nextActor(viewToState(this.view));
+    const seat = this.seats.find((s) => s.playerId === playerId);
+    if (seat && seat.kind !== "human") return null;
+    return { seconds: this.turnSeconds, since: this.waitSince, playerId };
+  }
+
+  expireTurn(): Promise<Result<void, DriverError>> {
+    return this.call("turn-timeout", {});
+  }
+
   private async call(fn: string, body: Record<string, unknown>): Promise<Result<void, DriverError>> {
     try {
       const reply = await this.api.invoke(fn, { gameId: this.gameId, ...body });
@@ -370,7 +397,8 @@ export function createSupabaseApi(client: SupabaseClient, userId: string): GameA
       if (error) throw error;
       if (!data) return null;
       const legal = (data as { legal?: unknown }).legal;
-      return { view: data.view as RedactedState, version: data.version as number, ...(Array.isArray(legal) ? { legal: legal as Action[] } : {}) };
+      const since = (data as { wait_since?: unknown }).wait_since;
+      return { view: data.view as RedactedState, version: data.version as number, ...(Array.isArray(legal) ? { legal: legal as Action[] } : {}), ...(typeof since === "string" ? { wait_since: since } : {}) };
     },
     async fetchSeats(gameId) {
       const { data, error } = await client.from("game_players").select("*").eq("game_id", gameId).order("seat");
@@ -399,8 +427,8 @@ export function createSupabaseApi(client: SupabaseClient, userId: string): GameA
       const channel = client
         .channel(`game:${gameId}`, { config: { presence: { key: playerId } } })
         .on("postgres_changes", { event: "*", schema: "public", table: "game_views", filter: `game_id=eq.${gameId}` }, (payload) => {
-          const row = payload.new as { player_id?: string; view?: RedactedState; version?: number; legal?: unknown };
-          if (row.player_id === playerId && row.view && typeof row.version === "number") handlers.onView({ view: row.view, version: row.version, ...(Array.isArray(row.legal) ? { legal: row.legal as Action[] } : {}) });
+          const row = payload.new as { player_id?: string; view?: RedactedState; version?: number; legal?: unknown; wait_since?: unknown };
+          if (row.player_id === playerId && row.view && typeof row.version === "number") handlers.onView({ view: row.view, version: row.version, ...(Array.isArray(row.legal) ? { legal: row.legal as Action[] } : {}), ...(typeof row.wait_since === "string" ? { wait_since: row.wait_since } : {}) });
         })
         .on("postgres_changes", { event: "*", schema: "public", table: "game_players", filter: `game_id=eq.${gameId}` }, () => handlers.onSeats())
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "game_chat", filter: `game_id=eq.${gameId}` }, (payload) => {

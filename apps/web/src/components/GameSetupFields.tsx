@@ -8,6 +8,7 @@
 
 import { useState } from "react";
 import { MAX_VICTORY_POINTS, MIN_VICTORY_POINTS } from "@katan/engine";
+import { TURN_TIMER_CHOICES } from "@katan/bots";
 import { Button } from "@/components/ui";
 import { choiceKey, choiceScenario, type BoardChoice } from "@/components/BoardPicker";
 import { WAR_BLURB, WAR_CHOICES, WAR_LABEL, baseSetup, clampPoints, warAvailable, type GameSetup } from "@/game/setup";
@@ -74,5 +75,22 @@ export function GameSetupFields({ board, value, onChange }: { board: BoardChoice
         </div>
       )}
     </div>
+  );
+}
+
+/** docs/rules.md §19: the turn timer, off by default. */
+export function TurnTimerField({ value, onChange }: { value: number; onChange: (seconds: number) => void }) {
+  return (
+    <label className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="font-medium">Turn timer</span>
+      <select className="rounded border border-line bg-white/60 px-2 py-1 text-sm" value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label="Turn timer" data-testid="turn-timer-select">
+        {TURN_TIMER_CHOICES.map((s) => (
+          <option key={s} value={s}>
+            {s === 0 ? "Off" : s < 60 ? `${s} seconds` : s % 60 === 0 ? `${s / 60} minute${s === 60 ? "" : "s"}` : `${Math.floor(s / 60)} min ${s % 60} s`}
+          </option>
+        ))}
+      </select>
+      {value > 0 && <span className="text-xs text-ink-soft">When it runs out, the turn is rolled and ended for that player.</span>}
+    </label>
   );
 }

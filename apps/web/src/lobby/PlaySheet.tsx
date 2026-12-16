@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
-import { GameSetupFields, useGameSetup } from "@/components/GameSetupFields";
+import { GameSetupFields, TurnTimerField, useGameSetup } from "@/components/GameSetupFields";
 import { BoardPicker, choiceDefinition, choiceForLobby, type BoardChoice } from "@/components/BoardPicker";
 import { HotseatStart } from "@/components/HotseatStart";
 import { Button } from "@/components/ui";
@@ -43,6 +43,7 @@ function OnlineForms({ session, wardrobe, games, party }: { session: Session; wa
   const [maxPlayers, setMaxPlayers] = useState<number>(4);
   // How long a waited-on player may be away before the host can hand their seat to a bot (docs/phase5.md §4).
   const [absentMinutes, setAbsentMinutes] = useState<number>(10);
+  const [turnSeconds, setTurnSeconds] = useState(0);
   const seatCap = choiceDefinition(board).seats.max;
   const players = Math.min(maxPlayers, seatCap);
   const [code, setCode] = useState("");
@@ -57,6 +58,7 @@ function OnlineForms({ session, wardrobe, games, party }: { session: Session; wa
       maxPlayers: players,
       name: displayNameOf(session),
       absentMinutes,
+      ...(turnSeconds > 0 ? { turnSeconds } : {}),
       avatar: wardrobe.avatar,
       color: wardrobe.color,
     });
@@ -113,6 +115,7 @@ function OnlineForms({ session, wardrobe, games, party }: { session: Session; wa
             </Button>
           ))}
         </div>
+        <TurnTimerField value={turnSeconds} onChange={setTurnSeconds} />
         <label className="flex flex-wrap items-center gap-2 text-sm">
           <span>Hand an absent player to a bot after</span>
           <select className="rounded border border-line bg-white/60 px-2 py-1 text-sm" value={absentMinutes} onChange={(e) => setAbsentMinutes(Number(e.target.value))} aria-label="Absent threshold" data-testid="absent-minutes">

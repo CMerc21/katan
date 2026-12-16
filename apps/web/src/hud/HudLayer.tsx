@@ -39,6 +39,7 @@ import { ResourceTray, type TrayPicking } from "./ResourceTray";
 import { SettingsBody, type ActiveQuality } from "./SettingsMenu";
 import { SidePanel } from "./SidePanel";
 import { TurnBanner } from "./TurnBanner";
+import { TurnTimer } from "./TurnTimer";
 import type { WagonControls } from "./WayfarersActions";
 
 export interface HudLayerProps {
@@ -444,6 +445,7 @@ export function HudLayer(props: HudLayerProps) {
 
         <div className="hud-status hud-panel" aria-live="polite">
           <span data-testid="banner">{status}</span>
+          <TurnTimer driver={driver} view={view} me={me} />
           {view.pendingTrade?.from === me && view.pendingTrade.rejectedBy.length > 0 && (
             <span className="hud-dim text-xs" data-testid="declined">
               Declined: {view.pendingTrade.rejectedBy.map((id) => playerName(view, id)).join(", ")}
