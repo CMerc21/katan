@@ -113,8 +113,8 @@ float ambGlint(vec2 xz) {
   // One fine noise field drifting with the swell, and only its highest peaks show; a slow wave of brightness crossing it makes
   // them come and go. It was two fields multiplied (twice the lookups on every fragment of the ocean) with about twice the glints.
   float a = ambNoise(xz * 13.0 + vec2(uAmbTime * 0.45, uAmbTime * 0.2));
-  float wink = 0.8 + 0.2 * sin(uAmbTime * 1.3 + xz.x * 2.1 - xz.y * 1.7);
-  return smoothstep(0.84, 0.93, a * wink) * uAmbOn;
+  float wink = 0.85 + 0.15 * sin(uAmbTime * 1.3 + xz.x * 2.1 - xz.y * 1.7);
+  return smoothstep(0.9, 0.97, a * wink) * uAmbOn;
 }
 `;
 

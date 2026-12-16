@@ -94,7 +94,16 @@ def stone_sentinel():
         if s.hi.z < -0.38:
             meshy.paint(s, P["player"])  # the base
         elif s.lo.z > 0.08:
-            meshy.paint(s, P["steel"])  # the round helm
+            # The round helm: a dark slit across the face and a darker skull-cap, so it reads as a helmet and not a ball
+            z0, z1 = s.lo.z + s.size.z * 0.36, s.lo.z + s.size.z * 0.5
+            cap = s.lo.z + s.size.z * 0.78
+
+            def pick(c, no, z0=z0, z1=z1, cap=cap):
+                if z0 < c.z < z1 and no.y < -0.25:
+                    return 1
+                return 2 if c.z > cap else 0
+
+            meshy.paint_by(s, [P["steel_light"], P["black"], P["steel"]], pick, cuts=[((0, 0, z0), (0, 0, 1)), ((0, 0, z1), (0, 0, 1)), ((0, 0, cap), (0, 0, 1))])
         elif s.size.z > 0.4:
             shield_face(s, rim="gold")
         elif s.hi.z < -0.26:

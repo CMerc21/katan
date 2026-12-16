@@ -53,7 +53,7 @@ The editor (Phase 8) renders its canvas with this scene in a top-down framing wi
 
 - **Numerals are canvas sprites**, not text geometry, so no font is fetched at runtime.
 - **Accessible overlay buttons** were added on top of the raycast layer; they are not in the spec but keep the board usable without a mouse and make the tests deterministic.
-- **Sea ripple and gulls** are in (docs/props.md §3): the three shared sea variants ripple 0.01 R at 0.6 Hz while idle motion is on, and a gull circles some sea tiles at Medium and above.
+- **Sea ripple and gulls** are in (docs/props.md §3): the three shared sea variants ripple 0.01 R at 0.6 Hz while idle motion is on, and a gull circles some sea tiles at Medium and above. (The gulls were removed in December 2026, docs/phase15.md §7.)
 - **Deviations from the tile and prop brief** are listed in `docs/props.md` §7 (road length, DOM colours, wall levels, the island pennant).
 - **Frame watchdog** warms up again for 5 s after each step-down so a second can follow a first, but the new preset's own shader compiles never count.
 - Post-processing multisampling is off (SwiftShader and mobile).

@@ -1,6 +1,8 @@
 # Source models
 
 > **Superseded (Phase 15).** Every served model is now built by the scripts in `tools/models/` (Blender's Python module). These Meshy exports are kept only as a record of where the pieces started.
+>
+> **One exception (December 2026).** The three knights are served again, as the first of the knights' three designs: `tools/models/meshy.py` imports `Tiny_Shield_Knight`, `Miniature_Slate_Knigh` and `Stone_Sentinel` from this folder, colours their shells and writes `knight_1_a.glb` to `knight_4_a.glb` (the Champion is the Slate Knight gilded and crowned). So those three files are build inputs: do not delete them. The "Served as" column below is the history, not the current file names (docs/phase15.md §8).
 
 The original Meshy exports for the diorama's figurines, kept under their
 generated names as a provenance record. **Nothing loads these.** The copies

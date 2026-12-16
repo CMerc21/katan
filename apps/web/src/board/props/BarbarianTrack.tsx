@@ -37,7 +37,7 @@ const TILE_MODELS: readonly PieceName[] = ["track_tile_1", "track_tile_2", "trac
 const MARKER_AHEAD = "#efe8d8";
 const MARKER_PASSED = "#d9a437";
 /** How far past the last step the watchtower stands, so the fleet lands at its foot and not on it. */
-const TOWER_SETBACK = 0.46;
+const TOWER_SETBACK = 0.34;
 /** How far to the side of the course each buoy rides. */
 const MARKER_OFFSET = 0.3;
 

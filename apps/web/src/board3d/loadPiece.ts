@@ -196,7 +196,7 @@ export function pieceFile(name: PieceName, design: PieceDesign = "a"): string {
  * bodies in step from level to level, a little larger with each.
  */
 const KNIGHT_SPAN: Record<PieceDesign, readonly [number, number, number, number]> = {
-  a: [1.114, 0.9, 0.907, 1.315],
+  a: [1.114, 0.9, 1.065, 1.315],
   b: [1.065, 0.9, 0.907, 1.315],
   c: [1.167, 1.0, 1.02, 1.48],
 };

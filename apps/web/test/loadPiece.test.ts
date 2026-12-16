@@ -554,8 +554,9 @@ describe("piece designs (docs/phase15.md §8)", () => {
     for (const name of ["city", "city_walled", "metropolis", "metropolis_walled"] as const) expect(pieceConfig(name, "b").unit).toBeCloseTo(CITY_HEIGHT / 1.37, 9);
     const road = pieceConfig("road", "a").unit as readonly [number, number, number];
     expect(road[2]).toBe((PIECES.road.fit as { length: number }).length);
-    // The knights' bodies grow a little with each level, in every design.
-    for (const d of PIECE_DESIGN_IDS) {
+    // The footmen's and riders' bodies grow a little with each level. (The Meshy figures are three different sculpts,
+    // each a unit tall, so theirs are set one by one: the broad Stone Sentinel is drawn smaller than the slim Slate Knight.)
+    for (const d of ["b", "c"] as const) {
       const units = ([1, 2, 3] as const).map((l) => pieceConfig(`knight_${l}`, d).unit as number);
       expect(units[1]!).toBeGreaterThan(units[0]!);
       expect(units[2]!).toBeGreaterThan(units[1]!);
