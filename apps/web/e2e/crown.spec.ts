@@ -41,7 +41,7 @@ async function resolveSeven(page: Page): Promise<void> {
 }
 
 test("Crown & Castle — Standard hotseat: setup, a roll with the event die, the fleet track, the tri-track badge and the knight button", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(240_000); // software WebGL: the setup clicks alone take over a minute
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => {
