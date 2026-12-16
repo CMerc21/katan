@@ -116,8 +116,10 @@ test("Crown & Castle — Standard hotseat: setup, a roll with the event die, the
   await expect(eventDie).toHaveCount(1);
   const face = await eventDie.getAttribute("data-event");
   expect(["fleet", "trade", "politics", "science"]).toContain(face);
-  await expect(page.getByTestId("last-event-die")).toBeVisible();
-  if (face === "fleet") {
+  // Calm seas (docs/rules.md §16.6, on in this scenario): in the opening rounds a fleet face moves the fleet only on a red 1-3.
+  await expect(page.getByTestId("fleet-calm")).toBeVisible();
+  const red = Number(((await tray.getByTestId("red-die").getAttribute("aria-label")) ?? "").split(" ").pop());
+  if (face === "fleet" && red <= 3) {
     await expect(fleet).toHaveAttribute("data-position", "1");
     await expect(page.getByTestId("fleet-ship")).toHaveCount(1);
   } else {

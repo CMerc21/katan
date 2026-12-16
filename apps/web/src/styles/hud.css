@@ -1745,109 +1745,50 @@
   }
 }
 
-/* The barbarians' threat card beside their track (docs/phase17.md §7). */
+/* The barbarians' readout beside their track (docs/phase17.md §9): two quiet lines, a number in a dark disc and its label. */
 .hud-threat {
   width: max-content;
-  min-width: 210px;
-  padding: 8px 12px 9px;
+  padding: 4px 8px 4px 4px;
   font-family: var(--hud-font);
-  color: var(--hud-text);
-  background: var(--hud-panel);
-  border: 1px solid var(--hud-border);
-  border-left: 3px solid #b3261a;
-  border-radius: 8px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  font-size: 11px;
+  color: #f4f1ea;
+  background: rgba(20, 14, 10, 0.55);
+  border-radius: 14px;
+  display: grid;
+  gap: 3px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
-.hud-threat[data-holds="true"] {
-  border-left-color: #5fa35a;
-}
-.hud-threat-head {
+.hud-threat-row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+}
+.hud-threat-row b {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: #1b1512;
+  border: 1.5px solid #f4f1ea;
+  color: #fff;
   font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--hud-text-dim);
+  line-height: 1;
 }
-.hud-threat-head svg {
-  fill: currentColor;
-}
-.hud-threat-steps {
-  display: inline-flex;
-  gap: 4px;
-  margin-left: 4px;
-}
-.hud-threat-steps i {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: rgba(244, 241, 234, 0.16);
-  border: 1px solid rgba(244, 241, 234, 0.28);
-}
-.hud-threat-steps i[data-on="true"] {
-  background: var(--hud-accent);
-  border-color: #fff1c4;
-  box-shadow: 0 0 6px rgba(217, 164, 55, 0.7);
-}
-.hud-threat-steps i[data-last="true"] {
-  border-radius: 3px;
+.hud-threat-row[data-side="fleet"] b {
   border-color: #e0685c;
 }
-.hud-threat-count {
-  margin-left: auto;
-  font-size: 12px;
-}
-.hud-threat-count b {
-  color: #fff;
-  font-size: 15px;
-}
-.hud-threat-odds {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  margin-top: 5px;
-}
-.hud-threat-side {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.hud-threat-side svg {
-  fill: currentColor;
-}
-.hud-threat-side b {
-  font-size: 26px;
-  line-height: 1;
-  color: #fff;
-}
-.hud-threat-side[data-side="fleet"] {
-  color: #ff9d8c;
-}
-.hud-threat-side[data-side="knights"] {
-  color: #a9d6ff;
-}
-.hud-threat-vs {
-  font-size: 11px;
-  text-transform: uppercase;
-  color: var(--hud-text-dim);
+.hud-threat-row[data-side="knights"] b[data-holds="true"] {
+  border-color: #8fd17f;
 }
 .hud-threat-asleep {
-  font-size: 12px;
-  color: var(--hud-text-dim);
+  color: rgba(244, 241, 234, 0.65);
 }
-.hud-threat-verdict {
-  margin-top: 4px;
-  font-size: 13px;
-  color: #ffb4a2;
-}
-.hud-threat-verdict[data-holds="true"] {
-  color: #b5e3a8;
-}
-.hud-threat-event {
-  margin-top: 3px;
-  font-size: 11px;
-  color: var(--hud-text-dim);
+.hud-threat-note {
+  padding-left: 4px;
+  font-size: 10px;
+  color: rgba(244, 241, 234, 0.75);
 }
 
 @media (max-width: 1279px), (max-height: 719px) {
