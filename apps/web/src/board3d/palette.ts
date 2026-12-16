@@ -124,3 +124,6 @@ export const ENV_GROUND = "#5A5358";
 export const ENV_NADIR = "#2B2A2E";
 export const ENV_KEY_GLOW = "#FFF1D6";
 export const ENV_RIM_GLOW = "#9FC4DE";
+
+/** The pale rim on the coloured ground under a town (docs/phase17.md §1). */
+export const PLINTH_RIM = "#f6ecd2";

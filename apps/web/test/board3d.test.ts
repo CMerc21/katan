@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { GEOMETRY, createGame, legalActions, parseEdgeId, type Action, type HexId } from "@katan/engine";
 import { createLayout } from "@/board/layout";
-import { CAMERA_SEA_MARGIN, CAMERA_TABLE_MARGIN, CAMERA_TABLE_SHIFT, boardBounds, cameraBounds, edgeWorld, framingDistance, hexCornerWorld, hexWorld, ringAround, shorelineEdges, tileJitter, vertexWorld } from "@/board3d/layout3d";
+import { CAMERA_HUD_SHIFT, CAMERA_LAND_MARGIN, CAMERA_PULL_BACK, boardBounds, cameraBounds, edgeWorld, framingDistance, hexCornerWorld, hexWorld, ringAround, shorelineEdges, tileJitter, vertexWorld } from "@/board3d/layout3d";
 import { computeTargets, targetName, wagonMoveFor } from "@/board3d/Interaction";
 import { FrameWatchdog, QUALITY_PRESETS, detectQuality, resolveDpr, stepDown } from "@/board3d/quality";
 import { FOOTPRINT, HERO_PROP, LANDMARK_CHANCE, PROP_SCALE, hasLandmark, propsForHex, type PropKind, type PropTerrain } from "@/board3d/props";
 import { RECESS_RADIUS, propBoundary } from "@/board3d/slab";
+import { ROAD_CLEARING, TOWN_CLEARING, clearAround, clearings, type Placed } from "@/board3d/clearings";
 
 const close = (a: number, b: number, tol = 1e-9) => Math.abs(a - b) < tol;
 
@@ -64,25 +65,21 @@ describe("docs/phase7-5.md §2 world layout agrees with the 2D layout", () => {
   });
 });
 
-describe("docs/phase12.md §9 camera framing", () => {
-  it("frames the land plus one ring of sea, never more than the whole board, plus the table round it shifted toward the viewer", () => {
+describe("docs/phase17.md §1 camera framing", () => {
+  it("frames the land alone, with room for the harbours, lifted out from under the hand", () => {
     const state = createGame({ seed: "frame", players: [{ id: "a", name: "A" }, { id: "b", name: "B" }, { id: "c", name: "C" }], board: "beginner" });
     const land = boardBounds(Object.keys(state.board.hexes));
-    // The beginner board has a frame, not a sea, so its bounds are the land's: the camera frames the land and the table margin.
     const beginner = cameraBounds(boardBounds([...Object.keys(state.board.hexes), ...state.board.sea]), land);
     expect(beginner.cx).toBe(land.cx);
-    expect(beginner.cz).toBeCloseTo(land.cz + CAMERA_TABLE_SHIFT);
-    expect(beginner.radius).toBeCloseTo(land.radius + CAMERA_TABLE_MARGIN);
-    // A wide sea (two rings and more) is cut to one ring past the land plus room for the props.
+    expect(beginner.cz).toBeCloseTo(land.cz + CAMERA_HUD_SHIFT);
+    expect(beginner.radius).toBeCloseTo(land.radius + CAMERA_LAND_MARGIN);
+    // However wide the sea round it, the frame stays on the land.
     const wide = { ...land, radius: land.radius + 6 };
-    const framed = cameraBounds(wide, land);
-    expect(framed.cx).toBe(land.cx);
-    expect(framed.radius).toBeCloseTo(land.radius + CAMERA_SEA_MARGIN + CAMERA_TABLE_MARGIN);
-    // A narrow sea is framed whole.
-    const narrow = { ...land, radius: land.radius + 1 };
-    expect(cameraBounds(narrow, land).radius).toBeCloseTo(narrow.radius + CAMERA_TABLE_MARGIN);
-    // The viewer's own pile and card lie on the near edge: the frame reaches at least that far.
-    expect(beginner.cz + beginner.radius).toBeGreaterThan(land.maxZ + 2.4);
+    expect(cameraBounds(wide, land).radius).toBeCloseTo(land.radius + CAMERA_LAND_MARGIN);
+    // The margin is under half a hex: the bank and the piles (1.4 and more off the board) are not what is framed.
+    expect(CAMERA_LAND_MARGIN).toBeLessThan(0.5);
+    // Pulled all the way back, the frame takes in the whole table: the bank, the piles and the fleet's track.
+    expect((land.radius + CAMERA_LAND_MARGIN) * CAMERA_PULL_BACK).toBeGreaterThan(land.radius + 2.4 + 1.5 + 2);
   });
 });
 
@@ -385,5 +382,36 @@ describe("decorative sea (ringAround)", () => {
     expect(ring).not.toContain("0,0");
     // Two rings around one hex: 6 + 12.
     expect(ringAround(land, new Set(land), 2)).toHaveLength(18);
+  });
+});
+
+describe("docs/phase17.md §1 clearings round the pieces", () => {
+  const item = (kind: PropKind, wx: number, wz: number): Placed => ({ kind, x: 0, z: 0, rot: 0, scale: 1, seed: 0, hex: "0,0", wx, wy: 0, wz });
+
+  it("a town clears the scenery round its corner and a road the scenery along its edge", () => {
+    const v = vertexWorld([...GEOMETRY.vertices][0]!);
+    const e = edgeWorld([...GEOMETRY.edges][0]!);
+    const spots = clearings([[...GEOMETRY.vertices][0]!], [[...GEOMETRY.edges][0]!]);
+    expect(spots.some((c) => close(c.x, v.x, 1e-9) && close(c.z, v.z, 1e-9) && c.r === TOWN_CLEARING)).toBe(true);
+    expect(spots.some((c) => close(c.x, e.mid.x, 1e-9) && close(c.z, e.mid.z, 1e-9) && c.r === ROAD_CLEARING)).toBe(true);
+    // Three spots along a road: the middle and one toward each end.
+    expect(spots.filter((c) => c.r === ROAD_CLEARING)).toHaveLength(3);
+  });
+
+  it("drops the props that stand in a clearing and keeps the rest, kind by kind", () => {
+    const groups = new Map<PropKind, Placed[]>([
+      ["pine", [item("pine", 0.1, 0), item("pine", 2, 2)]],
+      ["sheep", [item("sheep", 0, 0.05)]],
+    ]);
+    const out = clearAround(groups, [{ x: 0, z: 0, r: TOWN_CLEARING }]);
+    expect(out.get("pine")).toEqual([item("pine", 2, 2)]);
+    expect(out.get("sheep")).toEqual([]);
+    // Nothing to clear: the same map comes back, so the instanced meshes are not rebuilt.
+    expect(clearAround(groups, [])).toBe(groups);
+  });
+
+  it("the sea's own props are never cleared (a ship rides among the crests)", () => {
+    const groups = new Map<PropKind, Placed[]>([["crest", [item("crest", 0, 0)]]]);
+    expect(clearAround(groups, [{ x: 0, z: 0, r: TOWN_CLEARING }]).get("crest")).toHaveLength(1);
   });
 });

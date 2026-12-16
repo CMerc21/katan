@@ -153,22 +153,25 @@ export function tileJitter(hex: HexId): { rotation: number; height: number } {
 }
 
 /**
- * What the default camera frames. The whole board's bounds include the sea
- * ring (and the frame), which put the land in the middle 60% of the frame
- * with water and table around it. The camera frames the land plus the first
- * ring of sea and the props that stand just off it (never more than the whole
- * board), and then the table around that: `CAMERA_TABLE_MARGIN` of radius for
- * the piece piles, the bank and the fleet's track, with the framed centre
- * pushed `CAMERA_TABLE_SHIFT` toward the camera so the viewer's own pile and
- * improvement card, on the near edge, are in the frame rather than under the
- * bottom band (the far edge is foreshortened and sits under the banners
- * anyway).
+ * What the default camera frames (docs/phase17.md §1): the land, and nothing
+ * else. The board is the stage, so it fills the height left between the
+ * banners and the hand; the bank, the piece piles and the fleet's track stand
+ * round it at the edges of the frame or just past them, a drag or a pinch
+ * away (`CAMERA_PULL_BACK` is how far the camera can back off to take in the
+ * whole table). `CAMERA_LAND_MARGIN` is the room left for the harbours that
+ * stand just off the coast, and the framed centre is pushed
+ * `CAMERA_HUD_SHIFT` toward the camera, which lifts the board on screen out
+ * from under the hand tray (the bottom band is taller than the banners).
+ *
+ * It used to frame a ring of sea and the whole table as well, which left the
+ * land an eighth of the screen and had players zooming in to read it.
  */
-export const CAMERA_SEA_MARGIN = 2.4;
-export const CAMERA_TABLE_MARGIN = 1.5;
-export const CAMERA_TABLE_SHIFT = 0.8;
+export const CAMERA_LAND_MARGIN = 0.3;
+export const CAMERA_HUD_SHIFT = 0.35;
+/** The furthest the camera backs off, in default distances: enough to see the bank, every pile and the fleet's track. */
+export const CAMERA_PULL_BACK = 3.2;
 
 export function cameraBounds(bounds: Bounds, landBounds: Bounds): Bounds {
-  const radius = Math.min(bounds.radius, landBounds.radius + CAMERA_SEA_MARGIN) + CAMERA_TABLE_MARGIN;
-  return { ...landBounds, cz: landBounds.cz + CAMERA_TABLE_SHIFT, radius };
+  const radius = Math.min(bounds.radius, landBounds.radius) + CAMERA_LAND_MARGIN;
+  return { ...landBounds, cz: landBounds.cz + CAMERA_HUD_SHIFT, radius };
 }

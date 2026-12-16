@@ -36,7 +36,7 @@ Player colours are heraldic tinctures:
 | orange | or | `#d9a21b` | ink |
 | white | argent | `#e8e4d8` | ink |
 | green | vert | `#2f6b3a` | white |
-| brown | tenné | `#7a4a1f` | white |
+| brown | purpure (the seat id is still `brown`; tenné matched the scenery, docs/phase17.md §1) | `#7d3c98` | white |
 
 ## §2 Type
 

@@ -51,14 +51,20 @@ export const RESOURCE_COLOR: Record<Resource, string> = {
   ore: TERRAIN_FILL.mountain,
 };
 
-/** Heraldic tinctures: gules, azure, or, argent (and vert, tenné for 5–6 players). */
+/**
+ * Heraldic tinctures: gules, azure, or, argent (and vert, purpure for 5–6 players).
+ * The sixth seat's id is still `brown` (the engine's, and the database's check
+ * constraint), but it is drawn purple: tenné was the colour of every jetty,
+ * log pile and fence on the board, so its pieces could not be told from the
+ * scenery (docs/phase17.md §1).
+ */
 export const PLAYER_FILL: Record<PlayerColor, string> = {
   red: "#a12a1e",
   blue: "#2a4d8f",
   orange: "#d9a21b",
   white: "#e8e4d8",
   green: "#2f6b3a",
-  brown: "#7a4a1f",
+  brown: "#7d3c98",
 };
 
 /** Text colour that reads on each player colour. */

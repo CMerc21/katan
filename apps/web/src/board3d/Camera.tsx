@@ -12,7 +12,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type ComponentRef } from "react";
 import * as THREE from "three";
 import { easeInOut } from "./geo";
-import { framingDistance, type Bounds, type World } from "./layout3d";
+import { CAMERA_PULL_BACK, framingDistance, type Bounds, type World } from "./layout3d";
 
 /**
  * The table view is the same for every seat: squarely in front of the board
@@ -237,7 +237,7 @@ export function CameraRig({ bounds, resetToken, focus, hero, onMoved, topDown = 
         maxPolarAngle={topDown ? 0.001 : Math.PI / 2 - minElevation}
         enableRotate={!topDown}
         minDistance={defaultDistance * 0.4}
-        maxDistance={defaultDistance * 2.2}
+        maxDistance={defaultDistance * CAMERA_PULL_BACK}
         target={target}
         enablePan
         panSpeed={0.6}

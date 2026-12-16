@@ -1376,7 +1376,7 @@
 }
 
 :root {
-  --player-brown: #7a4a1f;
+  --player-brown: #7d3c98; /* the sixth seat is drawn purple (docs/phase17.md §1) */
   --player-silver: #8d8a80;
 }
 

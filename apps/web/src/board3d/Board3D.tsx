@@ -24,6 +24,7 @@ import { AnimatedPirate, AnimatedRobber, DiceTray3D, Projector, projectWorld, ty
 import { Foam } from "./Foam";
 import { Harbor } from "./Harbor";
 import { INTERACTION_LAYER, InteractionLayer, NO_PICK, computeTargets, targetLabel, targetName, type CrownPick, type TargetMode } from "./Interaction";
+import { clearings } from "./clearings";
 import { boardBounds, cameraBounds, hexWorld, edgeWorld, ringAround, vertexWorld, SLAB_HEIGHT, type Bounds, type World } from "./layout3d";
 import { TERRAIN_LIFT } from "./slab";
 import { DioramaEnvironment } from "./environment";
@@ -477,6 +478,17 @@ export function Board3D(props: Board3DProps) {
     return l;
   }, []);
 
+  // docs/phase17.md §1: no scenery where a piece stands. Keyed on the occupied spots, so the props are only laid out again when one is added.
+  const occupied = useMemo(() => {
+    const vertices = [...view.players.flatMap((p) => [...p.settlements, ...p.cities]), ...(view.crown?.knights.map((k) => k.at) ?? [])];
+    const edges = view.players.flatMap((p) => p.roads);
+    return JSON.stringify([vertices, edges]);
+  }, [view.players, view.crown?.knights]);
+  const cleared = useMemo(() => {
+    const [vertices, edges] = JSON.parse(occupied) as [string[], string[]];
+    return clearings(vertices, edges);
+  }, [occupied]);
+
   const overlayPos = projected.find((p) => p.key === "overlay");
   // Life on the board (Atmosphere): smoke from every town, butterflies over the fields.
   const chimneys = useMemo<Chimney[]>(() => view.players.flatMap((p) => [...p.settlements.map((v) => ({ at: vertexWorld(v), city: false })), ...p.cities.map((v) => ({ at: vertexWorld(v), city: true }))]), [view.players]);
@@ -535,7 +547,7 @@ export function Board3D(props: Board3DProps) {
               <AutoClear on={false} />
             </>
           )}
-          <Props hexes={propHexes} density={preset.propDensity} idle={preset.idleMotion} shadows={preset.shadows} />
+          <Props hexes={propHexes} density={preset.propDensity} idle={preset.idleMotion} shadows={preset.shadows} clear={cleared} />
           <Foam land={landSet} sea={seaSet} centre={centre} />
           {view.board.ports.map((port) => (
             <Harbor key={port.edge} port={port} centre={centre} owned={port.vertices.some((v) => myVertices.has(v))} shadows={preset.shadows} land={landSet} />
