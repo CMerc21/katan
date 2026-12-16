@@ -18,7 +18,7 @@ import type { BotLevel } from "@katan/bots";
 import { RAIDER_LANDING, isHiddenCount, type Action, type DevCard, type Hand, type ProgressCard } from "@katan/engine";
 import type { GameDriver, RedactedState, SeatInfo } from "@/driver/types";
 import type { Step } from "@/game/eventQueue";
-import { EVENT_CARD_HELP, EVENT_CARD_LABEL, EVENT_DIE_LABEL, MODE_HINT, PROGRESS_CARD_LABEL, TRACK_LABEL, bannerText, currentPlayerId, playerName } from "@/game/labels";
+import { EVENT_CARD_HELP, EVENT_CARD_LABEL, MODE_HINT, bannerText, currentPlayerId, playerName } from "@/game/labels";
 import type { CrownPick, TargetMode } from "@/board3d/Interaction";
 import { CounterOffers, TradeResponse } from "@/components/dialogs";
 import { ActionButtons } from "./ActionButtons";
@@ -31,7 +31,10 @@ import { HUD_COPY } from "./hudCopy";
 import { Icon } from "./icons";
 import { LeftRail, type RailKey } from "./LeftRail";
 import { ModuleStrip } from "./ModuleStrip";
-import { costRows, devCount, onlyEndTurnLeft, pushRoll, waitingText, type Roll } from "./model";
+import { costRows, devCount, pushRoll, waitingText, type Roll } from "./model";
+import { Narration } from "./Narration";
+import { StageMoments } from "./StageMoments";
+import { narrate, nothingToBuild, playableCards, type Story } from "./story";
 import { ChatPanel, EmotePanel, InfoPanel, LeavePanel, LogList, StatsPanel, type ChatMessage } from "./panels";
 import { PlayerBanner } from "./PlayerBanner";
 import { Chip } from "./primitives";
@@ -185,75 +188,17 @@ export function HudLayer(props: HudLayerProps) {
   // Banners: the local player first, then seat order.
   const ordered = useMemo(() => [...view.players].sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : 0)), [view.players, me]);
 
-  // Dice history and event toasts from the queue (docs/phase12.md §6).
+  // Dice history and the narration line from the queue (docs/phase17.md §4). The line says what every event
+  // did, so the toasts that repeated a roll, the robber or an attack in the corner are gone; the one toast left
+  // explains an event card, which the line only names.
+  const [story, setStory] = useState<Story | null>(null);
   useEffect(() => {
     if (step?.kind !== "event") return;
     const e = step.event;
-    switch (e.kind) {
-      case "diceRolled": {
-        const total = e.dice[0] + e.dice[1];
-        setRolls((h) => pushRoll(h, { seq: e.seq, dice: [e.dice[0], e.dice[1]], event: e.event ?? null }, Infinity));
-        const die = e.event ? ` · ${EVENT_DIE_LABEL[e.event]}` : "";
-        if (e.card?.event) pushToast(`${EVENT_CARD_LABEL[e.card.event]}: ${EVENT_CARD_HELP[e.card.event]}`, "event-card");
-        else pushToast(`${playerName(view, e.playerId)} rolled ${e.dice[0]} + ${e.dice[1]} = ${total}${die}`, "roll");
-        break;
-      }
-      case "robberMoved":
-        pushToast(`${playerName(view, e.by)} moved the robber`, "robber");
-        break;
-      case "pirateMoved":
-        pushToast(`${playerName(view, e.by)} moved the pirate`, "robber");
-        break;
-      case "islandSettled":
-        pushToast(`${playerName(view, e.playerId)} settled a new island (+${e.bonus})`, "island");
-        break;
-      case "raid":
-        pushToast(e.raided.length === 0 ? "The raiders landed and were driven off" : `The raiders landed: ${e.raided.length} hex${e.raided.length === 1 ? "" : "es"} raided`, "raid");
-        break;
-      case "bootPassed":
-        pushToast(`${playerName(view, e.to)} now holds the old boot`, "boot");
-        break;
-      case "fleetAttacked":
-        pushToast(
-          e.result === "defended"
-            ? `The barbarians attacked with strength ${e.strength} and were repelled by ${e.defense} in active knights`
-            : `The barbarians attacked with strength ${e.strength} against only ${e.defense} in active knights${e.idle > 0 ? ` (${e.idle} more stood inactive and did not count)` : ""} and sacked the realm`,
-          "fleet",
-        );
-        break;
-      case "defenderAwarded":
-        pushToast(e.chip ? `${playerName(view, e.playerId)} is Defender of the Realm (+1)` : `${playerName(view, e.playerId)} draws a progress card for the defence`, "defender");
-        break;
-      case "metropolisPlaced":
-        pushToast(`${playerName(view, e.playerId)} ${e.from ? "took" : "founded"} the ${TRACK_LABEL[e.track].toLowerCase()} metropolis (+2)`, "metropolis");
-        break;
-      case "progressPlayed":
-        if (e.playerId !== view.viewer) pushToast(`${playerName(view, e.playerId)} played ${PROGRESS_CARD_LABEL[e.card]}`, "progress");
-        break;
-      // Banner & Blade (docs/phase16.md §7). The siege itself has its own panel; these are the outcomes.
-      case "buildingCaptured":
-        pushToast(`${playerName(view, e.playerId)} captured ${playerName(view, e.from)}'s ${e.was}`, "war");
-        break;
-      case "buildingRazed":
-        pushToast(`${playerName(view, e.playerId)} razed ${playerName(view, e.owner)}'s settlement`, "war");
-        break;
-      case "citySacked":
-        pushToast(`${playerName(view, e.playerId)} sacked ${playerName(view, e.owner)}'s city`, "war");
-        break;
-      case "honourAwarded":
-        pushToast(`${playerName(view, e.playerId)} earns a battle honour for the ${e.role === "attacker" ? "victory" : "defence"} (+1)`, "honour");
-        break;
-      case "ceasefireDeclared":
-        pushToast(`${playerName(view, e.playerId)} is under a ceasefire until their next turn`, "war");
-        break;
-      case "settlementRansomed":
-        pushToast(`${playerName(view, e.playerId)} ransomed a settlement back from ${playerName(view, e.to)}`, "war");
-        break;
-      case "palisadeBroken":
-        if (e.by !== "roadLost") pushToast(`${playerName(view, e.playerId)} tore down ${playerName(view, e.owner)}'s palisade`, "war");
-        break;
-      default:
-        break;
+    setStory((prev) => narrate(prev, e, view, me));
+    if (e.kind === "diceRolled") {
+      setRolls((h) => pushRoll(h, { seq: e.seq, dice: [e.dice[0], e.dice[1]], event: e.event ?? null }, Infinity));
+      if (e.card?.event) pushToast(`${EVENT_CARD_LABEL[e.card.event]}: ${EVENT_CARD_HELP[e.card.event]}`, "event-card");
     }
     // The step identity is the trigger; names are read from the view at that moment.
   }, [step]);
@@ -298,7 +243,10 @@ export function HudLayer(props: HudLayerProps) {
   const handCount = crown ? progressCount : revealed ? devCount(meView) : 0;
   const cardsReason = !revealed ? "Take the device first" : handCount === 0 ? (crown ? "You hold no progress cards" : "No development cards") : null;
 
-  const status = draining ? "…" : (waitingText(view, me, waitingOn, seats) ?? bannerText(view, me));
+  // docs/phase17.md §5: the badge counts what can be played now, not what is held; End turn asks for the click when it is the move.
+  const playable = interactive && !draining ? playableCards(legal) : 0;
+  const endTurnIsTheMove = acting && nothingToBuild(legal);
+  const status = draining ? "…" : (waitingText(view, me, waitingOn, seats) ?? (endTurnIsTheMove && mode === null ? HUD_COPY.story.nothingToBuild : bannerText(view, me)));
   const togglePanel = useCallback((key: RailKey) => setPanel((p) => (p === key ? null : key)), []);
   const send = useCallback(
     (text: string) => {
@@ -397,23 +345,24 @@ export function HudLayer(props: HudLayerProps) {
           <div className="relative">
             <div className="hud-above-tray hud-above-tray-left">
               <DiceWidget step={step} view={view} rolls={rolls.slice(-6)} />
+              <Narration story={story} />
             </div>
             {mode !== null && !draining && (
-              <div className="hud-above-tray left-1/2 -translate-x-1/2">
+              <div className="hud-above-tray hud-above-story left-1/2 -translate-x-1/2">
                 <Chip testId="mode-hint">
                   {MODE_HINT[mode] ?? "Choose a spot on the board"} · <kbd>Esc</kbd> cancels
                 </Chip>
               </div>
             )}
             {interactive && phase.kind === "action" && view.pendingTrade && !isCurrent && (
-              <div className="hud-above-tray left-1/2 -translate-x-1/2">
+              <div className="hud-above-tray hud-above-story left-1/2 -translate-x-1/2">
                 <div className="hud-panel hud-dark hud-interactive p-2">
                   <TradeResponse view={view} me={me} hand={hand} legal={legal} onDispatch={onDispatch} />
                 </div>
               </div>
             )}
             {interactive && phase.kind === "action" && view.pendingTrade?.from === me && (view.pendingTrade.counters ?? []).length > 0 && (
-              <div className="hud-above-tray left-1/2 -translate-x-1/2">
+              <div className="hud-above-tray hud-above-story left-1/2 -translate-x-1/2">
                 <div className="hud-panel hud-dark hud-interactive p-2">
                   <CounterOffers view={view} me={me} legal={legal} onDispatch={onDispatch} />
                 </div>
@@ -431,10 +380,10 @@ export function HudLayer(props: HudLayerProps) {
             roll={interactive && phase.kind === "roll" && isCurrent ? { enabled: has("ROLL"), reason: "Finish the current step first", onClick: () => onDispatch({ type: "ROLL", playerId: me }) } : null}
             undo={undoEnabled ? { enabled: true, onClick: () => onDispatch({ type: "UNDO_BUILD", playerId: me }) } : null}
             endTurn={{ enabled: endTurnEnabled, reason: acting ? "Finish the current step first" : "Not your turn", onClick: () => onDispatch({ type: "END_TURN", playerId: me }) }}
-            endTurnPulse={acting && onlyEndTurnLeft(legal)}
+            endTurnPulse={endTurnIsTheMove}
             trade={{ enabled: tradeEnabled, reason: view.pendingTrade ? "An offer is already open" : "Trade on your turn, after rolling", onClick: onTrade }}
             cards={{ enabled: interactive && cardsReason === null, reason: cardsReason ?? "Wait for the animation", onClick: () => setCardsOpen((o) => !o) }}
-            cardCount={handCount}
+            cardCount={playable}
             cardsOpen={cardsOpen}
             specialBuildDone={specialBuild ? { enabled: has("SPECIAL_BUILD_DONE"), onClick: () => onDispatch({ type: "SPECIAL_BUILD_DONE", playerId: me }) } : null}
             draining={draining}
@@ -478,6 +427,7 @@ export function HudLayer(props: HudLayerProps) {
         )}
 
         <TurnBanner step={step} view={view} seats={seats} />
+        <StageMoments step={step} view={view} me={me} />
         <EventToast queue={toasts} onShift={shiftToast} />
         {children}
       </div>

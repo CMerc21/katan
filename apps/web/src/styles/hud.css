@@ -1480,3 +1480,270 @@
 @media (prefers-reduced-motion: reduce) {
   .siege-die-rolling, .siege-die-landed { animation: none; }
 }
+
+/* ---------------------------------------------------------------------------
+ * Phase 17: the stage (docs/phase17.md §2). One moment at a time in the
+ * middle of the screen, timed to its step in the animation queue
+ * (--stage-ms). Nothing here takes input.
+ */
+.stage {
+  position: fixed;
+  z-index: 35;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  font-family: var(--hud-font);
+  color: var(--hud-text);
+}
+@keyframes stage-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  14% { opacity: 1; transform: scale(1.06); }
+  22% { transform: scale(1); }
+  86% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.94) translateY(-10px); }
+}
+.stage-roll,
+.stage-panel {
+  animation: stage-pop var(--stage-ms) ease-out both;
+}
+.stage-roll {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55));
+}
+.stage-dice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.stage-total {
+  margin-left: 6px;
+  min-width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--hud-panel-solid);
+  border: 3px solid var(--hud-accent);
+  font-size: 46px;
+  line-height: 1;
+}
+.stage-name {
+  display: inline-block;
+  padding: 2px 12px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+.stage-panel {
+  padding: 16px 26px 18px;
+  border-radius: 14px;
+  min-width: 420px;
+  text-align: center;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+.stage-title {
+  font-size: 15px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--hud-text-dim);
+  margin-bottom: 10px;
+}
+.stage-versus {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 26px;
+}
+.stage-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 130px;
+  font-size: 14px;
+  color: var(--hud-text-dim);
+}
+.stage-side b {
+  font-size: 58px;
+  line-height: 1;
+  color: var(--hud-text);
+}
+.stage-side svg { fill: currentColor; }
+.stage-home svg { color: #cfd8e6; }
+.stage-foe { color: #e58b7a; }
+.stage-foe b { color: #ffb4a4; }
+@keyframes stage-from-left { from { opacity: 0; transform: translateX(-160px); } to { opacity: 1; transform: none; } }
+@keyframes stage-from-right { from { opacity: 0; transform: translateX(160px); } to { opacity: 1; transform: none; } }
+@keyframes stage-stamp { 0% { opacity: 0; transform: scale(2.2); } 60% { opacity: 1; transform: scale(0.94); } 100% { opacity: 1; transform: scale(1); } }
+.stage-foe { animation: stage-from-left calc(var(--stage-ms) * 0.2) cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--stage-ms) * 0.06) both; }
+.stage-home { animation: stage-from-right calc(var(--stage-ms) * 0.2) cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--stage-ms) * 0.24) both; }
+.stage-vs {
+  align-self: center;
+  font-size: 22px;
+  color: var(--hud-text-dim);
+  animation: stage-stamp calc(var(--stage-ms) * 0.1) ease-out calc(var(--stage-ms) * 0.24) both;
+}
+.stage-pips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+  max-width: 220px;
+}
+.stage-pip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.stage-verdict {
+  margin-top: 12px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  animation: stage-stamp calc(var(--stage-ms) * 0.12) ease-out calc(var(--stage-ms) * 0.46) both;
+}
+.stage-verdict[data-tone="good"] { color: #9fe08a; }
+.stage-verdict[data-tone="bad"] { color: #ff9a86; }
+.stage-verdict small {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--hud-text);
+}
+
+/* The Defender's medal: shown in the middle, then flown to its owner's banner (--tx, --ty). */
+@keyframes stage-medal {
+  0% { opacity: 0; transform: scale(0.3) rotate(-25deg); }
+  16% { opacity: 1; transform: scale(1.12) rotate(4deg); }
+  24% { transform: scale(1) rotate(0); }
+  62% { opacity: 1; transform: translate(0, 0) scale(1); }
+  96% { opacity: 1; transform: translate(var(--tx), var(--ty)) scale(0.22); }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.2); }
+}
+@keyframes stage-caption {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  58% { opacity: 1; }
+  70% { opacity: 0; }
+  100% { opacity: 0; }
+}
+.stage-defender {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.stage-medal {
+  animation: stage-medal var(--stage-ms) cubic-bezier(0.4, 0, 0.2, 1) both;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.6));
+  color: var(--hud-accent);
+}
+.stage-medal svg[data-icon] { fill: currentColor; }
+.stage-defender-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  background: var(--hud-panel);
+  animation: stage-caption var(--stage-ms) linear both;
+}
+.stage-defender-text b {
+  font-size: 24px;
+  letter-spacing: 0.04em;
+}
+.stage-defender-text span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stage-defender-text em {
+  font-style: normal;
+  font-weight: 700;
+  color: #9fe08a;
+}
+
+/* A trade: both sides' cards cross between the two names. */
+.stage-trade-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.stage-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 230px;
+}
+.stage-lane {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  min-height: 20px;
+}
+@keyframes stage-lane-out { 0% { opacity: 0; transform: translateX(-90px); } 25% { opacity: 1; } 100% { opacity: 1; transform: translateX(70px); } }
+@keyframes stage-lane-back { 0% { opacity: 0; transform: translateX(90px); } 25% { opacity: 1; } 100% { opacity: 1; transform: translateX(-70px); } }
+.stage-lane-out { animation: stage-lane-out calc(var(--stage-ms) * 0.62) cubic-bezier(0.3, 0.7, 0.3, 1) calc(var(--stage-ms) * 0.12) both; }
+.stage-lane-back { animation: stage-lane-back calc(var(--stage-ms) * 0.62) cubic-bezier(0.3, 0.7, 0.3, 1) calc(var(--stage-ms) * 0.12) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-roll, .stage-panel, .stage-foe, .stage-home, .stage-vs, .stage-verdict, .stage-lane-out, .stage-lane-back, .stage-defender-text { animation: none; }
+  .stage-medal { animation: none; }
+}
+
+/* A produced card (docs/phase17.md §2): up off its tile at full size, a beat to read it, then to its owner. */
+@keyframes flight-rise {
+  0% { opacity: 0; transform: translate(var(--fx), var(--fy)) scale(0.3); }
+  16% { opacity: 1; transform: translate(var(--fx), calc(var(--fy) - 30px)) scale(1.06); }
+  22% { transform: translate(var(--fx), calc(var(--fy) - 30px)) scale(1); }
+  46% { opacity: 1; transform: translate(var(--fx), calc(var(--fy) - 30px)) scale(1); }
+  94% { opacity: 1; transform: translate(var(--tx), var(--ty)) scale(0.6); }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.55); }
+}
+.flight-rise {
+  animation: flight-rise 800ms cubic-bezier(0.4, 0, 0.3, 1) both;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5));
+}
+
+/* The narration line beside the dice (docs/phase17.md §4). */
+.hud-story {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  max-width: min(620px, 46vw);
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.25;
+  pointer-events: none;
+  border-left: 3px solid var(--hud-border);
+}
+.hud-story[data-tone="good"] { border-left-color: #9fe08a; }
+.hud-story[data-tone="bad"] { border-left-color: #ff9a86; }
+.hud-story-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  animation: hud-story-in 180ms ease-out both;
+}
+@keyframes hud-story-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+/* Anything else that sits above the tray's middle rides above the line. */
+.hud-above-story {
+  bottom: calc(100% + 68px);
+}

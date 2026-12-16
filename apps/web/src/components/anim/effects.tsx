@@ -7,15 +7,15 @@
  * All CSS transitions; no library.
  */
 
-import { useEffect, useMemo, useState } from "react";
-import type { DevCardType, PlayerColor, Resource } from "@katan/engine";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import type { Commodity, DevCardType, PlayerColor, Resource } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
 import type { Step } from "@/game/eventQueue";
 import { PLAYER_FILL, PLAYER_TEXT } from "@/game/theme";
-import { CardBack, DevCardFace, ResourceCardFace } from "../cards";
+import { CardBack, CardFace, DevCardFace, ResourceCardFace } from "../cards";
 import { useAnchors, type Point } from "./anchors";
 
-/** Commodities (docs/phase11.md) have no card flight yet; only the five resources fly. */
+/** Cards that only ever move as one of the five resources (a steal or a bank trade of a commodity flies face down). */
 function asResource(x: string | null | undefined): Resource | undefined {
   return x === "wood" || x === "clay" || x === "wool" || x === "grain" || x === "ore" ? x : undefined;
 }
@@ -40,9 +40,38 @@ interface Flight {
   readonly delay: number;
   readonly duration: number;
   readonly flip?: boolean;
+  /**
+   * Production (docs/phase17.md §2): the card rises off its tile at full
+   * size, holds for a beat so it can be read, then flies to its owner.
+   * `card` is the face (a resource or a commodity).
+   */
+  readonly rise?: Resource | Commodity;
+}
+
+/** A produced card's width on screen, as large as a card in the hand. */
+export const RISE_SIZE = 54;
+
+function RisingCard({ f, card }: { f: Flight; card: Resource | Commodity }) {
+  const style = {
+    "--fx": `${f.from.x - RISE_SIZE / 2}px`,
+    "--fy": `${f.from.y - RISE_SIZE * 0.7}px`,
+    "--tx": `${f.to.x - RISE_SIZE / 2}px`,
+    "--ty": `${f.to.y - RISE_SIZE * 0.7}px`,
+    animationDuration: `${f.duration}ms`,
+    animationDelay: `${f.delay}ms`,
+  } as CSSProperties;
+  return (
+    <div className="flight-rise pointer-events-none fixed left-0 top-0 z-40" style={style} data-testid="flight-rise">
+      <CardFace card={card} size={RISE_SIZE} />
+    </div>
+  );
 }
 
 function FlightCard({ f }: { f: Flight }) {
+  return f.rise ? <RisingCard f={f} card={f.rise} /> : <SlidingCard f={f} />;
+}
+
+function SlidingCard({ f }: { f: Flight }) {
   const [at, setAt] = useState<Point>(f.from);
   useEffect(() => {
     const t = setTimeout(() => setAt(f.to), 16 + f.delay);
@@ -68,8 +97,10 @@ export function flightsFor(step: Step, view: RedactedState, point: (key: string)
   if (step.kind !== "event") return [];
   const e = step.event;
   const me = view.viewer;
-  const dest = (playerId: string, resource?: Resource) => (playerId === me && resource ? point(`hand:${resource}`) ?? point(`player:${playerId}`) : point(`player:${playerId}`));
+  const dest = (playerId: string, card?: Resource | Commodity) => (playerId === me && card ? point(`hand:${card}`) ?? point(`player:${playerId}`) : point(`player:${playerId}`));
   const out: Flight[] = [];
+  /** Two cards off the same tile stand side by side instead of one hiding the other. */
+  const spread = (p: Point | null, k: number): Point | null => (p ? { x: p.x + k * 22, y: p.y - k * 6 } : null);
   const add = (from: Point | null, to: Point | null, face: Flight["face"], extra: Partial<Flight> = {}, delay = 0) => {
     if (!from || !to) return;
     out.push({ id: `${e.seq}-${out.length}`, from, to, face, delay, duration: Math.max(200, step.duration - delay), ...extra });
@@ -77,7 +108,12 @@ export function flightsFor(step: Step, view: RedactedState, point: (key: string)
   switch (e.kind) {
     case "produced":
       e.gains.forEach((g, i) => {
-        for (let k = 0; k < g.count; k++) add(point(`hex:${g.hex}`), dest(g.playerId, g.resource), "resource", { resource: g.resource }, i * 80 + k * 40);
+        for (let k = 0; k < g.count; k++) add(spread(point(`hex:${g.hex}`), k), dest(g.playerId, g.resource), "resource", { rise: g.resource }, i * 80 + k * 40);
+      });
+      break;
+    case "commoditiesProduced":
+      e.gains.forEach((g, i) => {
+        for (let k = 0; k < g.count; k++) add(spread(point(`hex:${g.hex}`), k), dest(g.playerId, g.commodity), "resource", { rise: g.commodity }, i * 80 + k * 40);
       });
       break;
     case "discarded": {

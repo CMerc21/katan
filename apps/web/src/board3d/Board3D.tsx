@@ -451,6 +451,12 @@ export function Board3D(props: Board3DProps) {
   const rolled = event?.kind === "diceRolled" ? event.dice[0] + event.dice[1] : null;
   const rollKey = event?.kind === "diceRolled" ? event.seq : null;
   const blockedHex = event?.kind === "productionBlocked" ? event.hex : null;
+  // docs/phase17.md §2: the rolled number's tiles stay lit from the dice landing until the last card has left them.
+  const [glow, setGlow] = useState<number | null>(null);
+  useEffect(() => {
+    if (event?.kind === "diceRolled") setGlow(event.card ? event.card.total : event.dice[0] + event.dice[1]);
+    else if (!(event?.kind === "produced" || event?.kind === "commoditiesProduced" || event?.kind === "productionBlocked" || event?.kind === "bankShort")) setGlow(null);
+  }, [event]);
   // Crown & Castle (docs/phase11.md §11): a knight that just arrived pops in; the event die lands with the number dice.
   const freshKnight = event?.kind === "knightBuilt" ? event.vertex : event?.kind === "knightMoved" || event?.kind === "knightDisplaced" ? event.to : event?.kind === "knightRetreated" ? event.to : null;
   const eventDie = view.scenario?.crown ? (view.crown?.lastEvent ?? null) : null;
@@ -528,7 +534,7 @@ export function Board3D(props: Board3DProps) {
           <Table bounds={bounds} shadows={preset.shadows} onTap={() => (onSkip ? onSkip() : onCancelMode?.())} onDoubleTap={() => setResetToken((t) => t + 1)} />
         )}
         <group name="board">
-          <Tiles tiles={tiles} robberHex={view.robberHex} rolled={rolled} rollKey={rollKey} blockedHex={blockedHex} shadows={preset.shadows} idle={preset.idleMotion} />
+          <Tiles tiles={tiles} robberHex={view.robberHex} rolled={rolled} rollKey={rollKey} blockedHex={blockedHex} shadows={preset.shadows} idle={preset.idleMotion} glow={glow} />
           {(hidden.length > 0 || view.board.hidden) && <FaceDownTiles hidden={hidden} shadows={preset.shadows} />}
           {preset.contactShadows && (
             /* Grounding for the pieces and props: the plane sits just clear of the
