@@ -210,7 +210,10 @@ describe("docs/props.md §3 props", () => {
       expect(withLandmark / hexes.length).toBeLessThan(chance + 0.12);
     }
     // No building stands on every tile of its terrain; a house on a forest hex is what a settlement looks like, so the cabin is the rarest.
-    for (const terrain of ["forest", "meadow", "farmland", "claypit", "mountain", "gold"] as const) expect(LANDMARK_CHANCE[terrain]).toBeLessThanOrEqual(0.5);
+    for (const terrain of ["forest", "meadow", "farmland", "mountain", "gold"] as const) expect(LANDMARK_CHANCE[terrain]).toBeLessThanOrEqual(0.5);
+    // The claypit lost its kiln and has no landmark; the field's is a hay rick now, not a windmill (docs/phase15.md §7).
+    expect(HERO_PROP.claypit).toBeUndefined();
+    expect(HERO_PROP.farmland).toBe("haystack");
     expect(LANDMARK_CHANCE.forest).toBeLessThanOrEqual(0.15);
     // Every terrain prop is drawn a little smaller than modelled so the pieces stand out.
     expect(PROP_SCALE).toBeLessThan(1);
@@ -228,18 +231,20 @@ describe("docs/props.md §3 props", () => {
     expect(counts("wasteland", "rock")).toBeGreaterThanOrEqual(4);
     expect(counts("gold", "goldNugget")).toBeGreaterThanOrEqual(5);
     expect(counts("gold", "peak")).toBe(2);
-    expect(counts("sea", "crest")).toBeGreaterThanOrEqual(2);
-    expect(counts("sea", "crest")).toBeLessThanOrEqual(3);
+    expect(counts("sea", "crest")).toBeGreaterThanOrEqual(1);
+    expect(counts("sea", "crest")).toBeLessThanOrEqual(2);
     expect(counts("lake", "reed")).toBeGreaterThanOrEqual(4);
-    // The gull only appears at Medium and above.
-    expect(propsForHex("0,0", "sea", 0.4).some((p) => p.kind === "gull")).toBe(false);
+    // Nothing on the sea but its crests: the gulls were taken out (docs/phase15.md §7).
+    expect(propsForHex("0,0", "sea", 1).every((p) => p.kind === "crest")).toBe(true);
   });
 
-  it("fields lay six wheat rows evenly around the recess, each turned along its ring", () => {
+  it("fields lay their wheat rows evenly around the recess, each turned along its ring", () => {
     const rows = propsForHex("0,0", "farmland", 1).filter((p) => p.kind === "wheat");
-    expect(rows).toHaveLength(6);
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    expect(rows.length).toBeLessThanOrEqual(4);
+    const n = rows.length;
     const angles = rows.map((p) => Math.atan2(p.z, p.x));
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < n; i++) {
       const r = Math.hypot(rows[i]!.x, rows[i]!.z);
       expect(r).toBeGreaterThan(0.51);
       expect(r).toBeLessThan(0.57);
@@ -249,11 +254,20 @@ describe("docs/props.md §3 props", () => {
       expect(Math.abs(dx * Math.cos(angles[i]!) + dz * Math.sin(angles[i]!))).toBeLessThan(1e-9);
     }
     const sorted = [...angles].sort((a, b) => a - b);
-    for (let i = 1; i < 6; i++) expect(sorted[i]! - sorted[i - 1]!).toBeCloseTo(Math.PI / 3, 6);
-    const mills = (hex: HexId) => propsForHex(hex, "farmland", 0.4).filter((p) => p.kind === "windmill").length;
-    const withMill = ["0,0", "1,0", "2,0", "0,1", "1,1", "2,1", "0,2", "1,2", "2,2", "3,3"].find((h) => hasLandmark(h, "farmland"));
-    expect(withMill).toBeDefined();
-    expect(mills(withMill!)).toBe(1);
+    for (let i = 1; i < n; i++) expect(sorted[i]! - sorted[i - 1]!).toBeCloseTo((Math.PI * 2) / n, 6);
+  });
+
+  it("the harvest is stacked differently from field to field: stooks on every one, bales and a rick on some (docs/phase15.md §7)", () => {
+    const fields = ["0,0", "1,0", "2,0", "0,1", "1,1", "2,1", "0,2", "1,2", "2,2", "3,3"] as HexId[];
+    const count = (hex: HexId, kind: string) => propsForHex(hex, "farmland", 1).filter((p) => p.kind === kind).length;
+    for (const h of fields) expect(count(h, "stook")).toBeGreaterThanOrEqual(2);
+    // Not every field carries the same stacks.
+    expect(new Set(fields.map((h) => `${count(h, "wheat")}/${count(h, "stook")}/${count(h, "hayBale")}/${count(h, "haystack")}`)).size).toBeGreaterThan(3);
+    const withRick = fields.find((h) => hasLandmark(h, "farmland"));
+    expect(withRick).toBeDefined();
+    expect(count(withRick!, "haystack")).toBe(1);
+    // Nothing turns and nothing smokes on a tile any more.
+    for (const h of fields) for (const t of ["farmland", "claypit"] as const) expect(propsForHex(h, t, 1).some((p) => (p.kind as string) === "windmill" || (p.kind as string) === "kiln")).toBe(false);
   });
 });
 

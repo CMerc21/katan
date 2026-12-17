@@ -3,8 +3,10 @@
 /**
  * The barbarian fleet's track on the table (docs/phase12.md §4, docs/rules.md
  * §16.6): a chain of sea hexes hooked onto the board's top-left corner, the
- * way the fleet's tiles attach to a real board, seven markers from the open
- * sea at the far end to a stone landing on the hex against the board, a
+ * way the fleet's tiles attach to a real board, each a modelled hex of dark
+ * water with crests, rocks, a wreck or a raiders' totem; a buoy for every
+ * step of the course from the open sea, gold once the fleet has passed it,
+ * to a stone watchtower with a lit beacon on the hex against the board; a
  * barbarian longship (docs/props.md §5) that eases (600 ms) one marker per
  * fleet step, and one threat card anchored in screen space above the far
  * end: the fleet's seven steps as pips, the barbarians' strength against the
@@ -19,6 +21,7 @@ import * as THREE from "three";
 import { FLEET_STEPS, type HexId } from "@katan/engine";
 import type { RedactedState } from "@/driver/types";
 import { LongshipFigure } from "@/board3d/Crown3d";
+import { TRACK_TILE_DEPTH, TRACK_TILE_UNIT, usePiece, type PieceName } from "@/board3d/loadPiece";
 import { SEA_HEIGHT, type Bounds } from "@/board3d/layout3d";
 import { HUD_COPY } from "@/hud/hudCopy";
 import * as P from "@/board3d/palette";
@@ -26,7 +29,21 @@ import { barbarianTrackLayout } from "./layout";
 
 const MOVE_MS = 600;
 /** The track's hexes are drawn a hair inside the grid so they read as separate tiles. */
-const TILE_INSET = 0.985;
+const TILE_INSET = TRACK_TILE_UNIT;
+/** The three sea tiles the chain is laid from, and the colours of a course buoy's pennant before and after the fleet passes it. */
+const TILE_MODELS: readonly PieceName[] = ["track_tile_1", "track_tile_2", "track_tile_3"];
+const MARKER_AHEAD = "#efe8d8";
+const MARKER_PASSED = "#d9a437";
+/**
+ * Where the tower stands from the last step: on the near tile's side away from the board (down and left on screen, a
+ * neighbour that is never a board hex, see `barbarianTrackLayout`). Past the last step along the course it stood in
+ * front of the harbour on the board's corner and hid its ratio.
+ */
+const TOWER_OFFSET = { x: -0.24, z: 0.4 } as const;
+/** The tower's door, lit window and banners face the camera, turned a little toward the course. */
+const TOWER_TURN = 0.55;
+/** How far to the side of the course each buoy rides. */
+const MARKER_OFFSET = 0.3;
 
 /*
  * Keeping the pills on screen. They are anchored to a world point above the
@@ -94,9 +111,20 @@ function FleetShip({ from, to, key_ }: { from: { x: number; z: number }; to: { x
   );
 }
 
-/** The stone landing on the hex against the board: a squat tower on a red disc. */
-function Landing({ x, z, shadows }: { x: number; z: number; shadows: boolean }) {
+/**
+ * The landing on the hex against the board: a stone watchtower on a rock with a beacon burning on top
+ * (`track_tower.glb`), its door turned to the camera; a squat tower on a red disc until it loads.
+ */
+function Landing({ x, z, turn, shadows }: { x: number; z: number; turn: number; shadows: boolean }) {
   const y = SEA_HEIGHT;
+  const model = usePiece("track_tower", { color: "#9b2226", castShadow: shadows, receiveShadow: shadows });
+  if (model) {
+    return (
+      <group position={[x, y - 0.004, z]} rotation={[0, turn, 0]} name="fleet-landing">
+        <primitive object={model} />
+      </group>
+    );
+  }
   return (
     <group position={[x, y, z]} name="fleet-landing">
       <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -112,6 +140,43 @@ function Landing({ x, z, shadows }: { x: number; z: number; shadows: boolean }) 
         <meshStandardMaterial color={P.KEEP_CAP} flatShading />
       </mesh>
     </group>
+  );
+}
+
+/** One hex of the track: the modelled sea tile (dark water, crests, rocks), or a plain slab until it loads. */
+function TrackTile({ x, z, index, materials, shadows }: { x: number; z: number; index: number; materials: THREE.Material[]; shadows: boolean }) {
+  const model = usePiece(TILE_MODELS[index % TILE_MODELS.length]!, { color: "#17466b", receiveShadow: shadows });
+  if (model) {
+    // A hex looks the same turned by a sixth, so each tile is turned differently and no two read alike.
+    return (
+      <group position={[x, SEA_HEIGHT - TRACK_TILE_DEPTH, z]} rotation={[0, (index * 2 * Math.PI) / 3 + (index % 2 ? Math.PI / 3 : 0), 0]} name={`fleet-tile:${index}`}>
+        <primitive object={model} />
+      </group>
+    );
+  }
+  return (
+    <mesh material={materials} position={[x, SEA_HEIGHT / 2, z]} receiveShadow={shadows} name={`fleet-tile:${index}`}>
+      <cylinderGeometry args={[TILE_INSET, TILE_INSET, SEA_HEIGHT, 6]} />
+    </mesh>
+  );
+}
+
+/** A step of the course: a buoy whose pennant turns gold once the fleet has passed it; a flat disc until the model loads. */
+function CourseMarker({ x, z, passed, turn, shadows }: { x: number; z: number; passed: boolean; turn: number; shadows: boolean }) {
+  const color = passed ? MARKER_PASSED : MARKER_AHEAD;
+  const model = usePiece("track_marker", { color, castShadow: shadows, receiveShadow: shadows });
+  if (model) {
+    return (
+      <group position={[x, SEA_HEIGHT, z]} rotation={[0, turn, 0]} name="fleet-marker">
+        <primitive object={model} />
+      </group>
+    );
+  }
+  return (
+    <mesh position={[x, SEA_HEIGHT + 0.006, z]} rotation={[-Math.PI / 2, 0, 0]} name="fleet-marker">
+      <circleGeometry args={[0.12, 18]} />
+      <meshStandardMaterial color={color} />
+    </mesh>
   );
 }
 
@@ -153,20 +218,18 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
     <group name="barbarian-track" position={[0, outdoor ? SHOAL_LIFT : 0, 0]}>
       {/* The track's sea hexes, from the open sea to the board's corner. */}
       {layout.tiles.map((t, i) => (
-        <mesh key={i} material={materials} position={[t.x, SEA_HEIGHT / 2, t.z]} receiveShadow={shadows} name={`fleet-tile:${i}`}>
-          <cylinderGeometry args={[TILE_INSET, TILE_INSET, SEA_HEIGHT, 6]} />
-        </mesh>
+        <TrackTile key={i} x={t.x} z={t.z} index={i} materials={materials} shadows={shadows} />
       ))}
-      {/* The course: a dotted line of markers, gold once the fleet has passed them. */}
+      {/* The course: a line of buoys beside the fleet's path, gold once it has passed them, and the watchtower where it lands. */}
       {layout.dots.map((d, i) => {
         const step = i + 1;
-        if (step === FLEET_STEPS) return <Landing key={i} x={d.x} z={d.z} shadows={shadows} />;
-        return (
-          <mesh key={i} position={[d.x, SEA_HEIGHT + 0.006, d.z]} rotation={[-Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[0.12, 18]} />
-            <meshStandardMaterial color={step <= c.fleet ? "#d9a437" : "#efe8d8"} />
-          </mesh>
-        );
+        const before = i === 0 ? layout.start : layout.dots[i - 1]!;
+        const len = Math.hypot(d.x - before.x, d.z - before.z) || 1;
+        const along = { x: (d.x - before.x) / len, z: (d.z - before.z) / len };
+        if (step === FLEET_STEPS) return <Landing key={i} x={d.x + TOWER_OFFSET.x} z={d.z + TOWER_OFFSET.z} turn={TOWER_TURN} shadows={shadows} />;
+        // Each buoy rides to one side of the course, alternately, so the ship passes between them rather than over them.
+        const side = i % 2 ? 1 : -1;
+        return <CourseMarker key={i} x={d.x - along.z * MARKER_OFFSET * side} z={d.z + along.x * MARKER_OFFSET * side} passed={step <= c.fleet} turn={i * 1.9} shadows={shadows} />;
       })}
       <FleetShip from={from} to={to} key_={c.fleet} />
       {/* The threat readout (docs/phase17.md §9): two small lines beside the track's open-sea end, as on a printed

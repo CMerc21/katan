@@ -2,9 +2,10 @@
 
 /**
  * Terrain props (docs/props.md §3): every static kind is one merged,
- * face-coloured geometry drawn as an InstancedMesh; windmill sails, kiln
- * smoke and the gull animate on their own. Sheep bob and turn, wheat rows
- * sway; idle motion is gated by the quality preset. Props stand on the
+ * face-coloured geometry drawn as an InstancedMesh. Sheep bob and turn, wheat
+ * rows sway; idle motion is gated by the quality preset. Nothing else on the
+ * tiles moves: the windmill, the kiln's smoke and the gulls were taken out to
+ * lighten the frame (docs/phase15.md §7). Props stand on the
  * slab's relief (`reliefField`), never in the recess or the edge margin.
  */
 
@@ -16,7 +17,7 @@ import { usePropModel } from "./propModels";
 import { DETAIL_GAIN } from "./loadPiece";
 import type { HexId } from "@katan/engine";
 import { box, cone, cyl, dodeca, facetedCone, halfSphere, ico, merge, octa, part, prism, sphere, torus } from "./geo";
-import { AIRBORNE_LAYER, SEA_HEIGHT, SLAB_HEIGHT, hexWorld } from "./layout3d";
+import { SEA_HEIGHT, SLAB_HEIGHT, hexWorld } from "./layout3d";
 import * as P from "./palette";
 import { clearAround, type Clearing, type Placed } from "./clearings";
 import { INSTANCED_KINDS, PROP_SCALE, propsForHex, type PropKind, type PropTerrain } from "./props";
@@ -83,17 +84,21 @@ export function buildPropGeometry(kind: PropKind): THREE.BufferGeometry {
       const heads = [-0.15, -0.09, -0.03, 0.03, 0.09, 0.15].flatMap((x) => [-0.03, 0.03].flatMap((z) => [part(cyl(0.006, 0.006, 0.06, 4), P.TIMBER, { x, y: 0.05, z }), part(sphere(0.028, 6, 5), P.WHEAT, { x, y: 0.1, z, sy: 1.8 })]));
       return merge([part(box(0.4, 0.03, 0.11), P.TIMBER, { y: 0.015 }), ...heads]);
     }
+    case "stook":
+      // Sheaves leaned into a cone, ears up.
+      return merge([...[0, 1, 2, 3, 4, 5].map((k) => part(cone(0.03, 0.14, 5), k % 2 ? P.STRAW : P.WHEAT, { x: Math.cos(k * 1.047) * 0.04, y: 0.07, z: Math.sin(k * 1.047) * 0.04 })), part(sphere(0.03, 6, 5), P.STRAW, { y: 0.15 })]);
+    case "haystack":
+      // A rick heaped round a pole.
+      return merge([part(cyl(0.11, 0.135, 0.09, 8), P.STRAW, { y: 0.045 }), part(cone(0.115, 0.15, 8), P.STRAW, { y: 0.165 }), part(cyl(0.008, 0.008, 0.1, 5), P.TIMBER, { y: 0.27 })]);
+    case "hayBale":
+      // Round bales, two on the ground and one on top.
+      return merge([
+        part(cyl(0.055, 0.055, 0.1, 9), P.STRAW, { x: -0.06, y: 0.055, rx: Math.PI / 2 }),
+        part(cyl(0.055, 0.055, 0.1, 9), P.WHEAT, { x: 0.06, y: 0.055, rx: Math.PI / 2 }),
+        part(cyl(0.055, 0.055, 0.1, 9), P.STRAW, { y: 0.148, rx: Math.PI / 2 }),
+      ]);
     case "mound":
       return merge([part(cyl(0.2, 0.22, 0.045, 7), P.TERRACE_LOW, { y: 0.0225, sx: 1.25 }), part(cyl(0.14, 0.16, 0.04, 7), "#E08A55", { x: 0.02, y: 0.065, sx: 1.25, ry: 0.3 }), part(cyl(0.08, 0.1, 0.035, 7), P.TERRACE_HIGH, { x: 0.03, y: 0.1, sx: 1.2, ry: 0.6 })]);
-    case "kiln":
-      return merge([
-        part(halfSphere(0.14, 8, 4), P.KILN, {}),
-        ...[0.4, 1.3, 2.4, 3.6, 4.6].map((a) => part(box(0.035, 0.02, 0.006), P.BRICK, { x: Math.cos(a) * 0.123, y: 0.07, z: Math.sin(a) * 0.123, ry: Math.PI / 2 - a })),
-        part(box(0.06, 0.07, 0.01), P.DARK, { y: 0.035, z: 0.132 }),
-        part(cyl(0.03, 0.03, 0.01, 8), P.DARK, { y: 0.07, z: 0.132, rx: Math.PI / 2 }),
-        part(box(0.05, 0.28, 0.05), P.KILN, { x: 0.1, y: 0.14, z: -0.04 }),
-        part(box(0.06, 0.02, 0.06), P.BRICK_DARK, { x: 0.1, y: 0.29, z: -0.04 }),
-      ]);
     case "brickStack": {
       const brick = (x: number, y: number, z: number, ry: number, dark: boolean) => part(box(0.05, 0.028, 0.1), dark ? P.BRICK_DARK : P.BRICK, { x, y, z, ry });
       return merge([
@@ -168,10 +173,6 @@ export function buildPropGeometry(kind: PropKind): THREE.BufferGeometry {
       ];
       return merge(stalks.flatMap(([x, z, tilt]) => [part(cyl(0.005, 0.007, 0.2, 4), P.REED, { x, y: 0.1, z, rz: tilt }), part(sphere(0.009, 5, 4), P.DARK, { x: x - Math.sin(tilt) * 0.2, y: 0.2, z })]));
     }
-    case "windmill":
-    case "gull":
-      // Animated components (below), never instanced.
-      return new THREE.BufferGeometry();
     default: {
       const exhaustive: never = kind;
       throw new Error(String(exhaustive));
@@ -286,7 +287,7 @@ function PropKindMesh({ kind, items, idle, shadows }: { kind: PropKind; items: P
   );
 }
 
-/** A model's `glow*` parts (lit windows, the kiln's fire, the mine's lantern), drawn unlit past 1.0 so the bloom catches them. */
+/** A model's `glow*` parts (lit windows, the mine's lantern), drawn unlit past 1.0 so the bloom catches them. */
 function ModelGlow({ geometry, items }: { geometry: THREE.BufferGeometry; items: Placed[] }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const material = useMemo(() => {
@@ -312,124 +313,6 @@ function ModelGlow({ geometry, items }: { geometry: THREE.BufferGeometry; items:
   return <instancedMesh ref={ref} args={[geometry, material, Math.max(1, items.length)]} frustumCulled={false} />;
 }
 
-/** A stone-based windmill with four lattice sails turning at 0.15 rad/s (docs/props.md §3). */
-function Windmill({ x, y, z, rot, scale, idle, shadows }: { x: number; y: number; z: number; rot: number; scale: number; idle: boolean; shadows: boolean }) {
-  const sails = useRef<THREE.Group>(null);
-  useFrame((_, dt) => {
-    if (sails.current && idle) sails.current.rotation.z -= dt * 0.15;
-  });
-  return (
-    <group position={[x, y, z]} rotation={[0, rot, 0]} scale={scale} name="windmill">
-      <mesh position={[0, 0.06, 0]} castShadow={shadows}>
-        <cylinderGeometry args={[0.09, 0.1, 0.12, 8]} />
-        <meshStandardMaterial color={P.STONE_WALL} flatShading />
-      </mesh>
-      <mesh position={[0, 0.24, 0]} castShadow={shadows}>
-        <cylinderGeometry args={[0.06, 0.085, 0.24, 8]} />
-        <meshStandardMaterial color={P.TIMBER} flatShading />
-      </mesh>
-      <mesh position={[0, 0.395, 0]}>
-        <coneGeometry args={[0.075, 0.07, 8]} />
-        <meshStandardMaterial color={P.CABIN} flatShading />
-      </mesh>
-      <mesh position={[0, 0.06, 0.092]}>
-        <boxGeometry args={[0.04, 0.06, 0.01]} />
-        <meshStandardMaterial color={P.DARK} />
-      </mesh>
-      <group ref={sails} position={[0, 0.34, 0.1]}>
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.02, 0.02, 0.03, 8]} />
-          <meshStandardMaterial color={P.CABIN} flatShading />
-        </mesh>
-        {[0, 1, 2, 3].map((i) => (
-          <group key={i} rotation={[0, 0, (i * Math.PI) / 2]}>
-            <mesh position={[0.15, 0, 0]}>
-              <boxGeometry args={[0.28, 0.012, 0.008]} />
-              <meshStandardMaterial color={P.TIMBER} />
-            </mesh>
-            <mesh position={[0.18, 0.06, 0]}>
-              <boxGeometry args={[0.2, 0.01, 0.006]} />
-              <meshStandardMaterial color={P.TIMBER} />
-            </mesh>
-            {[0.1, 0.17, 0.24].map((rx) => (
-              <mesh key={rx} position={[rx, 0.03, 0]}>
-                <boxGeometry args={[0.012, 0.07, 0.006]} />
-                <meshStandardMaterial color={P.WOOL} />
-              </mesh>
-            ))}
-          </group>
-        ))}
-      </group>
-    </group>
-  );
-}
-
-/** A puff leaves the kiln's chimney every 4 s and drifts up for 3 s. */
-function Smoke({ x, y, z, rot, scale, seed }: { x: number; y: number; z: number; rot: number; scale: number; seed: number }) {
-  const refs = useRef<(THREE.Mesh | null)[]>([]);
-  // The chimney top in local kiln space is (0.1, 0.3, -0.04); rotate it with the instance.
-  const cx = x + (Math.cos(rot) * 0.1 + Math.sin(rot) * -0.04) * scale;
-  const cz = z + (-Math.sin(rot) * 0.1 + Math.cos(rot) * -0.04) * scale;
-  const cy = y + 0.3 * scale;
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-    refs.current.forEach((m, i) => {
-      if (!m) return;
-      const phase = ((t + seed * 4 + i * 2) % 4) / 3;
-      m.visible = phase < 1;
-      if (!m.visible) return;
-      m.position.set(cx + Math.sin(phase * 5 + i) * 0.02, cy + phase * 0.3, cz);
-      m.scale.setScalar(0.018 + phase * 0.05);
-      (m.material as THREE.MeshStandardMaterial).opacity = 0.55 * (1 - phase);
-    });
-  });
-  return (
-    <>
-      {[0, 1].map((i) => (
-        <mesh
-          key={i}
-          ref={(el) => {
-            refs.current[i] = el;
-          }}
-        >
-          <sphereGeometry args={[1, 6, 5]} />
-          <meshStandardMaterial color={P.SMOKE} transparent opacity={0.4} depthWrite={false} />
-        </mesh>
-      ))}
-    </>
-  );
-}
-
-/** A gull circling a sea tile at Medium and above (docs/props.md §3). */
-function Gull({ x, y, z, seed, idle }: { x: number; y: number; z: number; seed: number; idle: boolean }) {
-  const group = useRef<THREE.Group>(null);
-  const left = useRef<THREE.Mesh>(null);
-  const right = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }) => {
-    const g = group.current;
-    if (!g) return;
-    const t = idle ? clock.getElapsedTime() : 0;
-    const a = t * 0.5 + seed * 6.28;
-    g.position.set(x + Math.cos(a) * 0.3, y + 0.55 + Math.sin(t * 1.3 + seed) * 0.03, z + Math.sin(a) * 0.3);
-    g.rotation.y = -a;
-    const flap = Math.sin(t * 6 + seed * 3) * 0.5;
-    if (left.current) left.current.rotation.z = 0.3 + flap;
-    if (right.current) right.current.rotation.z = -0.3 - flap;
-  });
-  return (
-    <group ref={group} name="gull">
-      <mesh ref={left} position={[0, 0, 0]} layers={AIRBORNE_LAYER}>
-        <boxGeometry args={[0.06, 0.004, 0.012]} />
-        <meshStandardMaterial color={P.WOOL} />
-      </mesh>
-      <mesh ref={right} position={[0, 0, 0]} layers={AIRBORNE_LAYER}>
-        <boxGeometry args={[0.06, 0.004, 0.012]} />
-        <meshStandardMaterial color={P.WOOL} />
-      </mesh>
-    </group>
-  );
-}
-
 /**
  * Lit openings (docs/props.md §3). Each of these props already carries a dark
  * quad for its door or mouth; this hangs a small unlit-material panel just in
@@ -444,7 +327,6 @@ function Gull({ x, y, z, seed, idle }: { x: number; y: number; z: number; seed: 
 const PROP_GLOW: Partial<Record<PropKind, { x: number; y: number; z: number; w: number; h: number; color: string }>> = {
   cabin: { x: 0, y: 0.04, z: 0.11, w: 0.05, h: 0.08, color: P.HEARTH_WINDOW },
   shepherdHut: { x: 0, y: 0.04, z: 0.099, w: 0.05, h: 0.08, color: P.HEARTH_WINDOW },
-  kiln: { x: 0, y: 0.035, z: 0.139, w: 0.06, h: 0.07, color: P.HEARTH_FIRE },
   // The mine's mouth is large and should stay dark; this is a lantern hung on its frame.
   mine: { x: 0.055, y: 0.13, z: 0.19, w: 0.022, h: 0.03, color: P.HEARTH_LANTERN },
 };
@@ -493,22 +375,12 @@ const NO_CLEARINGS: readonly Clearing[] = [];
 export function Props({ hexes, density, idle, shadows, clear = NO_CLEARINGS }: { hexes: readonly PropHex[]; density: number; idle: boolean; shadows: boolean; clear?: readonly Clearing[] }) {
   const laidOut = useMemo(() => layoutProps(hexes, density), [hexes, density]);
   const groups = useMemo(() => clearAround(laidOut, clear), [laidOut, clear]);
-  const windmills = groups.get("windmill") ?? [];
-  const kilns = groups.get("kiln") ?? [];
-  const gulls = groups.get("gull") ?? [];
   return (
     <group name="props">
       {INSTANCED_KINDS.map((kind) => {
         const items = groups.get(kind);
         return items && items.length > 0 ? <PropKindMesh key={kind} kind={kind} items={items} idle={idle} shadows={shadows} /> : null;
       })}
-      {windmills.map((w) => (
-        <Windmill key={w.hex} x={w.wx} y={w.wy} z={w.wz} rot={w.rot} scale={w.scale} idle={idle} shadows={shadows} />
-      ))}
-      {idle && kilns.map((k) => <Smoke key={k.hex} x={k.wx} y={k.wy} z={k.wz} rot={k.rot} scale={k.scale} seed={k.seed} />)}
-      {gulls.map((g) => (
-        <Gull key={g.hex} x={g.wx} y={g.wy} z={g.wz} seed={g.seed} idle={idle} />
-      ))}
     </group>
   );
 }

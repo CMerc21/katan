@@ -41,6 +41,12 @@
  * over whichever colour the part takes. A painted build adds procedural
  * surface patterns and a normal map. `userData.textures` holds them.
  *
+ * Settlements, cities (in all four forms), knights, roads, ships and the
+ * barbarians' ship each come in three designs (`pieceDesigns.ts`): the file is
+ * `<name>_<design>.glb` and `pieceConfig` gives the scale they share. Those
+ * models stand on their own base in the owner's colour, and `player_dark*`
+ * parts take that colour a shade down.
+ *
  * A failed fetch or parse rejects; `usePiece` turns that into `null` so the
  * caller can keep the procedural figure as a fallback.
  */
@@ -50,8 +56,10 @@ import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { EDGE_LENGTH } from "./layout3d";
 import { withAmbient } from "./ambient";
+import { usePieceDesigns } from "@/game/settings";
+import type { PieceDesign, PieceKind } from "./pieceDesigns";
 
-export type PieceName = "robber" | "settlement" | "city" | "road" | "metropolis" | "metropolis_walled" | "city_walled" | "ship" | "barbarian_ship" | "pirate" | "merchant" | "knight_1" | "knight_2" | "knight_3" | "knight_4" | "palisade" | "port_sign";
+export type PieceName = "robber" | "settlement" | "city" | "road" | "metropolis" | "metropolis_walled" | "city_walled" | "ship" | "barbarian_ship" | "pirate" | "merchant" | "knight_1" | "knight_2" | "knight_3" | "knight_4" | "palisade" | "port_sign" | "track_tile_1" | "track_tile_2" | "track_tile_3" | "track_marker" | "track_tower";
 
 /** Y thresholds in the raw model's local space (before scaling). */
 export interface PieceZones {
@@ -73,6 +81,12 @@ export interface PieceConfig {
   axis?: "x";
   /** World units: scale uniformly so the Y extent is `height`, or per axis so X, Y and Z extents are `width`, `height`, `length`. */
   fit: { height: number } | { width: number; height: number; length: number };
+  /**
+   * World units per model unit, one number or one per axis. Set by `pieceConfig` for a piece that comes in designs, and
+   * it wins over `fit`: the three designs of a kind are built to one scale, so a tower stands taller than a keep on the
+   * same base instead of every model being squeezed into one box.
+   */
+  unit?: number | readonly [number, number, number];
 }
 
 /**
@@ -98,6 +112,11 @@ const DARK_RED = "#7a2a2a";
 
 /** Neutral colours the figures pass as `neutral` / `color`, kept next to the zones they colour. */
 export const PIECE_COLORS = { grey: GREY, wood: WOOD, nearBlack: NEAR_BLACK, darkRed: DARK_RED, merchant: "#c9b58a" } as const;
+
+/** The track's sea tiles are modelled one unit to each corner and drawn a hair inside the hex grid so they read as separate tiles. */
+export const TRACK_TILE_UNIT = 0.985;
+/** How far the water's surface stands above a track tile's foot, in world units (the model's slab is 0.2 deep). */
+export const TRACK_TILE_DEPTH = 0.2 * TRACK_TILE_UNIT;
 
 /** World height of each knight level's model, tip of the spear or banner included. */
 const KNIGHT_HEIGHTS = [0.49, 0.45, 0.49, 0.71] as const;
@@ -140,7 +159,78 @@ export const PIECES: Record<PieceName, PieceConfig> = {
   palisade: { zones: null, parts: true, fit: { height: 0.36 } },
   // At each port's edge midpoint on the sea side, its board (the model's +Z) facing the land hex.
   port_sign: { zones: null, parts: true, fit: { height: 0.4 } },
+  // The barbarian track (tools/models/track.py): three hexes of dark water with crests, rocks, a wreck and a totem, drawn at the
+  // track tile's radius with the water's surface `TRACK_TILE_DEPTH` above the model's foot; a buoy on each step of the course
+  // (its pennant is the `player` part: bone, then gold once the fleet has passed); and the watchtower on the landing.
+  track_tile_1: { zones: null, parts: true, fit: { height: 0.32 }, unit: TRACK_TILE_UNIT },
+  track_tile_2: { zones: null, parts: true, fit: { height: 0.53 }, unit: TRACK_TILE_UNIT },
+  track_tile_3: { zones: null, parts: true, fit: { height: 0.76 }, unit: TRACK_TILE_UNIT },
+  track_marker: { zones: null, parts: true, fit: { height: 0.26 } },
+  track_tower: { zones: null, parts: true, fit: { height: 0.66 } },
 };
+
+/** The kind a piece belongs to when it comes in designs (docs/phase15.md §8); the rest have one model. */
+export const PIECE_KIND: Partial<Record<PieceName, PieceKind>> = {
+  settlement: "settlement",
+  city: "city",
+  city_walled: "city",
+  metropolis: "city",
+  metropolis_walled: "city",
+  road: "road",
+  ship: "ship",
+  barbarian_ship: "fleet",
+  knight_1: "knight",
+  knight_2: "knight",
+  knight_3: "knight",
+  knight_4: "knight",
+};
+
+/** The GLB a piece loads: `<name>_<design>` for a piece that comes in designs, `<name>` for the rest. */
+export function pieceFile(name: PieceName, design: PieceDesign = "a"): string {
+  return PIECE_KIND[name] ? `${name}_${design}` : name;
+}
+
+/**
+ * How many model units each knight's listed world height (`KNIGHT_HEIGHTS`) stands for, per design. The models are not
+ * one height (a rider's lance, the Champion's banner), so the height alone would shrink the tall ones: these keep the
+ * bodies in step from level to level, a little larger with each.
+ */
+const KNIGHT_SPAN: Record<PieceDesign, readonly [number, number, number, number]> = {
+  a: [1.114, 0.9, 1.065, 1.315],
+  b: [1.065, 0.9, 0.907, 1.315],
+  c: [1.167, 1.0, 1.02, 1.48],
+};
+
+/**
+ * A piece's config for one of its designs. Each kind's three models share a scale, taken from the sizes in `PIECES` so
+ * a change there carries to all three: a settlement's base disc is one model unit across and the piece's listed height
+ * one unit tall; every city form is at the plain city's scale (the keep is 1.37 units tall); roads and ships are fitted
+ * by their length.
+ */
+export function pieceConfig(name: PieceName, design: PieceDesign = "a"): PieceConfig {
+  const base = PIECES[name];
+  const kind = PIECE_KIND[name];
+  if (!kind) return base;
+  const fit = base.fit;
+  switch (kind) {
+    case "settlement":
+      return { ...base, unit: fit.height };
+    case "city":
+      return { ...base, unit: CITY_HEIGHT / 1.37 };
+    case "knight":
+      return { ...base, unit: fit.height / KNIGHT_SPAN[design][Number(name.slice(-1)) - 1]! };
+    case "road":
+      return "width" in fit ? { ...base, unit: [fit.width / 0.215, fit.height / 0.11, fit.length] } : base;
+    case "ship":
+      return "width" in fit ? { ...base, unit: fit.length / 1.31 } : base;
+    case "fleet":
+      return "width" in fit ? { ...base, unit: fit.length / 1.4 } : base;
+    default: {
+      const never: never = kind;
+      return never;
+    }
+  }
+}
 
 /** Material slot order for a zoned piece; a `detail` piece adds the roof and cap slots. */
 export const ZONE_BASE = 0;
@@ -191,7 +281,8 @@ export function dimColor(color: string, factor = DIM_FACTOR): string {
 }
 
 const loader = new GLTFLoader();
-const geometries = new Map<PieceName, Promise<THREE.BufferGeometry>>();
+/** Prepared geometries by file (`pieceFile`), so each design of a piece is fetched and prepared once. */
+const geometries = new Map<string, Promise<THREE.BufferGeometry>>();
 
 /** The first mesh in a parsed scene; Meshy files hold exactly one. */
 function firstMesh(gltf: GLTF): THREE.Mesh {
@@ -294,6 +385,12 @@ export const DETAIL_GAIN = 1.15 ** 2.2;
 
 /** Whether a part takes the owner's colour / is a lit window. */
 export const isPlayerPart = (name: string) => name.startsWith("player");
+/**
+ * `player_dark*` parts take the owner's colour a shade down (linear), so a piece can carry two tones of it: the lower
+ * tier of a roof, every other log of a road, a sail's stripes. It rides on the player group's vertex colours.
+ */
+export const PLAYER_DARK_SHADE = 0.5;
+export const playerShade = (name: string) => (name.startsWith("player_dark") ? PLAYER_DARK_SHADE : 1);
 export const isGlowPart = (name: string) => name.startsWith("glow");
 /** A part the caller may recolour through `neutral` (the ship's hull: wood, or black for a pirate). */
 export const isNeutralPart = (name: string) => name.startsWith("neutral");
@@ -346,7 +443,10 @@ export function preparePartsGeometry(gltf: GLTF): THREE.BufferGeometry {
     chunk.uvs.push(uv ? Float32Array.from(uv.array as ArrayLike<number>) : new Float32Array(count * 2));
     const c = material?.color ?? new THREE.Color(0x808080);
     const colors = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) colors.set([c.r, c.g, c.b], i * 3);
+    // A player part's vertex colour is its shade of the owner's colour, not the red it was modelled in.
+    const shade = playerShade(name);
+    const rgb = slot === "player" ? [shade, shade, shade] : [c.r, c.g, c.b];
+    for (let i = 0; i < count; i++) colors.set(rgb, i * 3);
     chunk.colors.push(colors);
     chunk.color ??= `#${c.getHexString()}`;
     // Every textured part shares the piece's one atlas pair.
@@ -415,13 +515,14 @@ export function parsePiece(name: PieceName, buffer: ArrayBuffer): Promise<THREE.
   });
 }
 
-/** The cached geometry for `name`, fetched from `/models/<name>.glb` on first use. */
-export function loadPieceGeometry(name: PieceName): Promise<THREE.BufferGeometry> {
-  let pending = geometries.get(name);
+/** The cached geometry for `name` in `design`, fetched from `/models/<file>.glb` on first use. */
+export function loadPieceGeometry(name: PieceName, design: PieceDesign = "a"): Promise<THREE.BufferGeometry> {
+  const file = pieceFile(name, design);
+  let pending = geometries.get(file);
   if (!pending) {
     pending = new Promise<THREE.BufferGeometry>((resolve, reject) => {
       loader.load(
-        `${MODEL_PATH}/${name}.glb`,
+        `${MODEL_PATH}/${file}.glb`,
         (gltf) => {
           try {
             resolve(preparePieceGeometry(gltf, PIECES[name]));
@@ -434,8 +535,8 @@ export function loadPieceGeometry(name: PieceName): Promise<THREE.BufferGeometry
       );
     });
     // Forget a failed load so a later mount can retry instead of caching the error.
-    pending.catch(() => geometries.delete(name));
-    geometries.set(name, pending);
+    pending.catch(() => geometries.delete(file));
+    geometries.set(file, pending);
   }
   return pending;
 }
@@ -466,7 +567,12 @@ export function partMaterials(parts: readonly PiecePart[], base: PieceMaterialOp
     return m;
   };
   return parts.map((part) => {
-    if (isPlayerPart(part.name)) return pieceMaterial(options, textures);
+    if (isPlayerPart(part.name)) {
+      // The vertex colours carry each player part's shade of the owner's colour (`playerShade`).
+      const material = pieceMaterial(options, textures);
+      material.vertexColors = true;
+      return material;
+    }
     if (isGlowPart(part.name)) {
       const ghost = options.ghost ?? false;
       return new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1).multiplyScalar(PIECE_GLOW_GAIN), vertexColors: true, toneMapped: false, transparent: ghost, opacity: ghost ? 0.5 : 1, depthWrite: !ghost });
@@ -505,15 +611,19 @@ export function pieceFit(config: PieceConfig, geometry: THREE.BufferGeometry): {
   // Once turned, the model's X extent presents on Z and its Z extent on X.
   const size = config.axis === "x" ? new THREE.Vector3(raw.z, raw.y, raw.x) : raw;
   const lift = -box.min.y;
+  if (config.unit !== undefined) {
+    const [x, y, z] = typeof config.unit === "number" ? [config.unit, config.unit, config.unit] : config.unit;
+    return { scale: new THREE.Vector3(x, y, z), lift };
+  }
   if ("width" in config.fit) return { scale: new THREE.Vector3(config.fit.width / size.x, config.fit.height / size.y, config.fit.length / size.z), lift };
   const s = config.fit.height / size.y;
   return { scale: new THREE.Vector3(s, s, s), lift };
 }
 
-const logged = new Set<PieceName>();
+const logged = new Set<string>();
 
 /** Report a piece's fitted world size once per session. */
-function logFit(name: PieceName, group: THREE.Group): void {
+function logFit(name: string, group: THREE.Group): void {
   if (logged.has(name)) return;
   logged.add(name);
   group.updateMatrixWorld(true);
@@ -523,8 +633,9 @@ function logFit(name: PieceName, group: THREE.Group): void {
 }
 
 /** Wrap a prepared geometry: mesh turned for its length axis and lifted so the foot is at the origin, group scaled to the piece's fit. */
-export function assemblePiece(name: PieceName, geometry: THREE.BufferGeometry, options: PieceOptions): THREE.Group {
-  const config = PIECES[name];
+export function assemblePiece(name: PieceName, geometry: THREE.BufferGeometry, options: PieceOptions, design?: PieceDesign): THREE.Group {
+  // Without a design the piece is fitted by `PIECES` alone (the tests' stand-in boxes); the game always passes one.
+  const config = design ? pieceConfig(name, design) : PIECES[name];
   const mesh = new THREE.Mesh(geometry, pieceMaterials(config, options, geometry));
   const { scale, lift } = pieceFit(config, geometry);
   mesh.position.y = lift;
@@ -536,13 +647,13 @@ export function assemblePiece(name: PieceName, geometry: THREE.BufferGeometry, o
   group.name = `${name}-glb`;
   group.scale.copy(scale);
   group.add(mesh);
-  logFit(name, group);
+  logFit(design ? pieceFile(name, design) : name, group);
   return group;
 }
 
 /** A fresh Group holding a Mesh of the cached geometry in flat-shaded standard materials coloured per `options`. */
-export async function loadPiece(name: PieceName, options: PieceOptions): Promise<THREE.Group> {
-  return assemblePiece(name, await loadPieceGeometry(name), options);
+export async function loadPiece(name: PieceName, options: PieceOptions, design: PieceDesign = "a"): Promise<THREE.Group> {
+  return assemblePiece(name, await loadPieceGeometry(name, design), options, design);
 }
 
 /** Dispose everything a `loadPiece` group owns except the shared geometry. */
@@ -563,11 +674,14 @@ export function disposePiece(group: THREE.Group): void {
  */
 export function usePiece(name: PieceName, options: PieceOptions): THREE.Group | null {
   const [group, setGroup] = useState<THREE.Group | null>(null);
+  const designs = usePieceDesigns();
+  const kind = PIECE_KIND[name];
+  const design: PieceDesign = kind ? designs[kind] : "a";
   const { color, neutral = color, roof = neutral, cap = neutral, roughness = 0.8, metalness = 0, ghost = false, dim = false, castShadow = false, receiveShadow = false } = options;
   useEffect(() => {
     let live = true;
     let built: THREE.Group | null = null;
-    loadPiece(name, { color, neutral, roof, cap, roughness, metalness, ghost, dim, castShadow, receiveShadow })
+    loadPiece(name, { color, neutral, roof, cap, roughness, metalness, ghost, dim, castShadow, receiveShadow }, design)
       .then((g) => {
         if (!live) return disposePiece(g);
         built = g;
@@ -581,6 +695,6 @@ export function usePiece(name: PieceName, options: PieceOptions): THREE.Group | 
       setGroup((cur) => (cur === built ? null : cur));
       if (built) disposePiece(built);
     };
-  }, [name, color, neutral, roof, cap, roughness, metalness, ghost, dim, castShadow, receiveShadow]);
+  }, [name, design, color, neutral, roof, cap, roughness, metalness, ghost, dim, castShadow, receiveShadow]);
   return group;
 }

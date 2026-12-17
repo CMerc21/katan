@@ -18,7 +18,7 @@ import type { RedactedState } from "@/driver/types";
 import type { Step } from "@/game/eventQueue";
 import { useAnchors } from "@/components/anim/anchors";
 import { CameraRig } from "./Camera";
-import { Atmosphere, type Chimney } from "./Atmosphere";
+import { Atmosphere, smokes, type Chimney } from "./Atmosphere";
 import { prefersReducedMotion } from "@/game/settings";
 import { AnimatedPirate, AnimatedRobber, DiceTray3D, Projector, projectWorld, type CameraSnapshot } from "./Effects3d";
 import { Foam } from "./Foam";
@@ -745,8 +745,11 @@ export function Board3D(props: Board3DProps) {
     return clearings(vertices, edges);
   }, [occupied]);
 
-  // Life on the board (Atmosphere): smoke from every town, butterflies over the fields.
-  const chimneys = useMemo<Chimney[]>(() => view.players.flatMap((p) => [...p.settlements.map((v) => ({ at: vertexWorld(v), city: false })), ...p.cities.map((v) => ({ at: vertexWorld(v), city: true }))]), [view.players]);
+  // Life on the board (Atmosphere): smoke from the towns with a fire lit (about a third of them), a few butterflies over the fields.
+  const chimneys = useMemo<Chimney[]>(
+    () => view.players.flatMap((p) => [...p.settlements.map((v) => ({ at: vertexWorld(v), city: false })), ...p.cities.map((v) => ({ at: vertexWorld(v), city: true }))]).filter((c) => smokes(c.at)),
+    [view.players],
+  );
   const fields = useMemo(() => hexIds.filter((h) => !hidden.includes(h) && (view.board.hexes[h]?.terrain === "meadow" || view.board.hexes[h]?.terrain === "farmland")), [hexIds, hidden, view.board.hexes]);
   // The load-in swoop runs once per mount, on presets with idle motion, unless the player asked for reduced motion.
   const [intro] = useState(() => preset.idleMotion && !prefersReducedMotion());

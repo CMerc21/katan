@@ -45,6 +45,8 @@ export const STONE_WALL = "#9A9A94";
 export const THATCH = "#D9B25C";
 export const TIMBER = "#A67C4F";
 export const WHEAT = "#B8822C";
+/** The paler straw of stooks, ricks and bales. */
+export const STRAW = "#E0B44A";
 export const TERRACE_LOW = "#E09A5E";
 export const TERRACE_HIGH = "#E9B27E";
 export const KILN = "#9E3F2E";

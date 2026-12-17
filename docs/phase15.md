@@ -15,11 +15,11 @@ This is the table scene's light. The outdoor scenes have their own (§5); every 
 Everything here runs only on presets with idle motion (Medium and High), fades with `AMBIENT.on`, and is seeded from the clock, not `Math.random`.
 
 * **Wind** (`ambient.ts`). One direction, `WIND_DIR`, for everything. A gust field (`gustAt` on the CPU, `ambGust` in GLSL, the same function) travels downwind at `GUST_SPEED`. Trees and reeds lean downwind with it, wheat rows lean with it on the CPU, and upward faces of the land brighten slightly as a gust passes (`sheen`), so you can watch a gust roll across a forest and into the next field.
-* **Sea** (`ambient.ts` `sea`). The swell is in the vertex shader, which replaces the old per-frame CPU ripple and `computeVertexNormals`. Flat shading turns the swell into moving facets. Slow lighter and darker patches drift across the water, and fine sun glints twinkle and travel on upward faces, pushed past 1.0 so the bloom catches them on High.
+* **Sea** (`ambient.ts` `sea`). The swell is in the vertex shader, which replaces the old per-frame CPU ripple and `computeVertexNormals`. Flat shading turns the swell into moving facets. Slow lighter and darker patches drift across the water, and a few faint sun glints wink on upward faces (thinned out in §7).
 * **Atmosphere** (`Atmosphere.tsx`):
-  * chimney smoke from every settlement and city (cities smoke harder), carried downwind by the gusts (`puffAt`)
+  * chimney smoke from about a third of the settlements and cities, carried downwind by the gusts (`puffAt`; which ones smoke is seeded by where they stand, `smokes`)
   * a V of seven birds crossing the board every 26 s, roughly downwind, flapping in bursts and gliding, with shadows that sweep over the land (`flockAt`)
-  * butterflies wandering over the meadows and fields (up to eight tiles, two on each)
+  * three butterflies, one over each of three seeded meadows or fields
   * a fish leaping from a sea tile every 7 s, with a ring spreading where it goes back in
   * warm motes drifting downwind in the light over the board (additive points)
 
@@ -74,3 +74,54 @@ A playtest found the game slow, and the diorama's cost was in draw calls rather 
 - `Harbor` merges the pier, gallows and sign board into one shared geometry (`pierGeometry`) and each port's plank dashes into one, painted in vertex colours (225 draws for nine harbours → 81).
 
 The picture is unchanged: screenshots before and after differ in a dozen pixels, and the visual baselines pass. Triangles are unchanged (about 0.7 M on Low, most of them the piles' cities); a lower-detail pile model is the next lever if frame rate is still short on weak GPUs.
+
+## §7 Less moving at once (December 2026)
+
+Medium and High had too much going on and ran slowly on the machine the game is played on. What moves was cut back to what earns its place; the V of birds, which was liked, is untouched.
+
+| | before | now |
+|---|---|---|
+| Windmills (a turning hero on some fields) | one on a share of fields | gone |
+| Kilns on the hills, their fire and their smoke | one on a share of hills | gone |
+| Gulls circling sea tiles | one on a share of sea tiles | gone |
+| Chimney smoke | every settlement and city, 5 puffs each | about a third of them (`SMOKE_SHARE`), 3 puffs each (`PUFFS`) |
+| Butterflies | up to 16 (two over each of eight tiles) | 3 |
+| Motes in the light | 140 | 60 (`MOTES`) |
+| Sea glints | two noise octaves, bright flecks on every swell | one octave behind a high threshold, at half strength (`GLINT`): a few faint specks |
+| Foam crests a sea tile | 2 to 3 | 1 to 2 |
+
+The pieces themselves are lighter too (§8): a city is about 2,500 triangles where it was 17,700, a settlement 3,000 where it was 7,800 and a knight 1,500 to 4,600 where it was 8,400 to 12,400, which matters most in the piles beside the board.
+
+Counted at the GL level (every draw of a frame, the shadow pass included) on Crown & Castle — Standard after 260 bot actions, in the mountain bay at 1534 × 958:
+
+| | main before | now |
+|---|---|---|
+| Triangles a frame, Medium | 1.72 M | 0.86 M |
+| Triangles a frame, High | 3.43 M | 1.90 M |
+| Draw calls a frame, Medium | 897 | 827 |
+| Draw calls a frame, High | 1,717 | 1,594 |
+
+The numbers are from the dev container's software renderer, where counts are meaningful and frame times are not, so the gain in frames a second on a real machine is not measured. The log road is the most numerous piece on the table (fifteen a player in the piles alone) and is built lean for that reason: 368 triangles. What is left on Medium is mostly trees (about 110,000 triangles for the pines), the knights in the piles and the settlements; draw calls are mostly the pieces on the board, two or three each a pass, and instancing them per colour is the next lever.
+
+## §8 Three designs of every piece
+
+Every player piece was rebuilt from scratch as a chunky board-game miniature on a thick round base in its owner's colour, in three designs that differ in shape and not in shade. The player picks one per kind under Settings → Pieces (a section that opens on a click, so the settings sheet stays short; `settings.pieces`, kept on the device with the other settings); the choice is the viewer's own, so two players at one table can look at different sets.
+
+| Kind (`PieceKind`) | A | B | C |
+|---|---|---|---|
+| settlement | Cottage | Roundhouse | Longhouse |
+| city (plain, walled, metropolis, walled metropolis) | Keep | Cathedral | Round tower |
+| knight (levels 1 to 4) | Men-at-arms: the original Meshy figures | Footmen | Riders |
+| road | Cobbles | Logs | Beam |
+| ship | Cog | Dhow | Galley |
+| fleet (the barbarians' ship) | Dragon ship | Ram | Corsair |
+
+The defaults are A throughout except the road, which is the logs (`DEFAULT_PIECE_DESIGNS` in `board3d/pieceDesigns.ts`, the pure half: kinds, ids, labels, parsing). The robber, the merchant, the pirate, the harbour sign and the palisade have one design each and were not rebuilt.
+
+* **Scripts.** `tools/models/mini.py` is the miniature kit (palette, bases, banners, hulls, crenels) on top of `kit.py`. One script per kind takes the design as its last argument: `settlement.py`, `city.py` (`[walled] [metropolis]`), `knights.py` (`<level> a|b|c`), `road.py`, `ship.py`, `barbarian_ship.py`. `build.sh [pieces|props|all]` writes `public/models/<name>_<design>.glb`.
+* **The Meshy knights.** Design A is not a remodel. `tools/models/meshy.py` imports the original exports from `docs/art/models/`, splits each into its loose shells (helmet, shield, cape) and gives the shells the kit's named materials by where they sit, cutting a shell only where it needs two colours. Level 1 is the Tiny Shield Knight, 2 the Slate Knight, 3 the Stone Sentinel and 4 the Slate Knight gilded and crowned with a banner. The three sculpts are not one family in size, so `KNIGHT_SPAN` draws each at a height that suits it, not at strictly growing ones.
+* **Sizes.** `pieceConfig(name, design)` gives each design a `unit` (world units per model unit) worked out from the kind's size in `PIECES`, so the three designs of a kind stand at one scale, each at its own proportions, and a change to a size in `PIECES` carries to all three.
+* **Colour.** `player*` parts take the owner's colour as before, now multiplied by a vertex shade so one piece can carry two tones of it: `player_dark*` parts are drawn at half (`PLAYER_DARK_SHADE`). The models bring their own base, so `Plinth` is only drawn under the procedural fallback.
+* **The barbarian track.** `tools/models/track.py` builds three sea tiles with modelled swell and something on each (rocks, a wreck, a carved totem), a buoy with a pennant, and a stone beacon tower with a lit door and a brazier. `BarbarianTrack` lays the tiles turned by sixths, stands a buoy beside each step (the pennant turns gold once the fleet has passed) and ends the course at the tower. The old slabs, dots and two-box tower remain as the fallback while a model loads.
+* **Hay.** Fields no longer repeat one sheaf. `props.py` builds a `stook` (sheaves leaned together), a round `haystack` on a pole (the hero on half the fields) and a `hayBale`; the recipe lays 3 to 4 wheat rows, 2 to 5 stooks and up to 3 bales a tile.
+* **Tests.** `test/loadPiece.test.ts` checks every design on disk (it parses, is faceted, stands on y = 0 at its configured size, carries its named parts) and the settings round trip.

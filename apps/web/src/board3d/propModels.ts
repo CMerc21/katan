@@ -7,7 +7,7 @@
  * pipeline in `Props.tsx` draws it unchanged, plus the `uv`s and the baked
  * detail map (soft shading; as the pieces, `loadPiece.ts`), which multiplies
  * over those colours; the parts named `glow*` (lit
- * windows, the kiln's fire, the mine's lantern) come out as a second geometry
+ * windows, the mine's lantern) come out as a second geometry
  * drawn unlit. Until a model loads, or if it cannot, the procedural geometry
  * stands in.
  */
@@ -27,7 +27,7 @@ export interface PropModel {
   readonly textures: PieceTextures | null;
 }
 
-/** The kinds with a model on disk. The windmill and the gull animate and stay procedural; the sea crest and the sluice too. */
+/** The kinds with a model on disk. The sea crest and the sluice stay procedural. */
 export const MODELLED_PROPS: readonly PropKind[] = [
   "pine",
   "oak",
@@ -35,8 +35,10 @@ export const MODELLED_PROPS: readonly PropKind[] = [
   "shepherdHut",
   "sheep",
   "wheat",
+  "stook",
+  "haystack",
+  "hayBale",
   "mound",
-  "kiln",
   "brickStack",
   "cart",
   "peak",

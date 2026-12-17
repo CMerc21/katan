@@ -253,7 +253,7 @@ export function CrownCityFigure({ vertex, color, walled, metropolis, fresh = fal
   const model = usePiece(name, cityPieceOptions(color, ghost, cast, shadows));
   return (
     <group ref={group} position={[p.x, SLAB_HEIGHT, p.z]} name={`city:${vertex}`}>
-      <Plinth color={PLAYER_FILL[color]} radius={(walled ? WALLED_PLINTH : CITY_PLINTH) * PLAY_SCALE.city} ghost={ghost} shadows={shadows} />
+      {!model && <Plinth color={PLAYER_FILL[color]} radius={(walled ? WALLED_PLINTH : CITY_PLINTH) * PLAY_SCALE.city} ghost={ghost} shadows={shadows} />}
       <group scale={PLAY_SCALE.city}>
       {model ? (
         <primitive object={model} />

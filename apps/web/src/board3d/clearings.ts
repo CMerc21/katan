@@ -31,7 +31,7 @@ export const TOWN_CLEARING = 0.45;
 /** Along a road, which is 0.15 wide: three spots this size cover its length. */
 export const ROAD_CLEARING = 0.2;
 /** The sea's own props ride round the ships and are never cleared. */
-const NEVER_CLEARED: ReadonlySet<PropKind> = new Set<PropKind>(["crest", "gull"]);
+const NEVER_CLEARED: ReadonlySet<PropKind> = new Set<PropKind>(["crest"]);
 
 /** The clearings for the occupied corners and edges. */
 export function clearings(vertices: readonly VertexId[], edges: readonly EdgeId[]): Clearing[] {
