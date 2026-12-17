@@ -34,8 +34,14 @@ const TILE_INSET = TRACK_TILE_UNIT;
 const TILE_MODELS: readonly PieceName[] = ["track_tile_1", "track_tile_2", "track_tile_3"];
 const MARKER_AHEAD = "#efe8d8";
 const MARKER_PASSED = "#d9a437";
-/** How far past the last step the watchtower stands, so the fleet lands at its foot and not on it. */
-const TOWER_SETBACK = 0.34;
+/**
+ * Where the tower stands from the last step: on the near tile's side away from the board (down and left on screen, a
+ * neighbour that is never a board hex, see `barbarianTrackLayout`). Past the last step along the course it stood in
+ * front of the harbour on the board's corner and hid its ratio.
+ */
+const TOWER_OFFSET = { x: -0.24, z: 0.4 } as const;
+/** The tower's door, lit window and banners face the camera, turned a little toward the course. */
+const TOWER_TURN = 0.55;
 /** How far to the side of the course each buoy rides. */
 const MARKER_OFFSET = 0.3;
 
@@ -107,7 +113,7 @@ function FleetShip({ from, to, key_ }: { from: { x: number; z: number }; to: { x
 
 /**
  * The landing on the hex against the board: a stone watchtower on a rock with a beacon burning on top
- * (`track_tower.glb`), turned to face the course; a squat tower on a red disc until it loads.
+ * (`track_tower.glb`), its door turned to the camera; a squat tower on a red disc until it loads.
  */
 function Landing({ x, z, turn, shadows }: { x: number; z: number; turn: number; shadows: boolean }) {
   const y = SEA_HEIGHT;
@@ -220,7 +226,7 @@ export function BarbarianTrack({ view, bounds, shadows = true, outdoor = false }
         const before = i === 0 ? layout.start : layout.dots[i - 1]!;
         const len = Math.hypot(d.x - before.x, d.z - before.z) || 1;
         const along = { x: (d.x - before.x) / len, z: (d.z - before.z) / len };
-        if (step === FLEET_STEPS) return <Landing key={i} x={d.x + along.x * TOWER_SETBACK} z={d.z + along.z * TOWER_SETBACK} turn={Math.atan2(-along.x, -along.z)} shadows={shadows} />;
+        if (step === FLEET_STEPS) return <Landing key={i} x={d.x + TOWER_OFFSET.x} z={d.z + TOWER_OFFSET.z} turn={TOWER_TURN} shadows={shadows} />;
         // Each buoy rides to one side of the course, alternately, so the ship passes between them rather than over them.
         const side = i % 2 ? 1 : -1;
         return <CourseMarker key={i} x={d.x - along.z * MARKER_OFFSET * side} z={d.z + along.x * MARKER_OFFSET * side} passed={step <= c.fleet} turn={i * 1.9} shadows={shadows} />;
