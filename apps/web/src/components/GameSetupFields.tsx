@@ -74,6 +74,15 @@ export function GameSetupFields({ board, value, onChange }: { board: BoardChoice
           </p>
         </div>
       )}
+      {war && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={value.calmSeas} onChange={(e) => onChange({ ...value, calmSeas: e.target.checked })} data-testid="setup-calm-seas" />
+          <span>
+            <span className="font-medium">Calm seas</span>
+            <span className="block text-xs text-ink-soft">In the first three rounds the barbarian fleet sails only on a red 1–3, so it rarely lands before anyone has a knight.</span>
+          </span>
+        </label>
+      )}
     </div>
   );
 }

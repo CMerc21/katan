@@ -329,3 +329,24 @@ export function waitingText(view: RedactedState, me: string, waitingOn: string |
       return null;
   }
 }
+
+/** Without a turn timer, End turn starts to blink this many seconds into the turn, and quickens at the next two marks (docs/phase17.md §9). */
+export const END_TURN_NUDGE_S = [20, 45, 90] as const;
+
+/**
+ * How urgently the End turn button blinks, 0 (still) to 3 (fast): it ramps up
+ * as the turn timer runs down (half, three quarters and nine tenths of the
+ * clock gone) or, with no timer, as the turn wears on. When nothing is left
+ * to build it blinks at least slowly from the start.
+ */
+export function endTurnUrgency(o: { elapsedS: number; clock: { left: number; total: number } | null; nothingLeft: boolean }): 0 | 1 | 2 | 3 {
+  let level: 0 | 1 | 2 | 3;
+  if (o.clock && o.clock.total > 0) {
+    const gone = 1 - Math.max(0, o.clock.left) / o.clock.total;
+    level = gone >= 0.9 ? 3 : gone >= 0.75 ? 2 : gone >= 0.5 ? 1 : 0;
+  } else {
+    const [a, b, c] = END_TURN_NUDGE_S;
+    level = o.elapsedS >= c ? 3 : o.elapsedS >= b ? 2 : o.elapsedS >= a ? 1 : 0;
+  }
+  return o.nothingLeft && level === 0 ? 1 : level;
+}

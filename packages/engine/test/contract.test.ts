@@ -92,6 +92,7 @@ function randomAction(state: GameState, rng: Rng): Action {
     case "KNIGHT_DISPLACE":
       return { type, playerId, from: pick(GEOMETRY.vertices), to: pick(GEOMETRY.vertices) };
     case "BUILD_IMPROVEMENT":
+    case "CHOOSE_PROGRESS_TRACK":
       return { type, playerId, track: "trade" };
     case "PLAY_PROGRESS":
       return { type, playerId, card: "merchant", payload: { hex: pick(GEOMETRY.hexes) } };

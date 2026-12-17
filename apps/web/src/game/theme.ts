@@ -100,5 +100,16 @@ export const COMMODITY_COLOR: Record<Commodity, string> = { cloth: "#8c5a8e", co
 /** Improvement tracks take the colour of the commodity they are paid in. */
 export const TRACK_COLOR: Record<Track, string> = { trade: COMMODITY_COLOR.cloth, politics: COMMODITY_COLOR.coin, science: COMMODITY_COLOR.paper };
 
+/**
+ * A progress card's frame and its deck's back (light edge, dark edge), one hue per track and the same hue
+ * as the track's flip-book page: trade purple, politics gold, science teal. Every face and back of a track
+ * wears it, so the three kinds are told apart in the hand, on the table and in the tie-break picker.
+ */
+export const TRACK_FRAME: Record<Track, readonly [string, string]> = {
+  trade: ["#7a3f7e", "#241026"],
+  politics: ["#b07a1e", "#3a2406"],
+  science: ["#2f6c80", "#0e2028"],
+};
+
 /** The barbarian fleet's black sail and the event die's faces. */
 export const FLEET_COLOR = "#1f1a17";

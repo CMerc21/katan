@@ -10,6 +10,7 @@
  * (scale overshoot, plank drop with a dust ring, keep rise with a flag unfurl).
  */
 
+import { PLAY_SCALE } from "./pieceScale";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
@@ -215,14 +216,16 @@ export function CityFigure({ vertex, color, fresh = false, seq = null, ghost = f
   const model = usePiece("city", cityPieceOptions(color, ghost, cast, shadows));
   return (
     <group ref={group} position={[p.x, SLAB_HEIGHT, p.z]} name={`city:${vertex}`}>
-      {!model && <Plinth color={colorOf(color)} radius={CITY_PLINTH} ghost={ghost} shadows={shadows} />}
-      {model ? (
-        <primitive object={model} />
-      ) : (
-        <group scale={PIECE_SCALE}>
-          <ProceduralCity color={color} ghost={ghost} shadows={shadows} flag={flag} />
-        </group>
-      )}
+      {!model && <Plinth color={colorOf(color)} radius={CITY_PLINTH * PLAY_SCALE.city} ghost={ghost} shadows={shadows} />}
+      <group scale={PLAY_SCALE.city}>
+        {model ? (
+          <primitive object={model} />
+        ) : (
+          <group scale={PIECE_SCALE}>
+            <ProceduralCity color={color} ghost={ghost} shadows={shadows} flag={flag} />
+          </group>
+        )}
+      </group>
     </group>
   );
 }
@@ -403,14 +406,17 @@ function ProceduralShip({ color, sail, hull, ghost, shadows }: { color: PlayerCo
 export function RobberFigure({ ghost = false, shadows = true }: { ghost?: boolean; shadows?: boolean }) {
   const cast = shadows && !ghost;
   const model = usePiece("robber", { color: P.ROBBER_MODEL, roughness: 0.8, ghost, castShadow: cast, receiveShadow: shadows });
-  if (model) {
-    return (
-      <group name="robber">
-        <primitive object={model} />
-      </group>
-    );
-  }
-  return <ProceduralRobberFigure ghost={ghost} shadows={shadows} />;
+  return (
+    <group scale={PLAY_SCALE.robber}>
+      {model ? (
+        <group name="robber">
+          <primitive object={model} />
+        </group>
+      ) : (
+        <ProceduralRobberFigure ghost={ghost} shadows={shadows} />
+      )}
+    </group>
+  );
 }
 
 /** A hooded figure with a face plate and a sack (docs/props.md §4); the fallback when the GLB is unavailable. */

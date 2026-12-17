@@ -207,7 +207,7 @@ export interface Defence {
   /** ceil(cities / players), at least 1 once any city stands. */
   readonly fair: number;
   readonly fleet: number;
-  /** Expected rolls until the attack: (7 - fleet) / (3/6). */
+  /** Expected rolls until the attack: (7 - fleet) / (3/6), slower while calm seas last. */
   readonly rolls: number;
   /** Weight for defence terms: 3 within two rolls, tapering to 0.4 far away. */
   readonly risk: number;
@@ -219,7 +219,10 @@ export interface Defence {
 
 export function fleetRisk(view: RedactedState): { fleet: number; rolls: number; risk: number } {
   const fleet = crownOf(view)?.fleet ?? 0;
-  const rolls = (FLEET_STEPS - fleet) * 2;
+  const steps = FLEET_STEPS - fleet;
+  // Calm seas (docs/rules.md §16.6): while they last a roll moves the fleet one time in four, not one in two.
+  const calm = Math.max(0, (view.scenario?.fleetGrace ?? 0) * view.players.length - view.turn);
+  const rolls = steps <= calm / 4 ? steps * 4 : calm + (steps - calm / 4) * 2;
   const risk = rolls <= 2 ? 3 : rolls <= 4 ? 1.8 : rolls <= 8 ? 0.9 : 0.4;
   return { fleet, rolls, risk };
 }
@@ -888,6 +891,12 @@ export function chooseCrownPrompt(view: RedactedState, legal: Action[], rng: Rng
       if (choices.length === 0) return null;
       const walls = new Set(cp?.walls ?? []);
       return best(rng, choices, (a) => -(rawPipCount(view, a.vertex) + crownCityBonus(view, a.vertex, me) * 0.5 + (walls.has(a.vertex) ? 2 : 0)));
+    }
+    case "defenderDraw": {
+      // A tied defender draws from the track it is furthest along (its cards are likelier to be playable).
+      const choices = ofType(legal, "CHOOSE_PROGRESS_TRACK");
+      if (choices.length === 0) return null;
+      return best(rng, choices, (a) => cp?.tracks[a.track] ?? 0);
     }
     case "placeMetropolis": {
       const choices = ofType(legal, "PLACE_METROPOLIS");

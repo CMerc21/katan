@@ -20,22 +20,63 @@ export interface BankLayout {
   /** The first resource stack; stacks step along +z. */
   readonly origin: World;
   readonly step: number;
-  /** The development / progress deck. */
+  /** Where each pile stands, in the order given (resources, then commodities). */
+  readonly stacks: readonly World[];
+  /** The development deck, or the trade, politics and science decks under Crown & Castle. */
+  readonly decks: readonly World[];
+  /** The development deck, or the middle of the progress decks (where drawn cards fly from). */
   readonly deck: World;
   /** The centre of the whole arrangement (the "bank" anchor for card flights). */
   readonly centre: World;
+  /** The rectangle the piles cover (centres; the raft and the mat add the card size and a margin). */
+  readonly rect: { readonly x0: number; readonly z0: number; readonly x1: number; readonly z1: number };
 }
 
-export function bankLayout(bounds: Bounds, stacks: number): BankLayout {
+/** Rows per column under Crown & Castle: the five resources beside the commodities and the three decks. */
+const CROWN_ROWS = 6;
+
+/**
+ * The bank along the board's right edge. The base game's five piles run down
+ * one column with the development deck after them. Crown & Castle's eight
+ * piles and three decks stand in two columns (docs/phase17.md §9): the
+ * resources in the column nearer the board, the commodities and then the
+ * trade, politics and science decks in the outer one, so the plank is shorter
+ * and the cards larger than in one long file.
+ */
+export function bankLayout(bounds: Bounds, stacks: number, progressDecks = false): BankLayout {
+  if (progressDecks) {
+    const step = Math.min(0.8, 4.4 / CROWN_ROWS);
+    const x0 = bounds.maxX + 1.45;
+    const x1 = x0 + step * 0.92;
+    const z0 = bounds.cz - ((CROWN_ROWS - 1) * step) / 2 - 0.3;
+    const inner = Math.min(stacks, 5);
+    const out: World[] = [];
+    for (let i = 0; i < stacks; i++) out.push(i < inner ? { x: x0, z: z0 + i * step } : { x: x1, z: z0 + (i - inner) * step });
+    const decks = [0, 1, 2].map((k) => ({ x: x1, z: z0 + (stacks - inner + k) * step }));
+    const zEnd = z0 + (CROWN_ROWS - 1) * step;
+    return {
+      origin: { x: x0, z: z0 },
+      step,
+      stacks: out,
+      decks,
+      deck: decks[1]!,
+      centre: { x: (x0 + x1) / 2, z: (z0 + zEnd) / 2 },
+      rect: { x0, z0, x1, z1: zEnd },
+    };
+  }
   const x = bounds.maxX + 1.7;
-  // Larger cards when there are few piles (the base game's five), the old spacing under Crown & Castle's eight.
+  // Larger cards when there are few piles (the base game's five).
   const step = Math.min(0.8, 4.4 / Math.max(1, stacks));
   const z0 = bounds.cz - ((stacks - 1) * step) / 2 - 0.6;
+  const deck = { x, z: z0 + stacks * step + 0.25 };
   return {
     origin: { x, z: z0 },
     step,
-    deck: { x, z: z0 + stacks * step + 0.25 },
+    stacks: Array.from({ length: stacks }, (_, i) => ({ x, z: z0 + i * step })),
+    decks: [deck],
+    deck,
     centre: { x, z: z0 + ((stacks - 1) * step) / 2 },
+    rect: { x0: x, z0, x1: x, z1: deck.z },
   };
 }
 

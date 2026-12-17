@@ -6,7 +6,7 @@
  * the left rail's Settings SidePanel (docs/phase12.md §3).
  */
 
-import { prefersReducedMotion, useSettings, type AnimationSpeed, type Quality } from "@/game/settings";
+import { UI_SCALES, prefersReducedMotion, useSettings, type AnimationSpeed, type Quality } from "@/game/settings";
 import type { QualitySource } from "@/board3d/quality";
 import { SCENES, SCENE_IDS } from "@/board3d/scene";
 import { PIECE_DESIGN_IDS, PIECE_DESIGN_LABELS, PIECE_KINDS } from "@/board3d/pieceDesigns";
@@ -42,6 +42,17 @@ export function SettingsBody({ showGraphics = false, activeQuality }: { showGrap
           ))}
         </div>
         {reduced && <p className="mt-1 text-xs text-ink-soft">Your system prefers reduced motion, so animations are off.</p>}
+      </fieldset>
+      <fieldset className="mt-3">
+        <legend className="font-semibold">Interface size</legend>
+        <div className="mt-1 flex flex-wrap gap-1" role="radiogroup">
+          {UI_SCALES.map((k) => (
+            <Button key={k} size="sm" role="radio" aria-checked={settings.uiScale === k} variant={settings.uiScale === k ? "primary" : "secondary"} onClick={() => update({ uiScale: k })} data-testid={`ui-scale-${Math.round(k * 100)}`}>
+              {Math.round(k * 100)}%
+            </Button>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-ink-soft">Shrinks or enlarges the banners, the hand, the buttons and the flip book; the board is not changed.</p>
       </fieldset>
       <label className="mt-3 flex items-center gap-2">
         <input type="checkbox" checked={settings.sound} onChange={(e) => update({ sound: e.target.checked })} data-testid="sound-toggle" />

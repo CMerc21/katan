@@ -383,6 +383,10 @@ export interface DiscardProgressAction extends Base<"DISCARD_PROGRESS"> {
 export interface ChooseDowngradeAction extends Base<"CHOOSE_DOWNGRADE"> {
   readonly vertex: VertexId;
 }
+/** §16.6: a tied top defender picks the progress deck to draw from. */
+export interface ChooseProgressTrackAction extends Base<"CHOOSE_PROGRESS_TRACK"> {
+  readonly track: Track;
+}
 export interface PlaceMetropolisAction extends Base<"PLACE_METROPOLIS"> {
   readonly vertex: VertexId;
 }
@@ -475,6 +479,7 @@ export type Action =
   | PlayProgressAction
   | DiscardProgressAction
   | ChooseDowngradeAction
+  | ChooseProgressTrackAction
   | PlaceMetropolisAction
   | ChooseDeserterAction
   | PlaceFreeKnightAction
@@ -536,6 +541,7 @@ export const ACTION_TYPES: readonly ActionType[] = [
   "PLAY_PROGRESS",
   "DISCARD_PROGRESS",
   "CHOOSE_DOWNGRADE",
+  "CHOOSE_PROGRESS_TRACK",
   "PLACE_METROPOLIS",
   "CHOOSE_DESERTER",
   "PLACE_FREE_KNIGHT",

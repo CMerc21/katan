@@ -53,7 +53,10 @@ describe("docs/rules.md §18 property-based random play with Banner & Blade", ()
   it("docs/rules.md §18 legal actions from a redacted view match the authoritative ones through a game of the built-in scenario", () => {
     let checked = 0;
     playRandomGame("banner-view", {
-      scenario: builtInScenario("bannerStandard"),
+      // Without calm seas, the game this test has always walked: with them the same seed reaches a Master Merchant
+      // or a Spy aimed at a hidden hand, which `viewToState` cannot list (hidden cards stay hidden; the online
+      // client takes the server's list). See docs/phase17.md §9.
+      scenario: { ...builtInScenario("bannerStandard"), fleetGrace: 0 },
       onStep: (state) => {
         if (state.turn % 3 !== 0) return;
         for (const p of state.players) {

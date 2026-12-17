@@ -9,7 +9,7 @@ import { RuleError } from "../../errors";
 import type { VertexId } from "../../geometry";
 import { requirePrompted } from "../../guards";
 import { emit, getPlayer } from "../../state";
-import type { Action, ChooseDowngradeAction, GameState, Player, PlayerId } from "../../types";
+import type { Action, ChooseDowngradeAction, ChooseProgressTrackAction, GameState, Player, PlayerId } from "../../types";
 import { finishPrompt, parkPrompt } from "../prompt";
 import { FLEET_STEPS, TRACKS, type ModulePrompt, type Track } from "../types";
 import { crownPlayer, crownState, seatOrder } from "./common";
@@ -65,6 +65,29 @@ export function bestTrack(state: GameState, playerId: PlayerId): Track {
   return best;
 }
 
+/** §16.6: the progress decks a tied defender may draw from (those with cards left). */
+export function drawableTracks(state: GameState): Track[] {
+  const decks = crownState(state).decks;
+  return TRACKS.filter((t) => decks[t].length > 0);
+}
+
+/**
+ * §16.6 calm seas: the opening rounds in which a fleet face moves the fleet
+ * only on a red 1–3. Returns the scenario's round count while the current
+ * turn is inside them, else 0. Round n spans turns (n-1)·players to n·players−1.
+ */
+export function calmRounds(state: GameState): number {
+  const rounds = state.scenario?.fleetGrace ?? 0;
+  return rounds > 0 && state.turn < rounds * state.players.length ? rounds : 0;
+}
+
+/** §16.6: a fleet face on the event die, with the red die it came with. */
+export function fleetFace(state: GameState, red: number): void {
+  const rounds = calmRounds(state);
+  if (rounds > 0 && red > 3) emit(state, { kind: "fleetBecalmed", red, rounds });
+  else advanceFleet(state);
+}
+
 /** §6: one step along the track; the seventh triggers the attack. */
 export function advanceFleet(state: GameState): void {
   const crown = crownState(state);
@@ -106,10 +129,9 @@ function attack(state: GameState): void {
         emit(state, { kind: "defenderAwarded", playerId: id, chip: true });
       }
     } else {
-      for (const id of defenders) {
-        emit(state, { kind: "defenderAwarded", playerId: id, chip: false });
-        drawProgress(state, id, bestTrack(state, id));
-      }
+      for (const id of defenders) emit(state, { kind: "defenderAwarded", playerId: id, chip: false });
+      // §16.6: each tied defender chooses a deck, in seat order (asked below, once the fleet has gone home).
+      if (drawableTracks(state).length > 0) pendingChoices.push(...defenders);
     }
   } else {
     for (const id of losers) {
@@ -126,8 +148,19 @@ function attack(state: GameState): void {
   crown.attacks += 1;
 
   const [first, ...rest] = pendingChoices;
-  if (first !== undefined) parkPrompt(state, { kind: "downgradeCity", playerId: first, pending: rest });
+  if (first !== undefined) parkPrompt(state, { kind: result === "defended" ? "defenderDraw" : "downgradeCity", playerId: first, pending: rest });
   else if (result === "defended") enforceProgressLimit(state);
+}
+
+/** §16.6: a tied defender draws from the deck of their choice; the next one is asked while cards remain. */
+export function applyChooseProgressTrack(state: GameState, action: ChooseProgressTrackAction): void {
+  const prompt = requirePrompted(state, "defenderDraw", action.playerId);
+  if (!drawableTracks(state).includes(action.track)) throw new RuleError("INVALID_CHOICE", `the ${action.track} deck is empty`);
+  drawProgress(state, action.playerId, action.track);
+  const [next, ...rest] = drawableTracks(state).length > 0 ? prompt.pending : [];
+  finishPrompt(state, next !== undefined ? { kind: "defenderDraw", playerId: next, pending: rest } : null);
+  // §16.1: over the limit, the drawer discards at once (the next defender is asked after that).
+  enforceProgressLimit(state);
 }
 
 export function applyChooseDowngrade(state: GameState, action: ChooseDowngradeAction): void {
@@ -141,6 +174,11 @@ export function applyChooseDowngrade(state: GameState, action: ChooseDowngradeAc
 }
 
 export function fleetPromptActions(state: GameState, prompt: ModulePrompt, playerId: PlayerId, out: Action[]): void {
-  if (prompt.kind !== "downgradeCity" || prompt.playerId !== playerId) return;
+  if (prompt.playerId !== playerId) return;
+  if (prompt.kind === "defenderDraw") {
+    for (const track of drawableTracks(state)) out.push({ type: "CHOOSE_PROGRESS_TRACK", playerId, track });
+    return;
+  }
+  if (prompt.kind !== "downgradeCity") return;
   for (const vertex of downgradeCandidates(state, getPlayer(state, playerId))) out.push({ type: "CHOOSE_DOWNGRADE", playerId, vertex });
 }

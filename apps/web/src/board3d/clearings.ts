@@ -26,8 +26,8 @@ export interface Clearing {
   readonly r: number;
 }
 
-/** Round a settlement, city or knight, in hex edges: the widest piece (a walled city) is 0.7 across. */
-export const TOWN_CLEARING = 0.4;
+/** Round a settlement, city or knight, in hex edges: the widest piece (a walled city, at PLAY_SCALE) is about 0.86 across. */
+export const TOWN_CLEARING = 0.45;
 /** Along a road, which is 0.15 wide: three spots this size cover its length. */
 export const ROAD_CLEARING = 0.2;
 /** The sea's own props ride round the ships and are never cleared. */

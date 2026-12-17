@@ -295,8 +295,8 @@ function rectFrom(x0: number, z0: number, x1: number, z1: number): RaftRect {
  */
 export function raftRects(props: Bounds, board: Bounds, seats: number, crown: boolean, tides = false): RaftRect[] {
   const out: RaftRect[] = [];
-  const bank = bankLayout(props, crown ? 8 : 5);
-  out.push(rectFrom(bank.origin.x - 0.6, bank.origin.z - 0.7, bank.origin.x + 0.6, bank.deck.z + 0.65));
+  const bank = bankLayout(props, crown ? 8 : 5, crown);
+  out.push(rectFrom(bank.rect.x0 - 0.6, bank.rect.z0 - 0.7, bank.rect.x1 + 0.6, bank.rect.z1 + 0.65));
   for (let s = 0; s < seats; s++) {
     const p = pileLayout(props, s);
     const a0 = crown ? -1.75 : -0.3;
